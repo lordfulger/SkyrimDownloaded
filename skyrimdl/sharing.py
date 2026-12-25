@@ -8,6 +8,7 @@ starting ``#!`` say which Skyrim it was made for. Open it in SkyrimDownloaded
 
 from __future__ import annotations
 
+import json
 import re
 import time
 
@@ -31,7 +32,20 @@ def _clean(text: str) -> str:
     return re.sub(r"\s+", " ", (text or "").replace("|", "/")).strip()
 
 
-def export_text(plans, target: GameTarget | None, *, title: str = "") -> str:
+def shared_setup(text: str):
+    """The My setup answers a shared list carries (``#! setup: {...}``), or None."""
+    from .setup import Setup
+    raw = list_meta(text).get("setup")
+    if not raw:
+        return None
+    try:
+        data = json.loads(raw)
+    except ValueError:
+        return None
+    return Setup.from_dict(data) if isinstance(data, dict) else None
+
+
+def export_text(plans, target: GameTarget | None, *, title: str = "", setup=None) -> str:
     lines = [
         f"# {title or 'Skyrim mod list'}",
         f"# Made with SkyrimDownloaded {__version__}. Open it in SkyrimDownloaded to get exactly these files",
@@ -41,6 +55,13 @@ def export_text(plans, target: GameTarget | None, *, title: str = "") -> str:
         lines.append(f"#! game-version: {version_text(target.version)}")
         lines.append(f"#! store: {target.store}")
     lines.append(f"#! exported: {time.strftime('%Y-%m-%d')}")
+    if setup is not None:
+        # The answers that were chosen, not the ones detected on this PC (theirs will differ).
+        from .setup import Setup
+        blank = Setup()
+        answers = {k: v for k, v in setup.to_dict().items()
+                   if k not in setup.detected and k not in ("detected", "when_unsure") and v != getattr(blank, k)}
+        lines.append("#! setup: " + json.dumps(answers, separators=(",", ":"), sort_keys=True))
     lines.append("")
     section = ""
     for plan in plans:

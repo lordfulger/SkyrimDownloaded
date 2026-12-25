@@ -5,6 +5,7 @@ from __future__ import annotations
 from __future__ import annotations
 
 import gc
+import json
 import os
 import queue
 import sys
@@ -43,6 +44,16 @@ ON, OFF = "\u2611", "\u2610"  # ☑ ☐
 # A Nexus personal API key: one long run of base64-ish characters, no spaces.
 _KEY_SHAPE = re.compile(r"^[A-Za-z0-9+/=_\-]{40,400}$")
 CLIPBOARD_WAIT_MS = 5 * 60 * 1000
+
+
+#: The three ways to mod (README: Three ways to mod).
+METHODS = [("manual", "Manual"), ("assisted", "Assisted"), ("automatic", "Automatic")]
+METHOD_NOTES = {
+    "manual": "You pick everything yourself: Choose options walks every mod with more than one file.",
+    "assisted": "Files are picked from My setup. You're asked only where it can't tell.",
+    "automatic": "Everything is done from My setup without stopping. What it couldn't tell is listed "
+                 "under Check these.",
+}
 
 
 def file_status(opt, suggested: str | None = None) -> str:

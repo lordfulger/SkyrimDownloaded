@@ -55,6 +55,25 @@ class StoreTests(unittest.TestCase):
         s.method = "automatic"
         self.assertEqual(s.game_target().setup.when_unsure, "default")
 
+    def test_setup_picks_are_decided_again_not_remembered(self):
+        from skyrimdl.config import remembered_picks, save_choices
+        from skyrimdl.selection import FileOption
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "list.choices.json"
+            plans = []
+            for mod_id, by in ((1, "hand"), (2, "setup"), (3, "kept"), (4, "")):
+                p = plan(mod_id)
+                p.options = [FileOption(mod_id * 10, "Main", "m.7z", "1", 1, 10)]
+                p.selected, p.picked_by = [mod_id * 10], by
+                plans.append(p)
+            save_choices(path, plans)
+            remembered, hand = remembered_picks(path, with_setup=True)
+            self.assertEqual(sorted(remembered), ["skyrimspecialedition/1", "skyrimspecialedition/3"])
+            self.assertEqual(hand, {"skyrimspecialedition/1"})
+            everything, _ = remembered_picks(path, with_setup=False)      # Manual: as before 1.18
+            self.assertEqual(len(everything), 4)
+        self.assertEqual(remembered_picks(None, True), ({}, set()))
+
     def test_shared_lists_carry_the_answers(self):
         setup = Setup(female_body="cbbe", post="enb", detected=["post"])
         text = sharing.export_text([], None, setup=setup)

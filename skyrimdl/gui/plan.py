@@ -493,18 +493,94 @@ class PlanMixin:
             self.status_var.set(f"Choose options starts from {plan.title} and continues from where you get to.")
         self.save_session()
 
-    def auto_pick_settings(self) -> None:
-        from .dialogs import AutoPickDialog
-        dlg = AutoPickDialog(self.root, self.settings)
-        dlg.wait_window()
-        if not dlg.changed:
+    # -- the three methods, and My setup ---------------------------------------------------
+
+    def _show_method(self) -> None:
+        method = self.method_var.get()
+        self.method_note_var.set(METHOD_NOTES.get(method, ""))
+        self.setup_btn.configure(state="disabled" if method == "manual" else "normal")
+
+    def _method_changed(self) -> None:
+        if self.settings.method == self.method_var.get():
             return
-        self._save_settings()
+        if self.busy_with_list("changing how mods are picked"):
+            self.method_var.set(self.settings.method)
+            return
+        self.settings.method = self.method_var.get()
+        self._show_method()
         before = sum(1 for p in self.plans if p.needs_choice and not p.error)
-        self._version_changed()  # re-picks the mods you haven't picked by hand
+        self._version_changed()      # re-picks what you didn't pick by hand
         after = sum(1 for p in self.plans if p.needs_choice and not p.error)
         if self.plans:
-            self.status_var.set(f"Auto-pick saved: {after} mods left to choose (was {before}).")
+            self.status_var.set(f"{dict(METHODS)[self.settings.method]}: {after} mods left to choose "
+                                f"(was {before}).")
+
+    def open_setup(self) -> None:
+        """The My setup questions; saving applies the answers to the looked-up mods."""
+        from dataclasses import replace
+        from .. import detect
+        from .setup_window import SetupWindow
+        if self.busy_with_list("changing your setup"):
+            return
+        import locale
+        try:
+            language = locale.getlocale()[0] or ""
+        except (ValueError, TypeError):
+            language = ""
+        screen = (self.root.winfo_screenwidth(), self.root.winfo_screenheight())
+        found = detect.detect(self.plans, getattr(self, "_game_dir", None), screen, language)
+        target = self._target_game()
+        current = replace(self.settings.get_setup(), texture=target.texture)
+        win = SetupWindow(self.root, current, found, game=target.describe() if target.active else "")
+        win.wait_window()
+        self.settings.setup_done = True
+        if win.result is None:
+            self._save_settings()
+            return
+        self.settings.set_setup(win.result)
+        self.texture_var.set(win.result.texture or NO_TEXTURE_PREF)
+        self._save_settings()
+        self.apply_setup_now()
+
+    def apply_setup_now(self) -> None:
+        """Decide every looked-up mod again from the answers (hand picks stay)."""
+        from ..engine import apply_setup, has_list_rule
+        target = self._target_game()
+        self._last_target = self._target_key(target)
+        if target.setup is None or not self.plans:
+            self.status_var.set("My setup saved.")
+            return
+        kept = [p for p in self.plans if p.picked_by == "kept" and not p.error and not p.skipped
+                and p.options and not has_list_rule(p.entry)]
+        keep = True
+        if kept and self.settings.kept_picks != "keep":
+            answer = messagebox.askyesnocancel(
+                "My setup", f"Keep the {len(kept)} picks already made, or decide everything again from your "
+                "answers?\n\nYes keeps them.\nNo decides them again from your answers.\n\n"
+                "Picks you make by hand from now on are always kept.", parent=self._parent())
+            keep = answer is not False
+            if keep:
+                self.settings.kept_picks = "keep"       # asked once
+                self._save_settings()
+        decided, to_check = apply_setup(self.plans, target, keep_kept=keep)
+        if self.compat is not None:
+            self.auto_tick_patches(self.compat)  # re-picking dropped the ticked patches
+        self._fill_tree()
+        self.save_session()
+        self.status_var.set(f"{decided} decided by your setup, {to_check} to check")
+
+    def _offer_setup(self) -> None:
+        """Once, on the first start with My setup: offer the questions."""
+        if self.settings.setup_done:
+            return
+        self.settings.setup_done = True
+        self._save_settings()
+        if self.settings.method == "manual":
+            return
+        if messagebox.askyesno("My setup", "Answer a few questions about your setup so mods can be picked "
+                               "for you?\n\n(Your body, texture size, ENB or Community Shaders and so on. "
+                               "You can do it later with the My setup button.)", parent=self._parent()):
+            self.open_setup()
 
     def choose_from_here(self, plan) -> None:
         """Choose options again, starting at this mod (and on through the rest)."""

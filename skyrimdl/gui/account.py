@@ -84,6 +84,8 @@ class AccountMixin:
         self.account_var.set(f"Logged in as {acct.name} ({acct.kind})")
         self._save_settings()  # keep the login now, not only when the app closes
         log.info("Logged in as %s", acct.name)
+        if not self.settings.setup_done:
+            self.root.after(600, self._offer_setup)
 
     def _login_retry(self, why: str) -> None:
         self.account_var.set("Couldn't reach Nexus to log in - trying again in a minute "

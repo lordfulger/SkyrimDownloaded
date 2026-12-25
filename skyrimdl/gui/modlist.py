@@ -183,10 +183,14 @@ class ListMixin:
             return
         self._list_was_saved = self._list_is_saved()
         store = choices_path(self.list_path) if self._list_was_saved else None
-        remembered = {} if self.fresh_var.get() else load_choices(store)
+        from ..config import remembered_picks
+        remembered, hand = ({}, set()) if self.fresh_var.get() else \
+            remembered_picks(store, with_setup=self.settings.method != "manual")
         if not self.fresh_var.get():  # keep what was ticked in this window
             remembered.update({p.entry.key: list(p.selected) for p in self.plans
                                if p.chosen_by_user and not p.needs_choice and not p.error})
+            hand |= {p.entry.key for p in self.plans if p.picked_by == "hand"}
+            hand -= {p.entry.key for p in self.plans if p.picked_by == "kept"}
         client = self.client
         client.refresh = self.refresh_var.get()
         needed = client.estimate_lookup([(e.game, e.mod_id) for e in entries if e.rule.mode != "skip"])
@@ -199,7 +203,7 @@ class ListMixin:
 
         def work():
             try:
-                plans = resolve(client, entries, remembered=remembered, target=target,
+                plans = resolve(client, entries, remembered=remembered, target=target, hand=hand,
                                 on_progress=lambda d, t, p: self.events.put(("lookup-progress", (d, t))))
             finally:
                 client.refresh = False

@@ -619,6 +619,8 @@ def _setup_pick(files: list[FileOption], current: list[FileOption], setup, note:
     selected = []
     for fid in decision.picked:
         selected += prefer_variants(files, prefer_texture(files, [fid], texture), loose)
+    sized = [by_id[fid] for fid in selected if fid not in decision.picked]
+    by_size = bool(texture and sized and any(texture_siblings(f, files) for f in sized))
     taken = set()
     for fid in selected + [main.file_id]:
         taken |= _alike(by_id[fid], files)
@@ -627,6 +629,11 @@ def _setup_pick(files: list[FileOption], current: list[FileOption], setup, note:
 
     # 3. Optional and misc files, each on its own merits.
     reasons = [decision.reason] if decision.certain and decision.reason not in ("the only one",) else []
+    if texture and (by_size or any(len(texture_sizes(by_id[f])) == 1 and texture_siblings(by_id[f], files)
+                                   and f"{next(iter(texture_sizes(by_id[f]))):g}K" == texture for f in selected)):
+        from .decide import label
+        if label("texture", texture) not in " ".join(reasons):
+            reasons.append(label("texture", texture))
     extras = [f for f in pool if f.file_id not in taken and f.category in (OPTIONAL, MISC)] if mains else []
     if extras:
         reps = real_choices(extras, files)

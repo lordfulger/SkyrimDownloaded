@@ -1,0 +1,5348 @@
+[
+{
+"mod_id": 198,
+"mod": "Caliente's Beautiful Bodies Enhancer -CBBE-",
+"files": [
+{
+"name": "PSD Resources (Underwear) - v1.0",
+"description": "Includes Photoshop project files for the underwear textures by Alecu. Make sure to export each texture in the right format&#33;",
+"category": "MISCELLANEOUS",
+"primary": false
+},
+{
+"name": "High Heels Resources - v1.0.1",
+"description": "FOR MODDERS ONLY. Includes .bsd slider files to load into Outfit Studio to get a slider that lets you shape the feet for high heels. Make sure to read the ReadMe file, which has a guide in it as well.",
+"category": "MISCELLANEOUS",
+"primary": false
+},
+{
+"name": "Normal Map Options - v1.4",
+"description": "Recommended: These make sure the body preset you're using matches its lighting and shading. Includes options for muscles and bigger/smaller breast shapes. In Skyrim, these are vital when you do changes that affect the shape of the body a lot.",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "PSD Resources (CBBE) - v1.0.3",
+"description": "Includes Photoshop project files for body textures and normal maps with some additional options. Make sure to read the included ReadMe file!",
+"category": "MISCELLANEOUS",
+"primary": false
+},
+{
+"name": "Caliente's Beautiful Bodies Enhancer CBBE - v2.0.3",
+"description": "Includes bodies in different shapes, their textures, all of the vanilla outfits, BodySlide addons, RaceMenu in-game morphs and more.\n<br />AE/CC outfits are part of the separate optional files below.",
+"category": "MAIN",
+"primary": true
+},
+{
+"name": "CBBE AE-CC Outfits",
+"description": "Includes all outfits of the Anniversary Edition/Creation Club using the \"CBBE Curvy (Outfit)\" preset and BodySlide files.\n<br />- No body physics as almost all outfits part of it shouldn't have it anyway.\n<br />- Use BodySlide to apply other body presets yourself.",
+"category": "MAIN",
+"primary": false
+},
+{
+"name": "CBBE Outfits - No Rim Lighting",
+"description": "Removes the soft lighting and rim lighting options (shader flags) from all vanilla outfits for compatibility reasons with some lighting mods.\n<br />After installation, please rebuild using your BodySlide preset as necessary (included default shape is curvy).",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "Sleeves Patch (CBBE) for xavbio Guards Retexture",
+"description": "Texture patch for [url=https://www.nexusmods.com/skyrimspecialedition/mods/98115]Guards and Stormcloaks Armors Retexture[/url] before 1.1.1 to work with sleeves in CBBE.<br />[code]textures&#92;armor&#92;stormcloaks&#92;StormcloaksCuirassF.dds[/code]",
+"category": "MISCELLANEOUS",
+"primary": false
+},
+{
+"name": "RoughSpun Tunic and Prisoner Bloody Fix",
+"description": "Hotfix to remove the missing body/gap in RoughSpun Tunic and Prisoner Bloody outfits. BodySlide files only. Allow to overwrite.",
+"category": "UPDATE",
+"primary": false
+}
+]
+},
+{
+"mod_id": 201,
+"mod": "BodySlide and Outfit Studio",
+"files": [
+{
+"name": "BodySlide and Outfit Studio - v6.2.0",
+"description": "BodySlide and Outfit Studio, a tool to convert, create, and customize outfits and bodies. Does not include any data, you need to get addons for the program (e.g. CBBE, see description).",
+"category": "MAIN",
+"primary": true
+}
+]
+},
+{
+"mod_id": 266,
+"mod": "Unofficial Skyrim Special Edition Patch - USSEP",
+"files": [
+{
+"name": "Unofficial Skyrim Special Edition Patch",
+"description": "",
+"category": "MAIN",
+"primary": true
+}
+]
+},
+{
+"mod_id": 277,
+"mod": "HD Werewolf Retexture (2023 Update)",
+"files": [
+{
+"name": "Werewolf Retexture - 4K",
+"description": "4096x4096 resolution version of the texture - Version 2.0 is an almost complete remake of the texture, and now includes higher res normal maps &amp; masks. This version also fixes the transformation effects, and includes improved mouth textures.",
+"category": "MAIN",
+"primary": true
+},
+{
+"name": "Werewolf Retexture - 2K",
+"description": "2048x2048 resolution version of the texture - Version 2.0 is an almost complete remake of the texture, and now includes higher res normal maps &amp; masks. This version also fixes the transformation effects, and includes improved mouth textures.",
+"category": "MAIN",
+"primary": false
+},
+{
+"name": "Alternate Blood Red Eye Texture",
+"description": "(See screenshots) A devil-ish saturated bloody red eye texture replacer. Version 2.0 is a new, remade version which is 4x the resolution of vanilla.",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "2K - Fusa Fusa Compatibility (Loose Files)",
+"description": "LOOSE FILES VERSION. NO ESP. 2K. This does not include the base files, just the textures for Fusa Fusa. Version 2.0 updates the fur shell mask to align with the new remade texture.",
+"category": "MISCELLANEOUS",
+"primary": false
+},
+{
+"name": "4K - Fusa Fusa Compatibility (Loose Files)",
+"description": "LOOSE FILES VERSION. NO ESP. 4K. This does not include the base files, just the textures for Fusa Fusa. Version 2.0 updates the fur shell mask to align with the new remade texture.",
+"category": "MISCELLANEOUS",
+"primary": false
+}
+]
+},
+{
+"mod_id": 386,
+"mod": "Sovngarde - Mist's Font Replacer",
+"files": [
+{
+"name": "12th Century Bookfont - Sovngarde Patch V8.9",
+"description": "Compatible with both Sovngarde bold &amp; light. Install Sovngarde, then [url=https://www.nexusmods.com/skyrim/mods/72159/]12th Century[/url], then install this patch. If you're using Vortex, set patch to load after both files.",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "Sovngarde - Mist's Font Replacer Bold V8.9",
+"description": "This file supports English, French, Italian, Spanish, Portuguese, Polish &amp; Russian.",
+"category": "MAIN",
+"primary": true
+},
+{
+"name": "Sovngarde - Mist's Font Replacer Light V8.9",
+"description": "This file supports English, French, Italian, Spanish, Portuguese, Polish &amp; Russian.",
+"category": "MAIN",
+"primary": false
+},
+{
+"name": "Sovngarde - Inverted Brackets V8.9",
+"description": "This file supports English, French, Italian, Spanish, Portuguese, Polish &amp; Russian. Inverts the closing brackets for a unique look some really like. [img]https://staticdelivery.nexusmods.com/mods/1704/images/386/386-1598926171-2047937183.jpeg[/img]",
+"category": "MISCELLANEOUS",
+"primary": false
+},
+{
+"name": "Sovngarde - Light Inverted Brackets V8.9",
+"description": "This file supports English, French, Italian, Spanish, Portuguese, Polish &amp; Russian. Inverts the closing brackets for a unique look some really like.",
+"category": "MISCELLANEOUS",
+"primary": false
+},
+{
+"name": "Sovngarde - GERMAN Bold V8.9",
+"description": "This file supports German and all the languages of the primary file. The difference here is this font is 12% smaller. Now there's no cut-off in the skill trees with languages that have longer words than English. If you've experienced that bug, try this.",
+"category": "MISCELLANEOUS",
+"primary": false
+},
+{
+"name": "Sovngarde - GERMAN Light V8.9",
+"description": "This file supports German and all the languages of the primary file. The difference here is this font is 12% smaller. Now there's no cut-off in the skill trees with languages that have longer words than English. If you've experienced that bug, try this.",
+"category": "MISCELLANEOUS",
+"primary": false
+},
+{
+"name": "Sovngarde - GERMAN Bold Inverted Brackets V8.9",
+"description": "This file supports German and all the languages of the primary file. The difference here is this font is 12% smaller. Now there's no cut-off in the skill trees with languages that have longer words than English. If you've experienced that bug, try this.",
+"category": "MISCELLANEOUS",
+"primary": false
+},
+{
+"name": "Sovngarde - GERMAN Light Inverted Brackets V8.9",
+"description": "This file supports German and all the languages of the primary file. The difference here is this font is 12% smaller. Now there's no cut-off in the skill trees with languages that have longer words than English. If you've experienced that bug, try this.",
+"category": "MISCELLANEOUS",
+"primary": false
+},
+{
+"name": "Sovngarde Desktop Edition",
+"description": "Sovngarde's TTF and FontForge source files licensed under the permissive SIL OFL V1.1",
+"category": "MAIN",
+"primary": false
+}
+]
+},
+{
+"mod_id": 1089,
+"mod": "SkyrimSE Re-Engaged ENB",
+"files": [
+{
+"name": "Sun-Sunflare Optional Add-On. Created by Prod80.",
+"description": "This a sun-sunflare texture by Prod80. This is prod80&#39;s Vanilla Warm sun but with Alt Sunflare Texture added in. Works best with Vanilla, Vivid and NAT presets. With COT the sun gets a lot brighter. ",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "SkyrimSE Re-Engaged V4.2b (ReShade Only)",
+"description": "(Use only 1 main file) Reshade Only version. Includes presets for Vanilla, Dolomite, NAT, COT, Rustic, Vivid &amp; True Storms. Default, Ultimate &amp; Color Correction Version for each. Optional DOF types included. UPDATE: See sticky post",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "Ultimate Immersions ReShade Preset",
+"description": "The is the reshade part of Ultimate Immersions tweak of Re-Engaged ReShade and CFL ENB combo, from his youtube channel.",
+"category": "MISCELLANEOUS",
+"primary": false
+},
+{
+"name": "F. Re-Engaged ENB for Aequinoctium V7.0f",
+"description": "Main file to be used with Aequinoctium (Not included). Includes presets for Full Quality, Quality and Performance. Includes optional DOF strengths. See install steps on DESC page. Update: Uses ENB V.370. Now with NightEye Fix. See sticky/change log",
+"category": "MAIN",
+"primary": false
+},
+{
+"name": "G. Re-Engaged ENB for Rustic V8.1g",
+"description": "Main file to be used with Rustic Weathers (Not included). Includes presets for Full Quality, Quality and Performance. Includes optional DOF strengths. See install steps on DESC page. Update: Uses ENB V.370. Now with NightEye Fix. See sticky/change log",
+"category": "MAIN",
+"primary": false
+},
+{
+"name": "A. Re-Engaged ENB for Obsidian (ENB Weathers Supported) V9.4a",
+"description": "Main file to be used with Obsidian Weathers (Not included). ENB Weather Supported (need SKSE &amp; ENBHelper for function ) Includes multiple performance options and DOFs strengths. Includes Night Eye fix. See install video. Uses Binary V.462. See change log.",
+"category": "MAIN",
+"primary": true
+},
+{
+"name": "B. Re-Engaged ENB for NAT (ENB Weathers Supported) V9.4b",
+"description": "Main file to be used with NAT Weathers (Not included). ENB Weather Supported (need SKSE &amp; ENBHelper for function ) Includes multiple performance options and DOFs strengths. Includes Night Eye fix. See install video. Uses Binary V.462. See change log.",
+"category": "MAIN",
+"primary": false
+},
+{
+"name": "C. Re-Engaged ENB for Vivid V9.4c",
+"description": "Main file to be used with Vivid Weathers (Not included). Includes presets for Full Quality, Quality and Performance. Includes optional DOF strengths. See install steps on DESC page. Update: Uses ENB V.462. Now with NightEye Fix. See sticky/change log",
+"category": "MAIN",
+"primary": false
+},
+{
+"name": "D. Re-Engaged ENB for Dolomite V9.4d",
+"description": "Main file to be used with Dolomite Weathers (Not included). Includes presets for Full Quality, Quality and Performance. Includes optional DOF strengths. See install steps on DESC page. Update: Uses ENB V.462. Now with NightEye Fix. See sticky/change log",
+"category": "MAIN",
+"primary": false
+},
+{
+"name": "E. Re-Engaged ENB for COT V9.4e",
+"description": "Main file to be used with COT Weathers (Not included). Includes presets for Full Quality, Quality and Performance. Includes optional DOF strengths. See install steps on DESC page. Update: Uses ENB V.462. Now with NightEye Fix. See sticky/change log",
+"category": "MAIN",
+"primary": false
+},
+{
+"name": "H. Re-Engaged ENB for Vanilla V9.4h",
+"description": "Main file to be used with Vanilla Weathers (Not included). Includes presets for Full Quality, Quality and Performance. Includes optional DOF strengths. See install steps on DESC page. Update: Uses ENB V.462. Now with NightEye Fix. See sticky/change log",
+"category": "MAIN",
+"primary": false
+},
+{
+"name": "I. Re-Engaged ENB for Cathedral Weathers (ENB Weather Supported) V9.4i",
+"description": "Main file to be used with Cathedral Weather (Not included). ENB Weather Supported (need SKSE &amp; ENBHelper for function ) Includes multiple performance options and DOFs strengths. Includes Night Eye fix. See install video. Uses Binary V.462. See change log.",
+"category": "MAIN",
+"primary": false
+}
+]
+},
+{
+"mod_id": 1428,
+"mod": "Better MessageBox Controls",
+"files": [
+{
+"name": "Better MessageBox Controls v1_2",
+"description": "This is the exact same file as the regular Skyrim FYI. It works without any changes.",
+"category": "MAIN",
+"primary": true
+}
+]
+},
+{
+"mod_id": 1429,
+"mod": "Better Dialogue Controls",
+"files": [
+{
+"name": "Better Dialogue Controls v1_2",
+"description": "Tis is the exact same file as the regular Skyrim FYI. It works without any changes.",
+"category": "MAIN",
+"primary": true
+}
+]
+},
+{
+"mod_id": 1523,
+"mod": "Skyrim SE Skill Interface Re-Texture",
+"files": [
+{
+"name": "SSIRT SE v4.1",
+"description": "This is the main file for NMM, MO, and WryeBash users.",
+"category": "MAIN",
+"primary": true
+}
+]
+},
+{
+"mod_id": 1548,
+"mod": "Small HUD ft Dot Crosshair and Stealth Remetered",
+"files": [
+{
+"name": "Normal HUD with Dot Crosshair",
+"description": "Normal HUD with Dot Crosshair",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "Small HUD with Dot Aim 1-3",
+"description": "NMM installer with options for default crosshair, dot aim or dot aim with repositioned stealth meter.",
+"category": "MAIN",
+"primary": true
+}
+]
+},
+{
+"mod_id": 1778,
+"mod": "Complete Widescreen Fix for Vanilla and SkyUI",
+"files": [
+{
+"name": "Complete Widescreen Fix for Vanilla and SkyUI 5.2",
+"description": "Complete Widescreen Fix for Vanilla and SkyUI 5.2 SE - 21:9 and 32:9 aspect ratio",
+"category": "MAIN",
+"primary": true
+},
+{
+"name": "Complete Widescreen Fix Update for SkyUI 6.7",
+"description": "This is only an update for Clean SkyUI 6.7",
+"category": "UPDATE",
+"primary": false
+}
+]
+},
+{
+"mod_id": 1988,
+"mod": "XP32 Maximum Skeleton Special Extended - XPMSSE",
+"files": [
+{
+"name": "XP32 Maximum Skeleton Special Extended - Modders Resource",
+"description": "Includes 3DSMAX 2012 and 2014 format max files along with Havok Mapping for the skeleton in XML. Also skeleton Rig files txt for havok animation. NOT NEEDED FOR MOD USERS.",
+"category": "MISCELLANEOUS",
+"primary": false
+},
+{
+"name": "XP32 Maximum Skeleton Special Extended",
+"description": "",
+"category": "MAIN",
+"primary": true
+}
+]
+},
+{
+"mod_id": 2014,
+"mod": "Apachii Sky Hair SSE",
+"files": [
+{
+"name": "ApachiiHelmetWigs_v_1_0",
+"description": "Standalone. Equipable Wigs for use under helmet and hats. Craft them at the forge or get them for free from a barrel outside Riften Stable.  [img]http://reikisweden.com/hairforhelmetMF450.jpg[/img]",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "ApachiiSkyHair_v_1_6_Full_optimized",
+"description": "[b][color=orange]Nif Optimized.Standalone. 42 new female hairs, 21 male hairs,female Khajiit 5 hairs - male Khajiit 2 hairs[/color][/b]  [img]http://reikisweden.com/AllHairs_v_1_5_hair_73-98.jpg[/img]",
+"category": "MAIN",
+"primary": true
+},
+{
+"name": "Immersive Wenches SSE - Apachii 2 hairs FIX",
+"description": "Transparency fix Apachii hair 19 and Jewelry fix hair 82 Immersive Wenches - ApachiiHairsPatch\n<br />Includes 5 facegeom meshes, replaces wenches with hair 19 and 82\n<br />For more info read text file included in the mod\n<br />[img]https://i.imgur.com/ceKQWMV.jpg[/img]\n<br /><br />",
+"category": "MISCELLANEOUS",
+"primary": false
+},
+{
+"name": "ApachiiSkyHairFemale_v_1_5_1",
+"description": "98 Female hairs not included in main file. Remodeled to fit Elves. Nif optimized. Fixed jewelry hair 82 and Khajjit flower wreath hair.\n<br />[img]http://reikisweden.com/hair_1_72.jpg[/img]  [img]http://reikisweden.com/FemaleHair_v_1_5_allhairs.jpg[/img]\n<br />",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "ApachiiSkyHairMale_v_1_3",
+"description": "Standalone 72 Male hairs -  Nif optimized meshes. Hairs not included in main file  \n<br />[img]http://reikisweden.com/ApachiiMaleHairChart_v_1_3.jpg[/img] \n<br />",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "ApachiiSkyHairMale_v_1_3_Hair_62_new",
+"description": "Optional re-placer of Viking hairstyle 62 in ApachiiSkyHairMale v.1.3\n<br />Braided cornrows, no gap between braids.Includes meshes for Human and Elves\n<br />[img]https://i.imgur.com/X8Uoqzz.jpg[/img]\n<br /><br />",
+"category": "MISCELLANEOUS",
+"primary": false
+}
+]
+},
+{
+"mod_id": 2347,
+"mod": "Skyrim 202X by Pfuscher",
+"files": [
+{
+"name": "Whiterun Street - Alternative 1",
+"description": "[color=#6aa84f][b]See image version for an example on the new textures.[/b][/color].The \"other\" street stone texture, now a more urban city look.\n<br /><br />",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "Cubemaps for Iron and Orc armor",
+"description": "- This adds cubemaps with reflections for the iron and orc armor.\n<br />- This was previously in the main mod(till4.2), some people have custom bodies which didn't fit at the wrist/feet.",
+"category": "MISCELLANEOUS",
+"primary": false
+},
+{
+"name": "Whiterun Street - Alternative 2",
+"description": "[color=#6aa84f][b]See image version for an example on the new textures.[/b][/color]. Another street stone texture alternative.\n<br />",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "7 Mountain Textures - with FOMod installer",
+"description": "7 new mountain textures. FOMod installer included with examples. \n<br />[b]NO PARALLAX[/b]. Main mod not needed",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "Blended Roads Retexture",
+"description": "Retexture for the popular Blended Roads mod. [color=#6aa84f][b]Main or Optional mod needed[/b][/color]",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "Whiterun City Wall - Alternative 1",
+"description": "[color=#6aa84f][b]See image version for an example on the new textures.[/b][/color] Now including PlasterDecals.",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "Snow alternative 1",
+"description": "See in the screenshot gallery",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "Parallax Meshes - Whiterun",
+"description": "-SSE Parallax Shader Fix no longer needed, if you got ENB\n<br />-Not compatible with BDS 3.X\n<br />-White texture glitch is a snow shader conflict, Simplicity of snow fixes it\n<br /><br />Needed for parallax in Whiterun!\n<br />For other areas there are mesh mods on nexus\n<br /><br />",
+"category": "MAIN",
+"primary": false
+},
+{
+"name": "3 Wet Mud Texture Alternatives - FOMOD",
+"description": "FOMOD.\n<br />Same as the other download but nicer",
+"category": "MISCELLANEOUS",
+"primary": false
+},
+{
+"name": "Whiterun Street - Alternative 3",
+"description": "",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "Parallax Meshes - Riften Ground",
+"description": "Necessary textures included\n<br />Complex parallax",
+"category": "MAIN",
+"primary": false
+},
+{
+"name": "-Skyrim 202X 10.5.2 - Architecture PART 1",
+"description": "No more update needed\n<br />Better compatibility with pelt and rack mods. ( deleted pelt 1 which was too small for some racks )\n<br />Will host pelt 1 in the misc files if you still want it\n<br />Too dark pelt also fixed\n<br />Double files fixed",
+"category": "MAIN",
+"primary": false
+},
+{
+"name": "-Skyrim 202X 10.5.2 - Landscape PART 2",
+"description": "",
+"category": "MAIN",
+"primary": false
+},
+{
+"name": "-Skyrim 202X 10.5.2 - Other PART 3",
+"description": "",
+"category": "MAIN",
+"primary": false
+},
+{
+"name": "Pelt 1 texture",
+"description": "",
+"category": "MISCELLANEOUS",
+"primary": false
+}
+]
+},
+{
+"mod_id": 2371,
+"mod": "CLARALUX SSE - Controllable Lights Everywhere",
+"files": [
+{
+"name": "CLARALUX SSE - Custom Settings for new games",
+"description": "Requested. ESP can be used in xEdit to override the CLARALUX default settings without visiting the Facility. For use on fresh games. No effect on existing saves.",
+"category": "MISCELLANEOUS",
+"primary": false
+},
+{
+"name": "CLARALUX for SSE - Support Patches",
+"description": "Patches to allow CLARALUX to take control of other mod&#39;s exterior lights and to solve conflicts with light placements.  Packaged in a convenient FOMOD. [img]https://staticdelivery.nexusmods.com/mods/1704/images/2371-0-1485704209.jpg[/img]",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "CLARALUX for SSE",
+"description": "See Sticky Post for recent changes. See Mod Description in regards to installing or updating. [img]https://staticdelivery.nexusmods.com/mods/1704/images/2371-0-1485700780.jpg[/img]",
+"category": "MAIN",
+"primary": true
+}
+]
+},
+{
+"mod_id": 2636,
+"mod": "Bellyaches HD Dragon Replacer Pack (SE)",
+"files": [
+{
+"name": "BellyAches HD Dragon Replacer 1.4",
+"description": "- Mesh files have been &#39;optomized&#39; with SSE NIF Optimizer.",
+"category": "MAIN",
+"primary": true
+}
+]
+},
+{
+"mod_id": 3479,
+"mod": "Immersive Armors",
+"files": [
+{
+"name": "Immersive Armors 8.1 SSE",
+"description": "[center][youtube]Hr025NZaKGI[/youtube][/center]",
+"category": "MAIN",
+"primary": false
+}
+]
+},
+{
+"mod_id": 3679,
+"mod": "Ciri's Outfit (The Witcher 3) SE UNP-CBBE",
+"files": [
+{
+"name": "Ciri&#39;s Outfit - Cleaner outfit",
+"description": "NEEDS MAIN FILE. Replaces the textures with less dirty/bloody ones.",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "Ciri&#39;s Outfit - No scabbards",
+"description": "NEEDS MAIN FILE. Replaces scabbards with vanilla leather pieces (and nothing for the dagger).",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "Ciri&#39;s Outfit - Black retexturation",
+"description": "NEEDS MAIN FILE. Replaces the textures by black/red ones.",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "Ciri's Outfit 1.5",
+"description": "UNP version.",
+"category": "MAIN",
+"primary": true
+},
+{
+"name": "Ciri's Outfit CBBE-Bodyslide",
+"description": "MAIN FILE REQUIRED.\n<br />A patch for SSE CBBE and Bodyslide Studio very kindly done by NetBattler.",
+"category": "OPTIONAL",
+"primary": false
+}
+]
+},
+{
+"mod_id": 4143,
+"mod": "ENB and ReShade Manager",
+"files": [
+{
+"name": "ENB and ReShade Manager",
+"description": "Removes all instances of ENB, ReShade, FXAA and SweetFX from a given directory and enables you to save your configs to slots. These saved configs can then be loaded back in with a click of a button, hassle free.",
+"category": "MAIN",
+"primary": true
+}
+]
+},
+{
+"mod_id": 4346,
+"mod": "60 FPS Interface",
+"files": [
+{
+"name": "Special Edition interface (60 FPS)",
+"description": "Converts the Skyrim: Special Edition interface to run at 60 FPS. Optional: download the 60 FPS version of [url=http://www.nexusmods.com/skyrimspecialedition/mods/3223/]Clean Menu[/url] and load it after this.",
+"category": "MAIN",
+"primary": true
+}
+]
+},
+{
+"mod_id": 4577,
+"mod": "IMAGINATOR - Visual Control Device for Skyrim",
+"files": [
+{
+"name": "Imaginator - SSE Visual Control Device",
+"description": "[img]http://www.mgenyc.com/modsSkyrim/IMAGINATOR---AdGraphic01_small.jpg[/img]  The HELPER returns (with corrected code) to provide you with all your in-game color correction needs.",
+"category": "MAIN",
+"primary": true
+},
+{
+"name": "Imaginator - SSE Visual Control Device MCM",
+"description": "MCM Menu for Imaginator controls originally made by vivanto",
+"category": "OPTIONAL",
+"primary": false
+}
+]
+},
+{
+"mod_id": 4796,
+"mod": "Rudy ENB SE for Obsidian Weathers - LUX - ELFX",
+"files": [
+{
+"name": "Rudy for mmgeSSE v1.0",
+"description": "Download, install and endorse [url=http://www.nexusmods.com/skyrimspecialedition/mods/1437/?]- Marty McFly's Graphics Enhancement[/url] and [url=http://www.nexusmods.com/skyrimspecialedition/mods/2187/?]Vivid Weathers Special Edition[/url]",
+"category": "MISCELLANEOUS",
+"primary": false
+},
+{
+"name": "Rudy SSE - No Glow effect for Nirnroots",
+"description": "If somebody need this",
+"category": "MISCELLANEOUS",
+"primary": false
+},
+{
+"name": "SSS and Specular in ENB",
+"description": "",
+"category": "MISCELLANEOUS",
+"primary": false
+},
+{
+"name": "Rudy ENB Obsidian Weathers FOMOD",
+"description": "All the necessary files for Obsidian Weathers preset to work properly. You have to install this if you want to use this preset.",
+"category": "MAIN",
+"primary": true
+},
+{
+"name": "Rudy ENB SE for Obsidian Weathers and ENB 0.502",
+"description": "For  [url=https://www.nexusmods.com/skyrimspecialedition/mods/12125]Obsidian Weathers and Seasons[/url] and LUX ,ELFX, ELFX SHADOWS and WINDOW SHADOWS RT.",
+"category": "MAIN",
+"primary": false
+}
+]
+},
+{
+"mod_id": 4806,
+"mod": "Volkihar Knight - Vampire Armor",
+"files": [
+{
+"name": "Volkihar Knight SE 1.0.0",
+"description": "Volkihar Knight - Vampire Armor version 1.0.0. All craftable armor now has no effects. Legendary versions with the set bonus effects can be found in Volkihar Cathedral after confronting Harkon in the quest Kindred Judgement.",
+"category": "MAIN",
+"primary": true
+}
+]
+},
+{
+"mod_id": 6580,
+"mod": "SkySight Skins 2025 - Ultra HD 4K 2K Male Textures - Vanilla SoS SAM HIMBO TNG",
+"files": [
+{
+"name": "02 - Skysight Skins GRAB N GO (HIGH)",
+"description": "HIGH. 4K body diffuse with 2K spec/normal/subsurface maps. 2K face diffuse with 1K spec/normal/subsurface maps. Default options for vanilla body. Grab 'n go. No FOMOD, no fuss.",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "03 - Skysight Skins GRAB N GO (PERFORMANCE)",
+"description": "PERFORMANCE (vanilla resolution.) 2K body maps, 1K face maps.  Default options for vanilla body. Grab 'n go. No FOMOD, no fuss.",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "01 - Skysight Skins GRAB N GO (ULTRA)",
+"description": "ULTRA (recommended.) 4K body maps, 2K face maps. Default options for vanilla body. Grab 'n go. No FOMOD, no fuss.",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "02 - Skysight Skins HIGH - FOMOD Installer",
+"description": "HIGH. 4K body diffuse with 2K spec/normal/subsurface maps. 2K face diffuse with 1K spec/normal/subsurface maps.  Options and patches contained in FOMOD installer.  Install using your mod manager of choice.",
+"category": "MAIN",
+"primary": false
+},
+{
+"name": "03 - Skysight Skins PERFORMANCE - FOMOD Installer",
+"description": "PERFORMANCE (vanilla resolution.) 2K body maps, 1K face maps.  Options and patches contained in FOMOD installer.  Install using your mod manager of choice.",
+"category": "MAIN",
+"primary": false
+},
+{
+"name": "01 - Skysight Skins ULTRA - FOMOD Installer",
+"description": "ULTRA (recommended.) 4K body maps, 2K face maps.  Options and patches contained in FOMOD installer.  Install using your mod manager of choice.",
+"category": "MAIN",
+"primary": true
+},
+{
+"name": "Fur Shader Armors Patch",
+"description": "Patches the Forsworn Boots from Fur Shader Armors.  Download one of the main files, then install this + overwrite.",
+"category": "OPTIONAL",
+"primary": false
+}
+]
+},
+{
+"mod_id": 7292,
+"mod": "Arri's Snow Elf Ruins Retexture Special Edition",
+"files": [
+{
+"name": "SSE 2K Textures",
+"description": "Initial release. Converted texture formats, included portal fix. Changed version to 1.1 to avoid MO issue.",
+"category": "MAIN",
+"primary": true
+}
+]
+},
+{
+"mod_id": 8402,
+"mod": "Vampire Lord Retexture",
+"files": [
+{
+"name": "Vampire Lord Retextured (Demonic)",
+"description": "",
+"category": "MAIN",
+"primary": true
+}
+]
+},
+{
+"mod_id": 8834,
+"mod": "Blended Roads",
+"files": [
+{
+"name": "roads mask templates",
+"description": "mask templates - mainly in psd for alpha channel creation, uncompressed normal maps included now",
+"category": "MISCELLANEOUS",
+"primary": false
+},
+{
+"name": "Medieval Bridges",
+"description": "More medieval like rough bridges, CTD fixed",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "Blended Roads",
+"description": "Main File - NMM Installer for Blended Roads and REALly Blended Roads, with both SMIM patches included",
+"category": "MAIN",
+"primary": true
+}
+]
+},
+{
+"mod_id": 9141,
+"mod": "Improved Eyes Skyrim",
+"files": [
+{
+"name": "Improved Eyes Skyrim SSE 1.6",
+"description": "All optionals included in the installer. Includes SSE Bsa fix.",
+"category": "MAIN",
+"primary": true
+},
+{
+"name": "Improved Eyes Skyrim - Alternate Defaults",
+"description": "Changes the Default eyes for the Dumner, Bosmer and Altmer to be more in line with the colors of the vanilla eyes. Details in description and included readme.",
+"category": "OPTIONAL",
+"primary": false
+}
+]
+},
+{
+"mod_id": 10783,
+"mod": "Realistic Hair Colors",
+"files": [
+{
+"name": "Realistic Haircolors FINAL",
+"description": "Realistic Haircolors, Final Version",
+"category": "MAIN",
+"primary": true
+},
+{
+"name": "Realistic Haircolors and Pale Beauty Merged",
+"description": "Merged patch that contains both files in one. Only use one version.",
+"category": "OPTIONAL",
+"primary": false
+}
+]
+},
+{
+"mod_id": 11052,
+"mod": "Majestic Mountains",
+"files": [
+{
+"name": "Lod Pack for DynDoLod (all versions)",
+"description": "-this lod files are for the usage with DynDoLod\n<br /><br /><br /><br />-it covers all mountain versions",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "DynDoLod V 3.0 Lod pack (all versions)",
+"description": "The meshes are created by Sheson.\n<br /><br /><br /><br />This is a lod pack for the latest version DynDoLod 3.00-Alpha-34-RC. And it should only be used with this DynDoLod alpha version or newer. Because DynDoLod changed how to handle custom lod meshes and texture redirection",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "Majestic Mountains Patch",
+"description": "Little patch for MM 4.01.\n<br />Simply download and install the patch. A DynDoLod rerun shouldn't be needed.",
+"category": "UPDATE",
+"primary": false
+},
+{
+"name": "1. Majestic Mountains Main File",
+"description": "Main installer",
+"category": "MAIN",
+"primary": true
+},
+{
+"name": "2. Majestic Mountains Darkside",
+"description": "Main installer for Darkside",
+"category": "MAIN",
+"primary": false
+},
+{
+"name": "3. Majestic Mountains Lightside",
+"description": "Lightside version of the mod",
+"category": "MAIN",
+"primary": false
+}
+]
+},
+{
+"mod_id": 12440,
+"mod": "Immersive HUD - iHUD Special Edition",
+"files": [
+{
+"name": "Immersive HUD - iHUD",
+"description": "HUD when you need it. Hide when you don&#39;t.",
+"category": "MAIN",
+"primary": true
+}
+]
+},
+{
+"mod_id": 12604,
+"mod": "SkyUI",
+"files": [
+{
+"name": "SkyUI SDK",
+"description": "[url=https://github.com/schlangster/skyui/wiki]SkyUI Wiki[/url]\n<br />Alternatively use [url=https://www.nexusmods.com/skyrimspecialedition/mods/53000]MCM Helper[/url]",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "Simplified Chinese Patch",
+"description": "Patch for [url=https://www.nexusmods.com/skyrimspecialedition/mods/134478]Unofficial Chinese Localisation[/url]",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "SkyUI",
+"description": "[url=https://github.com/doodlum/SkyUI-Community/releases/tag/v6.12]SkyUI 6.12 Update[/url]<br /><br />Supports all game versions from 1.5.97 to 1.7.104, including GOG.",
+"category": "MAIN",
+"primary": true
+}
+]
+},
+{
+"mod_id": 12937,
+"mod": "A Matter of Time - A HUD clock widget",
+"files": [
+{
+"name": "AMatterOfTime_v3_0_0_alpha_4",
+"description": "Main mod file - multilanguage",
+"category": "MAIN",
+"primary": true
+},
+{
+"name": "AMatterOfTime_v3_0_0_alpha_4_chinese",
+"description": "This is the Chinese translation of the mod.",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "AMatterOfTime_v3_0_0_alpha_4_japanese",
+"description": "This is the Japanese translation of the mod.",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "AMatterOfTime_v3_0_0_alpha_4_portuguese",
+"description": "This is the Brasilian Portuguese translation of the mod.",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "AMatterOfTime_v3_0_0_alpha_4_turkish",
+"description": "This is the Turkish translation of the mod.",
+"category": "OPTIONAL",
+"primary": false
+}
+]
+},
+{
+"mod_id": 13956,
+"mod": "FileAccess Interface for Skyrim SE Scripts - FISSES",
+"files": [
+{
+"name": "FISS None ESMify",
+"description": "FISS.esp Only",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "FISSES DLL Source Code 2018-09-06",
+"description": "2018-09-06",
+"category": "MISCELLANEOUS",
+"primary": false
+},
+{
+"name": "FISSES DLL for VR",
+"description": "DLL file only. (Thanks for Shizof for helping me to build the VR version)",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "FileAccess Interface for Skyrim SE Scripts - FISSES (Special Edition)",
+"description": "Compatible with SkyrimSE.exe 1.5.97.0 ( SKSE64 2.0.17 ~ SKSE64 2.0.20 )",
+"category": "MAIN",
+"primary": false
+},
+{
+"name": "FISSES DLL Source Code 2021-12-14",
+"description": "2021-12-14",
+"category": "MISCELLANEOUS",
+"primary": false
+},
+{
+"name": "FISSES DLL Source Code 2022-09-25",
+"description": "2022-09-25",
+"category": "MISCELLANEOUS",
+"primary": false
+},
+{
+"name": "FileAccess Interface for Skyrim SE Scripts - FISSES (Anniversary Edition) BETA",
+"description": "Re-build source code for SKSE64 Preliminary AE build 2.2.2\n<br /><br />Compatible only with SkyrimSE.exe 1.6.640",
+"category": "MAIN",
+"primary": false
+}
+]
+},
+{
+"mod_id": 14238,
+"mod": "Subsurface Scattering Shaders for Skins",
+"files": [
+{
+"name": "Subsurface Scattering Shader (1.0.0)",
+"description": "[center][size=5][font=Tahoma][color=#cc4125][b]USE COMMUNITY SHADERS INSTEAD OF THIS!\n<br />THANK YOU, DOODLUM! [url=https://www.nexusmods.com/skyrimspecialedition/mods/114114]DOWNLOAD IT HERE.[/url][/b][/color][/font][/size][/center]",
+"category": "MAIN",
+"primary": true
+}
+]
+},
+{
+"mod_id": 15211,
+"mod": "Simple NPC Outfit Manager",
+"files": [
+{
+"name": "Simple NPC Outfit Manager (Immersive)",
+"description": "Outfit change dialogue is restricted to Allies and above, and the generic outfit picker is disabled. (Both of these restrictions can be disabled with a console command; see description.)",
+"category": "MAIN",
+"primary": true
+},
+{
+"name": "Simple NPC Outfit Manager (Utility)",
+"description": "Outfit change dialogue is available to all unique Skyrim NPCs, and the generic outfit picker is enabled by default. The \"unique NPC\" restriction can be disabled with a console command listed in the description (use at your own risk).",
+"category": "MAIN",
+"primary": false
+}
+]
+},
+{
+"mod_id": 15511,
+"mod": "Realistic Skin And Hair Shaders - Giants",
+"files": [
+{
+"name": "Realistic Skin and Hair Shaders - Giants",
+"description": "Decreased SSS effect and specularity (sweaty look). Fixed overblown highlights on eyes.",
+"category": "MAIN",
+"primary": false
+}
+]
+},
+{
+"mod_id": 16310,
+"mod": "Realistic Skin Shaders - Falmer and Hagravens",
+"files": [
+{
+"name": "Reduced SSS Patch",
+"description": "Reduces strength of subsurface scattering effect on skin. Merge with main file (DO NOT REPLACE).",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "Realistic Skin Shaders- Falmer and Hagraven",
+"description": "converted HagravenSkinShaders.esp to esl flagged esp",
+"category": "MAIN",
+"primary": true
+}
+]
+},
+{
+"mod_id": 16582,
+"mod": "Salt and Wind - Rough Hair for KS Hairdos SE",
+"files": [
+{
+"name": "Salt and Wind - KS Hairdo's Lite Retexture",
+"description": "Only the textures that are in [url=http://www.nexusmods.com/skyrimspecialedition/mods/1932]KS Hairdo's Lite[/url]",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "Salt and Wind - Clover's Ribbon Original Red color",
+"description": "This brings back the original red ribbon color to the hair Clover.\n<br />The original author of Salt and Wind made it brown.",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "Salt and Wind - KS Hairdo's Retexture",
+"description": "You need [url=https://www.nexusmods.com/skyrimspecialedition/mods/6817]KS Hairdo's SSE 1.6[/url]\n<br />Can be use with the other main file.\n<br /><br />Compatible with Oldrim KS Hairdo's as well",
+"category": "MAIN",
+"primary": true
+},
+{
+"name": "Salt and Wind - KS Hairdo's SMP Retexture",
+"description": "You need [url=http://www.nexusmods.com/skyrimspecialedition/mods/31300]KS Hairdo's - HDT SMP (Physics)[/url]\n<br />Can be use with the other main file.",
+"category": "MAIN",
+"primary": false
+}
+]
+},
+{
+"mod_id": 16676,
+"mod": "Lustmord Vampire Armor - SSE CBBE BodySlide (with Physics)",
+"files": [
+{
+"name": "Clean Uninstaller Files SSE",
+"description": "",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "Lustmord Vampire Armour SSE",
+"description": "Original port to SSE. Contains Vanilla, UNP, UNPB, oldrim CBBE. You don't need this if you use CBBE SSE.",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "Lustmord Vampire Armour - SSE CBBE BodySlide",
+"description": "PLEASE UNINSTALL PREVIOUS VERSION FIRST. Including Physics. Pre-built meshes (CBBE Slim (Outfit)) are in static version, so rebuild yourself for Physics in BodySlide.",
+"category": "MAIN",
+"primary": true
+}
+]
+},
+{
+"mod_id": 17230,
+"mod": "SSE Engine Fixes (skse64 plugin)",
+"files": [
+{
+"name": "Engine Fixes (All-In-One) for 1.5.97",
+"description": "For Skyrim SE 1.5.97\n<br />\n<br />All-In-One Package that can be extracted directly to the game folder or installed with Vortex. \n<br />\n<br />Requires Address Library (SE).",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "Engine Fixes (All-In-One) for 1.6.1170 and newer",
+"description": "For Skyrim SE 1.6.1170+\n<br />\n<br />All-In-One Package that can be extracted directly to the game folder or installed with Vortex. \n<br />\n<br />Requires Address Library (AE).",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "Engine Fixes - SKSE64 Preloader",
+"description": "Download this and extract it to your main Skyrim folder manually, or install it with your Mod Manager's root game functionality/plugin. This file does not go in your data folder.",
+"category": "MAIN",
+"primary": false
+},
+{
+"name": "Engine Fixes - Main File",
+"description": "Supports SE 1.5.97 and AE 1.6.1170+\n<br />\n<br />Please read the changelog.\n<br />\n<br />Requires the Preloader found below to be installed to load properly.\n<br />\n<br />Requires Address Library for your version.\n<br />\n<br />For support of other AE versions or EF 6.x, check Old Versions.",
+"category": "MAIN",
+"primary": false
+},
+{
+"name": "Engine Fixes 7.0.21 beta for Skyrim AE 1.7.99",
+"description": "This beta is for 1.7.99 only.\n\nThe SKSE preloader is no longer required for 1.7.99, and you do not need it if you are on that version.",
+"category": "MAIN",
+"primary": false
+}
+]
+},
+{
+"mod_id": 17974,
+"mod": "Less Intrusive HUD II SE - AE",
+"files": [
+{
+"name": "Less Intrusive HUD II SE - FISSES Patch -towatot",
+"description": "[b][color=red]JUST CHANGED THE VERSION NUMBER TO MAKE MOD MANAGERS PLAY NICE WITH THE PATCH[/b][/color]\n<br />Make sure to load this [b]AFTER[/b] the main file !\n<br />Adds FISSES support to the mod, allowing you to save a personal preset. Thanks towawot for this.",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "Less Intrusive HUD II SE 1.1.44-SE",
+"description": "Main MOD. Also : have a look below for a FISSES compatible way to save your Preset.",
+"category": "MAIN",
+"primary": true
+},
+{
+"name": "Less Intrusive HUD II SE Ultra Widescreen Fix",
+"description": "This fix is only for Ultra Widescreen user seeing red and black squares on the left side of the screen.\n<br />Not tested (no ultra widescreen), need feedback",
+"category": "MISCELLANEOUS",
+"primary": false
+}
+]
+},
+{
+"mod_id": 18028,
+"mod": "Lockpicking Interface Redone",
+"files": [
+{
+"name": "Lockpicking Interface 2.0",
+"description": "",
+"category": "MAIN",
+"primary": true
+}
+]
+},
+{
+"mod_id": 18524,
+"mod": "AIM FIX - total control over the crosshair for archery and magic",
+"files": [
+{
+"name": "AIM FIX Combat Camera - patch for non-vanilla start",
+"description": "Makes MCM active at non-vanilla start (skip Helgen intro sequence)\n<br />+ added compatibility for Skyrim Unbound Reborn.\n<br />This patch does not require \"esp\" slot.\n<br />MO, Vortex, NNM users: install and place it after the main mod.",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "AIM FIX Combat Camera - optional lower camera height setting slider limit",
+"description": "This is a modified script which provides camera height sliders down to -100 including sneak camera.\n<br />Install after the main mod and overwrite or place it lower in the mod list.\n<br />Patch for non-vanilla start is already included here.",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "AIM FIX Combat Camera - Chinese translation by leochan125",
+"description": "",
+"category": "MISCELLANEOUS",
+"primary": false
+},
+{
+"name": "AIM FIX patch for iHUD (or iHUD plus SkyHUD)",
+"description": "For both AIM FIX editions. Makes all iHUD functions compatible with AIM FIX, including iHUD's \"When looking at activatable\" function. README contains instructions on necessary AIM FIX settings and load order.\n<br />This patch does not require \"esp\" slot.",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "AIM FIX Lite",
+"description": "[img]https://staticdelivery.nexusmods.com/mods/1704/images/18524/18524-1544245754-989967186.jpeg[/img]\n<br />This is main file which works with other camera mods, like [url=https://www.nexusmods.com/skyrimspecialedition/mods/18515]3PCO[/url].",
+"category": "MAIN",
+"primary": true
+},
+{
+"name": "AIM FIX Lite - Chinese translation by leochan125",
+"description": "AIM FIX Lite - Chinese translation by leochan125",
+"category": "MISCELLANEOUS",
+"primary": false
+},
+{
+"name": "AIM FIX Combat Camera",
+"description": "[color=#FFDD00][size=4][b]Notice:[/b][/size]\n<br /><br />04.12.2020 Re-upload - included Russian translation. No other changes.\n<br /><br />Please read bugs/limitations list in sticky post before using Combat Camera.[/color]\n<br /><br />This is MAIN file with camera features included.",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "AIM FIX 2.2 (full - not lite) Source Code",
+"description": "This is the source code I found recently. Feel free to do anything you like with it. Sorry guys, but AIM FIX Lite sources are lost.",
+"category": "MISCELLANEOUS",
+"primary": false
+}
+]
+},
+{
+"mod_id": 18560,
+"mod": "Frankly HD Nightingale Armor and Weapons",
+"files": [
+{
+"name": "Frankly HD Nightingale Armor and Weapons 1.1",
+"description": "Includes 4k and 2k textures and all the optionals in a fomod installer. Dual sheath Redux meshes included. \n<br /><br />INSTRUCTIONS FOR MANUAL INSTALLATION ARE WITHIN THE FOMOD FOLDER, PLEASE, FOLLOW IT TO THE LETTER.",
+"category": "MAIN",
+"primary": true
+},
+{
+"name": "Frankly HD Nightingale Armor CBBE SE",
+"description": "MAIN FILE REQUIRED. CBBE meshes courtesy of Ousnius with all required shader adjustments.\n<br />The \"no cloak\" option is included as a so called \"zap\" option in the BodySlide project.",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "Frankly HD Nightingale LeanWolfs Better-Shaped Weapons and Dual Sheath Redux Patch",
+"description": "Compatibility patch for Leanwolf's Better Shaped Weapons courtesy of Novem99. Also includes compatibility for Dual Sheath Redux but it's not required to have it.",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "Frankly HD Nightingale Armor - BHUNP Conversion",
+"description": "MAIN FILE REQUIRED. BHUNP conversion files courtesy of OceanDotEye.",
+"category": "OPTIONAL",
+"primary": false
+}
+]
+},
+{
+"mod_id": 18994,
+"mod": "Weapons Armor Clothing and Clutter Fixes",
+"files": [
+{
+"name": "Weapons Armor Clothing and Clutter Fixes",
+"description": "FOMOD installer.",
+"category": "MAIN",
+"primary": true
+}
+]
+},
+{
+"mod_id": 19002,
+"mod": "Armor and Clothing Extension",
+"files": [
+{
+"name": "Armor and Clothing Extension 2K-1K Textures",
+"description": "Includes up to 2K diffuse textures with half-sized normals. Install the main file first, then overwrite the default Textures.bsa with this version.",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "Armor and Clothing Extension 4K Textures",
+"description": "Includes up to 4K diffuse textures and normals.  Install the main file first, then overwrite the default Textures.bsa with this version.",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "Armor and Clothing Extension 4K-2K Textures",
+"description": "Includes up to 4K diffuse textures with half-sized normals.  Install the main file first, then overwrite the default Textures.bsa with this version.",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "Armor and Clothing Extension",
+"description": "Main file. Includes up to 2K diffuse textures and normals.",
+"category": "MAIN",
+"primary": true
+},
+{
+"name": "Armor and Clothing Extension - SPID Patch",
+"description": "Requires [url=https://www.nexusmods.com/skyrimspecialedition/mods/36869]SPID[/url]. Replaces quest aliases with SPID for distribution to named NPCs; leveled list edits unchanged. Patch by kinok; updates by KlausGamingShow.",
+"category": "OPTIONAL",
+"primary": false
+}
+]
+},
+{
+"mod_id": 19176,
+"mod": "Weapons Armor Clothing and Clutter Fixes - CBBE Patch",
+"files": [
+{
+"name": "Weapons Armor Clothing and Clutter Fixes - CBBE Patch",
+"description": "FOmod\n<br />Bodyslides and pre-built meshes in CBBE Curvy (Outfit)",
+"category": "MAIN",
+"primary": true
+}
+]
+},
+{
+"mod_id": 19663,
+"mod": "Frankly HD Dawnguard Armor and Weapons",
+"files": [
+{
+"name": "Frankly-HD Dawnguard Armor and Weapons - DSR meshes",
+"description": "Meshes for Dual Sheath Redux compatibility",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "Frankly HD Dawnguard Armor CBBE SE",
+"description": "MAIN FILE REQUIRED. CBEE meshes courtesy of gtDEagleson with all the necessary shader adjustements.",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "FranklyHD Dawnguard Armor and Weapons",
+"description": "Includes 4k and 2k textures in a fomod installer. Manual installation instructions are within the fomod folder.",
+"category": "MAIN",
+"primary": true
+},
+{
+"name": "Frankly HD Dawnguard Armor - BHUNP Conversion",
+"description": "MAIN FILE REQUIRED. BHUNP conversion files courtesy of OceanDotEye.",
+"category": "OPTIONAL",
+"primary": false
+}
+]
+},
+{
+"mod_id": 19733,
+"mod": "High Elf Preset - Aurora",
+"files": [
+{
+"name": "Aurora",
+"description": "Download with mod manager (RECOMMENDED) OR manually by placing HighElf Mavrei Head.dds and HighElf Mavrei Head.nif in Data&gt;SKSE&gt;Plugins&gt;CharGen AND then placing Aurora.jslot in Data&gt;SKSE&gt;Plugins&gt;CharGen&gt;Presets",
+"category": "MAIN",
+"primary": true
+}
+]
+},
+{
+"mod_id": 19953,
+"mod": "Frankly HD Thieves Guild Armors",
+"files": [
+{
+"name": "Frankly HD Thieves Guild Armors",
+"description": "Includes FOMOD installer with choice for 4k or 2k textures.",
+"category": "MAIN",
+"primary": true
+}
+]
+},
+{
+"mod_id": 20183,
+"mod": "Skin Feature Overlays SE - Freckles Scars Birthmarks Stretch Marks Moles and More for Face and Body RaceMenu Overlays",
+"files": [
+{
+"name": "SkFO SE - Skin Feature Overlays- 2K",
+"description": "Main File - [color=cyan]2048 x 2048[/color] Smaller file which takes up much much less space than the [color=orange] 4K [/color] file. Sixth Update, adding a couple new freckle patterns for the body, including chest specific ones.",
+"category": "MAIN",
+"primary": true
+},
+{
+"name": "SkFO SE -Skin Feature Overlays- 4K",
+"description": "Main File - [color=orange] 4096 x 4096 [/color] This file is much larger than the [color=cyan] 2K [/color] file, but has more detail. Sixth Update, adding a couple new freckle patterns for the body, including chest specific ones.",
+"category": "MAIN",
+"primary": false
+}
+]
+},
+{
+"mod_id": 21224,
+"mod": "CBPC - Physics with Collisions for SSE and VR",
+"files": [
+{
+"name": "Shizof's Body CBBE SE Bodyslide Preset",
+"description": "Shizof's Body CBBE SE Bodyslide Preset for those who requested it. Warning, it's not really compatible for closed clothing. It may require per cloth modification-fixing.",
+"category": "MISCELLANEOUS",
+"primary": false
+},
+{
+"name": "Shizof's Body CosioHD Bodyslide Preset",
+"description": "Shizof's Body CosioHD Bodyslide Preset (The one that can be seen from the pdf guide). \n<br /><br />Requires CosioHD body.\n<br /><br />This is only for nude body. Use the other preset download for armors and clothes. (Unless you use a CosioHD compatible armor replacer)",
+"category": "MISCELLANEOUS",
+"primary": false
+},
+{
+"name": "CBPC Player Touch Event Sample",
+"description": "This is a sample mod that uses the new player touch event. \n<br /><br />It's a simple mod to show how to use it. It only prints the current Actor - Node touched on screen.\n<br /><br />For a real working example, check https://www.nexusmods.com/skyrimspecialedition/mods/68578",
+"category": "MISCELLANEOUS",
+"primary": false
+},
+{
+"name": "3B Breast-Butt Bounce Configs for 3BA-BHUNP-COCO",
+"description": "This is a FOMOD installer for OPTIONAL Breast and Butt configs for 3-Bone Breast Bodies like 3BA-BHUNP-COCO.\n<br /><br />Install over Main file and 3BA-BHUNP-COCO. \n<br /><br />Choose according to your body shapes. There are several combinations including amplitude settings.",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "CBPC Collision Config Editing Guide PDF - NSFW",
+"description": "A pictured guide to walk you through the simple process of finding those values for your custom preset.\n\nAdded 3 Breast bone bodies info.",
+"category": "MISCELLANEOUS",
+"primary": false
+},
+{
+"name": "CBPC - Fomod installer - MAIN FILE",
+"description": "All SSE/AE versions (including 1.7.104), VR version, and GOG versions in a FOMOD installer.<br /><br />Choose your correct game version and body shape.<br /><br />Please read the description.<br /><br />Use the optional file as well for if you want different 3B Body bounce configs.",
+"category": "MAIN",
+"primary": true
+},
+{
+"name": "CBPC VR - SKSE Plugin Source",
+"description": "Working, ready to build SKSEVR Plugin Source to jump start new projects. Includes defines for other versions too.<br /><br />!!!This is not for end users!!!",
+"category": "MISCELLANEOUS",
+"primary": false
+},
+{
+"name": "CBPC GOG - SKSE Plugin Source",
+"description": "Working, ready to build SKSE64 Plugin Source for GOG 1.6.1179/2.2.6 to jump start new projects.<br /><br />!!!This is not for end users!!!",
+"category": "MISCELLANEOUS",
+"primary": false
+},
+{
+"name": "CBPC pre AE - SKSE Plugin Source",
+"description": "Working, ready to build SKSE64 Plugin Source for 1.5.97 to jump start new projects.<br /><br />!!!This is not for end users!!!",
+"category": "MISCELLANEOUS",
+"primary": false
+},
+{
+"name": "CBPC post-AE - SKSE Plugin Source",
+"description": "Working, ready to build SKSE64 Plugin Source for 1.7.104/2.3.1 to jump start new projects.<br /><br />!!!This is not for end users!!!",
+"category": "MISCELLANEOUS",
+"primary": false
+}
+]
+},
+{
+"mod_id": 22382,
+"mod": "Immersive Armours - SSE CBBE 3BA BodySlide",
+"files": [
+{
+"name": "Immersive Armours - SSE CBBE 3BA BodySlide Update",
+"description": "Update for v3.1, for those who don't want to download the whole mod again and just want the update. You obviously don't need this if you download the v3.1.1 main file. Fixes Dragonbone Ebonsteel.",
+"category": "UPDATE",
+"primary": false
+},
+{
+"name": "Immersive Armours - SSE CBBE 3BA BodySlide",
+"description": "Requires original mod. BodySlide files, textures, pre-built meshes (Slim (Outfit)) and plugin.",
+"category": "MAIN",
+"primary": true
+},
+{
+"name": "Immersive Armours - CBBE 3BA PATCH",
+"description": "TINY edit to the plugin to fix a single entry. Not tested. Ignore if you don't care about the Daedric Lord gloves on males being broken. Plugin only.",
+"category": "UPDATE",
+"primary": false
+}
+]
+},
+{
+"mod_id": 22574,
+"mod": "ENB Light",
+"files": [
+{
+"name": "ENBL Torchbug",
+"description": "ENBL-enabled torchbug.\n<br />Standalone. Do NOT use with main installer.",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "ENB Light",
+"description": "- merged updates in main installer\n<br />- merged fixes from latest particle patch\n<br />- added a few more effects - several shouts and magic creatures - see changelog for full details\n<br />- many tweaks. Fire light made warmer",
+"category": "MAIN",
+"primary": true
+},
+{
+"name": "ENB Light - patch for Quick Light SE",
+"description": "Reduced brightness of lantern and no-effect options by about 1/4",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "ENB Light 0.95 Release Candidate 2",
+"description": "CURRENT FULL VERSION\n<br />RC2: fixed EmbersHD patch installer error; added Apocrypha scrye and lamp posts; reworked candle fx a bit, added lantern extended light range option; some minor tweaks",
+"category": "UPDATE",
+"primary": false
+},
+{
+"name": "ENB Light 0.95 RC2 patch 1",
+"description": "- fixes Flames hand effect\n<br />- fixes some patch overrides in esp file\n<br />- merges Dunmer Lantern mesh fixes from latest Particle Patch",
+"category": "UPDATE",
+"primary": false
+},
+{
+"name": "Redesigned Candle Flame for ENB",
+"description": "ONLY DOWNLOAD IF YOU DO NOT USE ENB LIGHT\n<br /><br />same file as ENB Light candle\n<br /><br />optimized for performance and appearance compared to vanilla or particle patch files when using ENB with enabled particle light and distancefade set to 0.3",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "ENB Light 0.95 RC2 patch 2",
+"description": "- fixes bugs in frost spell impact effect and Frostbite spell effect",
+"category": "UPDATE",
+"primary": false
+},
+{
+"name": "ENB Light 0.96 WIP 01 - Magic Staff lights",
+"description": "- adds idle state lights to most magic staves\n<br />- adds faint light to Staff of Magelight to match its glow",
+"category": "UPDATE",
+"primary": false
+},
+{
+"name": "ENB Light 0.96 WIP 02 - Glowing Caveworms and Blackreach Plants",
+"description": "- adds particle lights to glowing \"caveworms\" and some of the glowing Blackreach plants\n<br />- to see the \"caveworms\" in Blackreach you need the mod [url=https://www.nexusmods.com/skyrimspecialedition/mods/21280]The Blackest Reaches SE[/url]",
+"category": "UPDATE",
+"primary": false
+},
+{
+"name": "ENB Light - patch for Visual Animated Enchants",
+"description": "WIP patch for Visual Animated Enchants - covers most common enchants\n<br />REQUIRES Visual Animated Enchants\n<br />Both VAE and ENB Light must be installed, overwrite VAE meshes with patch\n<br />with kind permission by L3st4t\n<br />",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "ENB Light 0.96 WIP 04 - Inferno patch and Fire fixes",
+"description": "Test patch for Inferno (+ EmbersHD) + some fire fixes\n<br /><br />Install order\n<br />Inferno\n<br />ENB Light full install (overwrite Inferno)\n<br />Inferno Patch (overwrite)\n<br /><br />Includes my redesigned fire smoke. Vanilla smoke is bright at night, mine is dark and more transparent.",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "ENB Light SMIM Textures",
+"description": "If you do NOT use SMIM and get purple meshes from ENB Light, install these textures rather than downloading all of SMIM just for a few files.",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "ENB Light 0.98 Alpha 2",
+"description": "FOR EARLY ADOPTERS ONLY\n<br /><br />Alpha 2 is Arctic compatible.\n<br /><br />Only for testing - do NOT submit bug reports, report any issues in the discussion thread.\n<br /><br />See sticky in discussion thread for more details on the new revision.",
+"category": "UPDATE",
+"primary": false
+}
+]
+},
+{
+"mod_id": 22671,
+"mod": "Guards Armor Replacer SSE",
+"files": [
+{
+"name": "Guards Armor Replacer",
+"description": "Requires Unofficial Skyrim Special Edition Patch\n<br />If you have bashed patch, place Guards_Armor_Replacer.esp under it.",
+"category": "MAIN",
+"primary": false
+},
+{
+"name": "Patches",
+"description": "FOMOD installer with compatibility patches for both Main and Minimal ESP\n<br />WACCF / Cloaks&amp;Capes / Cloaks of Skyrim / Winter is Coming / WICO / Men of Winter\n<br />Provided by Sirlof",
+"category": "MISCELLANEOUS",
+"primary": false
+},
+{
+"name": "Minimal ESP",
+"description": "- Only guard armors\n<br />- No new weapons\n<br />- No Stormcloak armors\n<br />- Housecarls and jarls wear vanilla armors\n<br />- No cloaks\n<br />- Most compatible with other mods",
+"category": "OPTIONAL",
+"primary": false
+}
+]
+},
+{
+"mod_id": 23010,
+"mod": "Dear Diary - Paper SkyUI Menus Replacer SE",
+"files": [
+{
+"name": "Dear Diary",
+"description": "FOMOD installer containing all the options.",
+"category": "MAIN",
+"primary": true
+}
+]
+},
+{
+"mod_id": 23174,
+"mod": "ENB Helper SE",
+"files": [
+{
+"name": "ENB Helper SE 1.5 for SSE 1.5.97",
+"description": "For SSE 1.5.97 only.",
+"category": "MAIN",
+"primary": false
+},
+{
+"name": "ENB Helper SE 2.2 for 1.6.629 and up",
+"description": "For Skyrim SE 1.6.629+\n<br /><br />Requires Address Library (AE).",
+"category": "MAIN",
+"primary": true
+}
+]
+},
+{
+"mod_id": 24791,
+"mod": "Cathedral Weathers and Seasons",
+"files": [
+{
+"name": "xEdit Weather Editing Scripts",
+"description": "Resource for other weather authors. Not for general use.",
+"category": "MISCELLANEOUS",
+"primary": false
+},
+{
+"name": "Uncompressed Thunder Sounds",
+"description": "Contains the original .wav format thunder audio for audiophiles.",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "Plockton's Culling Data Glitch Fix for Square Holes in the Ocean",
+"description": "Removes the glitched culling data from 30 problematic cells in the northern sea of Skyrim. This is vastly more lightweight than the Culling Data Glitch Fix found on the nexus which removes all culling data everywhere. xLodGen also an option.",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "Cathedral - Weathers",
+"description": "Cathedral Weathers and Seasons.\n<br /><br />Please read main description.\n<br /><br /><br /><br /><br />Click on the blue version number for changelog.",
+"category": "MAIN",
+"primary": true
+}
+]
+},
+{
+"mod_id": 25271,
+"mod": "Better Container Controls for SkyUI",
+"files": [
+{
+"name": "BCC_Config_Example",
+"description": "The example file which I forgot to pack into the archive with the mod.",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "BCC-SkyUI-v31",
+"description": "Finally a version with working quantity prompt support for gamepads.",
+"category": "MAIN",
+"primary": true
+},
+{
+"name": "BCC-SkyUI-ESL-v31",
+"description": "Finally a version with working quantity prompt support for gamepads. This ESL version is an alternative to the main file, don't use both.",
+"category": "OPTIONAL",
+"primary": false
+}
+]
+},
+{
+"mod_id": 26293,
+"mod": "Veydosebrom Regions - A Skyrim Grass Overhaul - ENB Complex Grass",
+"files": [
+{
+"name": "Veydosebrom Regions Catalog",
+"description": "[color=Gold]Resource[/color][color=Whitesmoke]. This file contains images of all current vegetation found within Veydosebrom Regions.[/color]",
+"category": "MISCELLANEOUS",
+"primary": false
+},
+{
+"name": "Fall Forest - Regional Vegetation Pack",
+"description": "[img]https://i.imgur.com/tDXBkMi.png[/img]\n<br />Further customize the Rift Region with this vegetation pack. [b]Load after Veydosebrom Regions.[/b]",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "Veydosebrom Regions - A Skyrim Grass Overhaul",
+"description": "[img]https://i.imgur.com/DI0aCGm.png[/img]",
+"category": "MAIN",
+"primary": true
+}
+]
+},
+{
+"mod_id": 28950,
+"mod": "Illustrious Whiterun SE - 8K - Complex Materials Parallax - PBR",
+"files": [
+{
+"name": "Illustrious Whiterun Banners esl tagged esp",
+"description": "See Changelog",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "Illustrious Whiterun - Optional Moss Alpha 4K",
+"description": "See Changelog",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "Illustrious Whiterun - Optional Moss Alpha 8K",
+"description": "See Changelog",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "Illustrious Whiterun - Optional Moss Alpha 2K",
+"description": "See Changelog",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "Illustrious Whiterun 4-2K Wood Addition",
+"description": "Now covers SMIM stockade better for use with mods such as Fortified whiterun",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "Illustrious Whiterun - Alt Stonefloor 8K",
+"description": "See Changelog",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "Illustrious Whiterun - Alt Stonefloor 4K",
+"description": "See Changelog",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "Illustrious Whiterun - Alt Stonefloor 2K",
+"description": "See Changelog",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "Illustrious Whiterun SE - 8K - Parallax 4.0",
+"description": "See Changelog",
+"category": "MAIN",
+"primary": false
+},
+{
+"name": "Illustrious Whiterun SE - 4K - Parallax 4.0",
+"description": "See Changelog.",
+"category": "MAIN",
+"primary": false
+},
+{
+"name": "Illustrious Whiterun SE - 2K - Parallax 4.0",
+"description": "See Changelog.",
+"category": "MAIN",
+"primary": false
+},
+{
+"name": "Illustrious Whiterun - Complex Materials Parallax",
+"description": "ParallaxGen-processed meshes including CM parallax for most large shapes. Includes Lux splits, forwards from Whiterun Mesh Fixes, and custom edits and tweaks to most meshes.  Includes PG_Ignore flags on certain shapes to exclude parallax.",
+"category": "MAIN",
+"primary": false
+},
+{
+"name": "Illustrious Whiterun Stairs 8K",
+"description": "",
+"category": "UPDATE",
+"primary": false
+},
+{
+"name": "Illustrious Whiterun Stairs 4K",
+"description": "",
+"category": "UPDATE",
+"primary": false
+},
+{
+"name": "Illustrious Whiterun Stairs 2K",
+"description": "",
+"category": "UPDATE",
+"primary": false
+},
+{
+"name": "Illustrious Whiterun   WRStoneMortar 8K",
+"description": "",
+"category": "UPDATE",
+"primary": false
+},
+{
+"name": "Illustrious Whiterun   WRStoneMortar01 4K",
+"description": "",
+"category": "UPDATE",
+"primary": false
+},
+{
+"name": "Illustrious Whiterun   WRStoneMortar01 2K",
+"description": "",
+"category": "UPDATE",
+"primary": false
+},
+{
+"name": "Illustrious PBR WIP 8K",
+"description": "1st WIP release of PBR version. 8K",
+"category": "MAIN",
+"primary": true
+},
+{
+"name": "Illustrious PBR WIP 2K",
+"description": "",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "Illustrious PBR WIP 4K",
+"description": "",
+"category": "OPTIONAL",
+"primary": false
+}
+]
+},
+{
+"mod_id": 30174,
+"mod": "CBBE 3BA (3BBB)",
+"files": [
+{
+"name": "CBBE 3BA Vagina Textures Set Reinstaller",
+"description": "When you change vagina texture\n<br />Use this instead of reinstalling full file",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "Custom normalmaps for sliders",
+"description": "Custom normalmap for Belly Fat, Nipple Thicc, New muscles sliders",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "CBBE 3BA Physics Config Reinstaller",
+"description": "When you change physics setting\n<br /><br />Use this instead of reinstalling full file",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "Custom normalmaps PSD",
+"description": "psd file that can make custom normalmap for Innie Pussy, Under Belly, Belly Fat, More Puffy Nipple, Nipple Thicc, New muscles sliders",
+"category": "MISCELLANEOUS",
+"primary": false
+},
+{
+"name": "CBBE 3BA (3BBB)",
+"description": "Read Description and FAQ on the Comments(Posts tap) section for more info\n<br />about changes stuff, look at the change log on description page\n<br />Required CBPC v1.5.3 or newer !! so check your CBPC version !!",
+"category": "MAIN",
+"primary": true
+}
+]
+},
+{
+"mod_id": 30872,
+"mod": "HDT-SMP (Skinned Mesh Physics)",
+"files": [
+{
+"name": "HDT-SMP for VR 1.4.15 v2.2 (BETA)",
+"description": "",
+"category": "MAIN",
+"primary": false
+},
+{
+"name": "HDT-SMP for SSE 1.5.97 v2.11",
+"description": "2.11: see changelog",
+"category": "MAIN",
+"primary": true
+},
+{
+"name": "HDT-SMP for SSE 1.5.97 v2.11 (no avx)",
+"description": "For those who receive \" (00000001 hdtSMP64 00000001) disabled, fatal error occurred while loading plugin\" error with the main file. If your CPU is older than 2011, you probably need this version.",
+"category": "MAIN",
+"primary": false
+}
+]
+},
+{
+"mod_id": 31021,
+"mod": "HDTSSE Physics High Heels Framework 1 5 97",
+"files": [
+{
+"name": "hdtSSEPhysics_1_5_97.7z",
+"description": "HDT SSE Physics 1.5.97",
+"category": "MAIN",
+"primary": true
+},
+{
+"name": "hdtSSEFramework_1_5_97",
+"description": "HDT SSE FRAMEWORK 1.5.97",
+"category": "MAIN",
+"primary": false
+},
+{
+"name": "hdtSSEHH_1_5_97",
+"description": "HDT SSE High Heels 1.5.97",
+"category": "MAIN",
+"primary": false
+}
+]
+},
+{
+"mod_id": 31126,
+"mod": "BHUNP (UUNP Next Generation) SSE",
+"files": [
+{
+"name": "BHUNP Conversion Manual",
+"description": "PDF Conversion Manual. Why don't you read it anyway?\n<br />Edited: Converting to BHUNP is not obligatory unless you do not share your stuff. Obviously, you can't upload uunp armor on Nexus SE as the creator requested. It'll be glad if you share your work.",
+"category": "MISCELLANEOUS",
+"primary": false
+},
+{
+"name": "BHUNP PSD Texture Resource Files",
+"description": "This is for those who want to make custom texture sets on your own.\n<br />Not much changed from normal UUNP textures(Only the vagina part was edited) but you might need this if you're a texture modder.",
+"category": "MISCELLANEOUS",
+"primary": false
+},
+{
+"name": "UNP Remastered BHUNP Body with Bodyslides SSE",
+"description": "Before the purge of full body sliders.",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "BHUNP Physics Config Installer",
+"description": "If you want to change physics settings, use this instead of full installation. It's for CBPC 1.5V or above",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "BHUNP Bodyslider Modder's Resources",
+"description": "This is for modders who do armor conversion. It includes various body references you can choose.\n<br />[UniSkirt Reference is added]",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "UNP Remastered BHUNP Body with Bodyslides SSE",
+"description": "Removed redundant UNP texture options. Please get your own UNP texture set separately since many body texture mods are being updated.\n<br />This is for preventing confusion caused by overwrites.",
+"category": "MAIN",
+"primary": false
+}
+]
+},
+{
+"mod_id": 31300,
+"mod": "KS Hairdos - HDT SMP (Physics)",
+"files": [
+{
+"name": "KS Hairdos SMP",
+"description": "Includes elven support and bodyslideable collision for CBBE, TBD, BHUNP and UBE. Optional wigs install option provides items that can be equipped and given to NPCs. Install RaceMenu for the correct wig color. See description.",
+"category": "MAIN",
+"primary": true
+}
+]
+},
+{
+"mod_id": 31963,
+"mod": "SSE Parallax Shader Fix (BETA)",
+"files": [
+{
+"name": "SSE Parallax Shader Fix v1.0 (BETA)",
+"description": "SKSE plugin. Install with mod manager. Please read installation information on the main page.",
+"category": "MAIN",
+"primary": false
+},
+{
+"name": "d3dcompiler_47",
+"description": "Install this to your Skyrim Special Edition folder if you don't already have a copy of d3dcompiler_47.dll",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "Parallax Terrain Addon Beta",
+"description": "Please read the main page for information. Install this mod second, and overwrite/override the main mod.",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "SSE Parallax Shader Fix v1.0 (BETA) for 1.6.xxx",
+"description": "For Skyrim 1.6.xxx+\n<br /><br />Requires Address Library (AE)",
+"category": "MAIN",
+"primary": false
+}
+]
+},
+{
+"mod_id": 32382,
+"mod": "Dynamic Distant Objects LOD - DynDOLOD",
+"files": [
+{
+"name": "DynDOLOD",
+"description": "[size=3]REQUIRED for all game versions - Contains tools and manual. Read [url=https://stepmodifications.org/forum/topic/13894-dyndolod/]Skyrim SE/VR[/url] post for details and instructions[/size]",
+"category": "MAIN",
+"primary": false
+},
+{
+"name": "DynDOLOD Resources SE",
+"description": "REQUIRED for Skyrim SE/VR/Enderal SE - Contains the required 'Core Files' like meshes, textures, papyrus scripts. [b][url=https://stepmodifications.org/forum/topic/13894-dyndolod]Read the Skyrim SE/VR update post[/url][/b] for details and instructions",
+"category": "MAIN",
+"primary": true
+}
+]
+},
+{
+"mod_id": 33746,
+"mod": "Dynamic Animation Replacer",
+"files": [
+{
+"name": "DynamicAnimationReplacer v1.1.0a for Skyrim VR 1415",
+"description": "Requires: SKSEVR",
+"category": "MISCELLANEOUS",
+"primary": false
+},
+{
+"name": "DynamicAnimationReplacerAE v1.1.3 for Skyrim 16629",
+"description": "Address Library (AE) required.",
+"category": "MAIN",
+"primary": true
+}
+]
+},
+{
+"mod_id": 35910,
+"mod": "JK's Interiors Patch Collection",
+"files": [
+{
+"name": "JKs Arnleif and Sons - LOTD v5 Patch",
+"description": "For LOTD v5 only",
+"category": "MISCELLANEOUS",
+"primary": false
+},
+{
+"name": "JKs Bits and Pieces - LOTD v5 Patch",
+"description": "For LOTD v5 only",
+"category": "MISCELLANEOUS",
+"primary": false
+},
+{
+"name": "JKs Blue Palace - Enhanced Solitude - LOTD v5 Patc",
+"description": "For LOTD v5 only",
+"category": "MISCELLANEOUS",
+"primary": false
+},
+{
+"name": "JKs Blue Palace - EnhSolitude - Skyway - LOTD v5",
+"description": "For LOTD v5 only",
+"category": "MISCELLANEOUS",
+"primary": false
+},
+{
+"name": "JKs Blue Palace - JKs Skyrim - LOTD - Skyway",
+"description": "For LOTD v5 only",
+"category": "MISCELLANEOUS",
+"primary": false
+},
+{
+"name": "JKs Blue Palace - JKs Skyrim - LOTD v5 Patch",
+"description": "For LOTD v5 only",
+"category": "MISCELLANEOUS",
+"primary": false
+},
+{
+"name": "JKs Blue Palace - Solitude Skyway - LOTD v5 Patch",
+"description": "For LOTD v5 only",
+"category": "MISCELLANEOUS",
+"primary": false
+},
+{
+"name": "JKs Pawned Prawn - LOTD v5 Patch",
+"description": "For LOTD v5 only",
+"category": "MISCELLANEOUS",
+"primary": false
+},
+{
+"name": "JKs Sadris Used Wares - LOTD v5 Patch",
+"description": "For LOTD v5 only",
+"category": "MISCELLANEOUS",
+"primary": false
+},
+{
+"name": "JK's Interiors Patch Collection",
+"description": "FOMOD installer",
+"category": "MAIN",
+"primary": true
+}
+]
+},
+{
+"mod_id": 37061,
+"mod": "Water for ENB",
+"files": [
+{
+"name": "Water for ENB - Patch - Clear Underwater",
+"description": "Reduces underwater blur (depth of field effect). Works without Water for ENB too. ESL",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "Water for ENB - Patch - Cabbage ENB",
+"description": "For Cabbage ENB + NAT Weathers. Fixes inconsistent water colors in Whiterun. Also make sure to lower ReflectionAmount.\n<br /><br />Load after any of the main plugins but before FWMF patch, if you're using one.\n<br /><br />Works with other similar \"bright\" ENB presets, as well.",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "Water Multiplier xEdit Script ENB",
+"description": "A simple xEdit script that will ensure that water colors are as intended for Shades of Skyrim and Natural Shades of Skyrim for ENBSeries.\n<br />\n<br />Apply the script to your weather mod. MAKE BACKUP FIRST!",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "Water Multiplier xEdit Script CS",
+"description": "A simple xEdit script that will ensure that water colors are as intended for Shades of Skyrim and Natural Shades of Skyrim for Community Shaders.\n<br />\n<br />Apply the script to your weather mod. MAKE BACKUP FIRST!",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "Water for ENB - Patch - Wyrmstooth",
+"description": "Old patch for Wyrmstooth for those experiencing issues with the Synthesis patcher. Only for Shades for Skyrim for ENB.",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "Effect Lighting xEdit Script",
+"description": "Version 1.1 creates a new patch plugin.<br /><br />An xEdit script that will fix the Effect Lighting properties of your weather mod to address the overly bright water effects during various times of day. Apply the script to your weather mod.",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "Water for ENB - Particle Waterfalls",
+"description": "[img]https://i.imgur.com/D7AKO14.jpeg[/img]<br /><br />A self-contained installer for the new particle based waterfalls.<br />Make sure to set iMaxDesired in SkyrimPrefs.ini to at least 10000.<br /><br />1.09: Improvements and fixes.",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "Water for ENB",
+"description": "Please see the changelog for a list of items fixed or improved upon.",
+"category": "MAIN",
+"primary": true
+},
+{
+"name": "Simple Inn Bath (10 Gold) Patch",
+"description": "",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "Water For Enderal CS",
+"description": "A standalone (no main installer needed nor should be used) Water for Enderal CS, 4K resolution.\n\nPlease report any issues you may spot.",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "Water for Enderal ENB",
+"description": "A standalone (no main installer is needed nor should be used) Water for ENB for Enderal, 4K resolution.",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "Valhalla Bridges Patch (Shades of Skyrim)",
+"description": "",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "Beyond Skyrim - Bruma 2.0 ENB patch",
+"description": "",
+"category": "UPDATE",
+"primary": false
+},
+{
+"name": "Beyond Skyrim - Bruma 2.0 CS patch",
+"description": "",
+"category": "UPDATE",
+"primary": false
+},
+{
+"name": "Ryn's Farms patch (Shades of Skyrim)",
+"description": "",
+"category": "OPTIONAL",
+"primary": false
+}
+]
+},
+{
+"mod_id": 38308,
+"mod": "Smaller Map Markers for SkyUI 5.2 (Standard and Widescreen)",
+"files": [
+{
+"name": "Smaller Map Markers for SkyUI 5.2 - 50 percent size",
+"description": "50% size. Install only one size at a time.",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "Smaller Map Markers for SkyUI 5.2 - 75 percent size",
+"description": "75% size. Install only one size at a time.",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "Smaller Map Markers for SkyUI 5.2 - WIDESCREEN FIX - 75 percent size",
+"description": "FOR WIDESCREEN (2560x1080). To be used with Complete Widescreen Fix for SkyUI 5.2 SE. Uploaded with permission from DaisukeNiwaKun.\n<br /><br />75% size. Install only one size at a time.",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "Smaller Map Markers for SkyUI 5.2 - WIDESCREEN FIX - 50 percent size",
+"description": "FOR WIDESCREEN (2560x1080). To be used with Complete Widescreen Fix for SkyUI 5.2 SE. Uploaded with permission from DaisukeNiwaKun.\n<br /><br /><br />50% size. Install only one size at a time.",
+"category": "OPTIONAL",
+"primary": false
+}
+]
+},
+{
+"mod_id": 38480,
+"mod": "BeastHHBB - Khajiit and Argonian content - player character and NPC replacer - Adoptable Children - Interesting npcs - Fangs",
+"files": [
+{
+"name": "BeastHHBB - Preset pack - main replacer",
+"description": "Esp to esl broke pre-selections. Patterns and colours remain to build a preset.\n<br />Reset expression tab sliders to 0 if anything.\n<br />You can load them as opposite gender with no premade hair/brow/beard selections\n<br />Browse BeastHHBB folder inside racemenu.",
+"category": "MISCELLANEOUS",
+"primary": false
+},
+{
+"name": "BeastHHBB - Preset pack - Addons",
+"description": "Esp to esl broke pre-selections. Patterns and colours remain to build a preset.\n<br />Reset expression tab sliders to 0 if anything.\n<br />You can load them as opposite gender with no premade hair/brow/beard selections\n<br />Browse BeastHHBB folder inside racemenu.",
+"category": "MISCELLANEOUS",
+"primary": false
+},
+{
+"name": "BeastHHBB",
+"description": "[img]https://i.imgur.com/EqgjymGl.png?1[/img]",
+"category": "MAIN",
+"primary": true
+},
+{
+"name": "BeastHHBB - Patches and Addons",
+"description": "[img]https://i.imgur.com/Pkvp2H1l.jpg[/img]",
+"category": "MAIN",
+"primary": false
+},
+{
+"name": "BeastHHBB - Feminine Female Khajiits",
+"description": "[img]https://i.imgur.com/0X6oP0fl.png[/img]\n<br />Requires the main file - overwrite\n<br />See the mod changelog for info",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "BeastHHBB - Loading screens replacer",
+"description": "Requires the mod Load Screen Shading Fix \n<br />[url=https://www.nexusmods.com/skyrimspecialedition/mods/98647?tab=description/]Load Screen Shading Fix[/url]",
+"category": "MISCELLANEOUS",
+"primary": false
+},
+{
+"name": "iBeasts - Interesting Npcs replacer",
+"description": "Requires the main file\n<br />Requires interesting npcs\n<br />[img]https://i.imgur.com/I27cJpyl.png[/img]",
+"category": "MAIN",
+"primary": false
+},
+{
+"name": "iBeasts -  Player Character only",
+"description": "Requires the main Beasthhbb file or the standalone player options\n<br />Does not replace npcs - player character only\n<br />Already included in iBeasts main file",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "iBeasts - racemenu presets",
+"description": "",
+"category": "MISCELLANEOUS",
+"primary": false
+},
+{
+"name": "Beast Vampire Fangs - Fixes and Adjustments",
+"description": "A standalone file/mod. \n<br />No requirements\n<br />[img]https://i.imgur.com/FBakapgl.png[/img]",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "BeastHHBB - Player Character only",
+"description": "Included in the main file.\n<br />No requirements. (3.8.1 fixed masters)\n<br />Works as a dependency/master for the mod\n<br />[url=https://www.nexusmods.com/skyrimspecialedition/mods/50355/]iBeasts[/url] just like the main file",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "iBeasts - Feminine Female Khajiits",
+"description": "Requires the Feminine Female Khajiits of the main file\n<br />Requires iBeasts\n<br />[img]https://i.imgur.com/belmwHTl.png[/img]\n<br />1.1 fixed esp errors, now it works as it should",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "BeastHHBB No Ussep",
+"description": "No Ussep dependency.\n<br />Overwrite the main file.\n<br />Beware that this file might break the patches or complementary addons in this page",
+"category": "MISCELLANEOUS",
+"primary": false
+},
+{
+"name": "_Adoptable Beast Children",
+"description": "Standalone mod. No requirements.<br />[img]https://i.imgur.com/5i2s6O1l.png[/img]",
+"category": "MAIN",
+"primary": false
+}
+]
+},
+{
+"mod_id": 38912,
+"mod": "SD's Farmhouse Fences SE",
+"files": [
+{
+"name": "4k Farmhouse Fences SE Version 1",
+"description": "Fence with bigger logs (check the optional section if you want a slightly darker and less saturated for this version)",
+"category": "MAIN",
+"primary": false
+},
+{
+"name": "2k Farmhouse Fences SE Version 1",
+"description": "Fence with bigger logs (check the optional section if you want a slightly darker and less saturated for this version)",
+"category": "MAIN",
+"primary": false
+},
+{
+"name": "1k Farmhouse Fences SE Version 1",
+"description": "Fence with bigger logs (check the optional section if you want a slightly darker and less saturated for this version)",
+"category": "MAIN",
+"primary": false
+},
+{
+"name": "4k Farmhouse Fences SE Version 2",
+"description": "Check the optional section if you want a slightly desaturated textures for this version.",
+"category": "MAIN",
+"primary": false
+},
+{
+"name": "2k Farmhouse Fences SE Version 2",
+"description": "Check the optional section if you want a slightly desaturated textures for this version.",
+"category": "MAIN",
+"primary": false
+},
+{
+"name": "1k Farmhouse Fences SE Version 2",
+"description": "Check the optional section if you want a slightly desaturated textures for this version.",
+"category": "MAIN",
+"primary": false
+},
+{
+"name": "4k Slightly Desaturated Version 2 Deffuse",
+"description": "",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "2k Slightly Desaturated Version 2 Deffuse",
+"description": "",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "1k Slightly Desaturated Version 2 Deffuse",
+"description": "",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "4k Slightly Desaturated Version 1 Deffuse",
+"description": "",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "2k Slightly Desaturated Version 1 Deffuse",
+"description": "",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "1k Slightly Desaturated Version 1 Deffuse",
+"description": "",
+"category": "OPTIONAL",
+"primary": false
+}
+]
+},
+{
+"mod_id": 39113,
+"mod": "Rudy ENB SE for Cathedral Weathers",
+"files": [
+{
+"name": "Rudy ENB CW Zangdar's Edit Lux Edition",
+"description": "Special and Independent version edited by  [url=https://www.nexusmods.com/users/4151042]Zangdar72[/url]  designed especially for LUX mod.\n<br />\n<br />",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "Rudy ENB CW ADDONS and REQUiRED Files",
+"description": "FOMOD with all Requierements and Addons for both presets, Rudy's Version and Zangdar's Edit. You need [url=https://www.nexusmods.com/skyrimspecialedition/mods/24791]Cathedral Weathers and Seasons[/url].",
+"category": "MAIN",
+"primary": true
+},
+{
+"name": "Rudy ENB SE for Cathedral Weathers",
+"description": "",
+"category": "MAIN",
+"primary": false
+}
+]
+},
+{
+"mod_id": 40606,
+"mod": "Rugged Rogue Outfits",
+"files": [
+{
+"name": "rugged_rogue",
+"description": "Version 1.1:\n<br />* Flagged ESP as ESL\n<br />* Removed rogue bones which were probably messing up physics stuff\n<br />",
+"category": "MAIN",
+"primary": true
+},
+{
+"name": "rugged_rogue_cbbe",
+"description": "CBBE patch. Requires full rugged_rogue installed, replace the rugged_rogue.bsa with the one from here.\n<br /><br />v1.1fixed: removed misplaced body partitions which were making bits of limb disappear.",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "rugged_rogue_cbbe_bodyslide",
+"description": "Bodyslide files for CBBE port",
+"category": "MISCELLANEOUS",
+"primary": false
+}
+]
+},
+{
+"mod_id": 40963,
+"mod": "Wilderness Witch Outfit",
+"files": [
+{
+"name": "wilderness_witch",
+"description": "",
+"category": "MAIN",
+"primary": true
+},
+{
+"name": "wilderness_witch_cbbe",
+"description": "CBBE patch. Requires full wilderness_witch installed, replace the wilderness_witch.bsa with the one from here.",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "wilderness_witch_cbbe_bodyslide",
+"description": "Bodyslide files for CBBE port",
+"category": "MISCELLANEOUS",
+"primary": false
+}
+]
+},
+{
+"mod_id": 41863,
+"mod": "High Poly Vanilla Hair",
+"files": [
+{
+"name": "High Poly Vanilla Hair",
+"description": "",
+"category": "MAIN",
+"primary": true
+}
+]
+},
+{
+"mod_id": 41891,
+"mod": "Survival Control Panel",
+"files": [
+{
+"name": "Survival SDK",
+"description": "Papyrus SDK for mod developers.",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "Survival Control Panel",
+"description": "For Skyrim Special Edition 1.6.318–1.6.629+.",
+"category": "MAIN",
+"primary": true
+}
+]
+},
+{
+"mod_id": 42558,
+"mod": "Cloaks Of Skyrim Retextured SE",
+"files": [
+{
+"name": "Cloaks Of Skyrim Retextured 4k",
+"description": "4k",
+"category": "MAIN",
+"primary": false
+},
+{
+"name": "Cloaks Of Skyrim Retextured 2k",
+"description": "2k recommended",
+"category": "MAIN",
+"primary": false
+},
+{
+"name": "Cloaks Of Skyrim Retextured 1k",
+"description": "1k",
+"category": "MAIN",
+"primary": false
+},
+{
+"name": "Cloaks Of Skyrim Retextured 512",
+"description": "512 Maximum Performance",
+"category": "MAIN",
+"primary": false
+},
+{
+"name": "Cloaks Of Skyrim Retextured Mesh Update 1.2",
+"description": "Optimized meshes for SSE to prevent invisible ground objects.",
+"category": "UPDATE",
+"primary": false
+}
+]
+},
+{
+"mod_id": 43120,
+"mod": "HDT-SMP Racemenu Hair or Wigs - Xing - Dint999 - Fuse00 - HHairstyles - KS - HG - SG - NO RING Version",
+"files": [
+{
+"name": "Xing Dint999 SMP NO Ring Wigs ONLY",
+"description": "Updated: All wigs are now cloth and have zero weight, value or armor rating. \n<br /><br />Download this version if you only want the wigs.",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "Xing Fuse SMP NO Ring Wigs ONLY",
+"description": "Updated: All wigs are now cloth and have zero weight, value or armor rating. \n<br /><br />Download this version if you only want the wigs.",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "Xing HHairstyles SMP NO Ring Wigs ONLY",
+"description": "Updated: All wigs are now cloth and have zero weight, value or armor rating. \n<br /><br />Download this version if you only want the wigs.",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "HDT-SMP Hairs and Wigs - FOMOD",
+"description": "This latest FOMOD has both the Hairs AND Wigs version as well as the Wigs ONLY version. Bodyslide files added for CBBE 3BA and BHUNP. All wigs are craftable, cloth and have zero weight, value or armor rating.",
+"category": "MAIN",
+"primary": true
+}
+]
+},
+{
+"mod_id": 43158,
+"mod": "Lux",
+"files": [
+{
+"name": "Mechanicalpanda's Brighter Templates",
+"description": "(Now Obsolete, won't work with dungeons anymore, I would recommend using FOMOD templates instead). Adjusting RGB values for interiors lighting templates. The first number meaning the homes and the second meaning the dungeon templates.",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "Tirashan personal weather ini",
+"description": "The personal ini I made for Tirashan magical worldspace for my own use. Add it as any weather ini in your ENB since it's relying on its own weather (ID is 05C3E but double check in case of)",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "Cubemaps (lower resolution 256p)",
+"description": "Optional lower resolution of my cubemaps, 256p instead of 512p.",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "Creation Club content bundle",
+"description": "Patch and mesh bundle for all Creation Club content. Already included into my FOMOD and only needed for collections. Not meant to be downloaded and installed in other circumstances.",
+"category": "MISCELLANEOUS",
+"primary": false
+},
+{
+"name": "Lux - fixed JK's College stairs mesh",
+"description": "Updated and fixed stairs mesh for the JK's College patch, I replaced the outdated collision with the fixed one.",
+"category": "UPDATE",
+"primary": false
+},
+{
+"name": "Custom vanilla fire effect meshes",
+"description": "Original Lux version of all no smoke fire effect I'm relying on, no EmbersXD dependency, just vanilla. It should fix any flame purple square issue unless your game is corrupted and/or that asset being overwritten by any unofficial or outdated version.",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "Lux - Dwemer Templates Fog Removal",
+"description": "Small optional plugin to remove fog from all Dwemer templates (minus Blackreach), I kept some cause Dwemer cells are often worldspaces or big underground areas but if one prefers no fog in all interiors just load that patch right after Lux main plugin.",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "Portal Strict optional plugin",
+"description": "Small optional plugin to add the portal strict flag to all spotlights to restrict it to occluded areas. It should reduce drawcalls overall and maybe fix some potential crashes. It can also cause visual bugs depending on occlusion consistency",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "Lux (main)",
+"description": "Consistent and complete rework of Skyrim interiors lighting. This mod takes advantage of the latest developments in enb, including enb light, and has for main objective to offer a gaming experience as realistic as it is dramatic.",
+"category": "MAIN",
+"primary": true
+},
+{
+"name": "Lux (main plugin update)",
+"description": "Small update to the main to the 7.1 version of the mod. Edits are into the patch notes.",
+"category": "UPDATE",
+"primary": false
+}
+]
+},
+{
+"mod_id": 45147,
+"mod": "Vanilla hair - Salt and Wind",
+"files": [
+{
+"name": "Vanilla hair - Salt and Wind",
+"description": "",
+"category": "MAIN",
+"primary": true
+},
+{
+"name": "Salt and Wind edited texture resource",
+"description": "If you want to make your own retextures using my edited textures!",
+"category": "OPTIONAL",
+"primary": false
+}
+]
+},
+{
+"mod_id": 46201,
+"mod": "Missives - Notes Retexture",
+"files": [
+{
+"name": "Missives Notes Retexture",
+"description": "Main mod still required.",
+"category": "MAIN",
+"primary": false
+},
+{
+"name": "Patch for Missives Worldspace Additions (Heartland)",
+"description": "It requires the main file, Missives and Missives Worldspace Additions (Heartland). This patch should overwrite the others. This will allow my textures to appear in the Bruma board too.",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "Patch for Missives Worldspace Additions (Solstheim)",
+"description": "It requires the main file, Missives and Missives Worldspace Additions (Solstheim). This patch should overwrite the others. This will allow my textures to appear in the board in Raven Rock too.",
+"category": "OPTIONAL",
+"primary": false
+}
+]
+},
+{
+"mod_id": 46311,
+"mod": "Highly Improved Male Body Overhaul -HIMBO-",
+"files": [
+{
+"name": "Zero Sliders Fix - Powershell Script",
+"description": "Made by [url=https://next.nexusmods.com/profile/JudgeBolt]JudgeBolt[/url]. \n<br />Fixes inconsistency in waist sliders.\n<br />[u]Check the [url=https://www.nexusmods.com/skyrimspecialedition/articles/10191]Article[/url] section on how to use it. [/u]",
+"category": "MISCELLANEOUS",
+"primary": false
+},
+{
+"name": "03) HIMBO V5 - CC Refits",
+"description": "Bodyslide files needed to build all Creation Club outfits.\n<br />Pre-built meshes uses Foamimi's HIMBO Joseb preset.",
+"category": "MAIN",
+"primary": false
+},
+{
+"name": "03) HIMBO V5 - CC Refits (for OBody)",
+"description": "Bodyslide files needed to build all Creation Club outfits.\n<br />Pre-built meshes are Zeroed Sliders for OBody users.",
+"category": "MISCELLANEOUS",
+"primary": false
+},
+{
+"name": "04) HIMBO V5 - Physics Addon (for OBody)",
+"description": "Additional BodySlide file for Physics-enabled body. Includes XML config for HDT-SMP based of SAM, courtesy of KouLeifoh.\n<br />Pre-built meshes are Zeroed Sliders for OBody users.",
+"category": "MISCELLANEOUS",
+"primary": false
+},
+{
+"name": "04) HIMBO V5 - Physics Addon",
+"description": "Additional BodySlide file for Physics-enabled body. Includes XML config for HDT-SMP based of SAM, courtesy of KouLeifoh.\n<br />Pre-built meshes uses Foamimi's HIMBO Joseb preset.",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "01b) HIMBO V5 - Core (Nude Body with SOS or TNG)",
+"description": "Includes Bodyslide files needed to build the body mesh, one ESP for outfit weight-fix and one optional ESP for RaceMenu morphs.\n<br />Pre-built meshes uses Foamimi's HIMBO Joseb preset.",
+"category": "MAIN",
+"primary": false
+},
+{
+"name": "01b) HIMBO V5 - Core (Nude SOS or TNG for Obody)",
+"description": "Includes Bodyslide files needed to build the body mesh, one ESP for outfit weight-fix and one optional ESP for RaceMenu morphs.\n<br />Pre-built meshes are Zeroed Sliders for OBody users.",
+"category": "MISCELLANEOUS",
+"primary": false
+},
+{
+"name": "01a) HIMBO V5 - Core (Nevernude Body)",
+"description": "Includes Bodyslide files needed to build the body mesh, one ESP for outfit weight-fix and one optional ESP for RaceMenu morphs.\n<br />Pre-built meshes uses Foamimi's HIMBO Joseb preset.",
+"category": "MAIN",
+"primary": false
+},
+{
+"name": "01a) HIMBO V5 - Core (Nevernude Body for Obody)",
+"description": "Includes Bodyslide files needed to build the body mesh, one ESP for outfit weight-fix and one optional ESP for RaceMenu morphs.\n<br />Pre-built meshes are Zeroed Sliders for OBody users.",
+"category": "MISCELLANEOUS",
+"primary": false
+},
+{
+"name": "02) HIMBO V5 - BG-DG-DB Refits",
+"description": "Bodyslide files needed to build all Vanilla Basegame, Dawnguard &amp; Dragonborn DLC outfits.\n<br />Pre-built meshes uses Foamimi's HIMBO Joseb preset.",
+"category": "MAIN",
+"primary": false
+},
+{
+"name": "02) HIMBO V5 - BG-DG-DB Refits (for OBody)",
+"description": "Bodyslide files needed to build all Vanilla Basegame, Dawnguard &amp; Dragonborn DLC outfits.\n<br />Pre-built meshes are Zeroed Sliders for OBody users.",
+"category": "MISCELLANEOUS",
+"primary": false
+}
+]
+},
+{
+"mod_id": 46546,
+"mod": "Dialogue Interface ReShaped",
+"files": [
+{
+"name": "Dialogue Interface ReShaped",
+"description": "",
+"category": "MAIN",
+"primary": true
+}
+]
+},
+{
+"mod_id": 47076,
+"mod": "Horse Stamina HUD - Script-Free",
+"files": [
+{
+"name": "Horse Stamina HUD VR",
+"description": "For Skyrim VR 1.4.15.1.",
+"category": "MAIN",
+"primary": false
+},
+{
+"name": "Horse Stamina HUD",
+"description": "For Skyrim Special Edition 1.6.629–1.7.104.",
+"category": "MAIN",
+"primary": true
+}
+]
+},
+{
+"mod_id": 49881,
+"mod": "NORDIC UI - Interface Overhaul",
+"files": [
+{
+"name": "NORDIC UI",
+"description": "SkyHUD is required for the HUD. (Modular Install)\n<br /><br /><br />",
+"category": "MAIN",
+"primary": true
+}
+]
+},
+{
+"mod_id": 54471,
+"mod": "Toughened Traveler Outfit",
+"files": [
+{
+"name": "toughened_traveler",
+"description": "",
+"category": "MAIN",
+"primary": true
+},
+{
+"name": "toughened_traveler_bodyslide",
+"description": "All Outfit Studio / Bodyslide project files (UNP, CBBE, male), which may or may not work for your purposes.",
+"category": "MISCELLANEOUS",
+"primary": false
+},
+{
+"name": "toughened_traveler_dxt5",
+"description": "FOR SKYRIM LE BACKPORTING ONLY!\n<br /><br />The Toughened Traveler Skyrim SE release has normal maps compressed in BC7 format. Here are files saved from the Photoshop originals in BC3/DXT5 format which Skyrim LE can load, and should be of use if backporting.",
+"category": "MISCELLANEOUS",
+"primary": false
+},
+{
+"name": "toughened_traveler_cbbe",
+"description": "CBBE patch. Requires full toughened_traveler installed, replace the toughened_traveler.bsa with the one from here.\n<br /><br />v1.1 update: adjusted mesh weighting for clavicle bones to hopefully prevent further wardrobe malfunctions.",
+"category": "OPTIONAL",
+"primary": false
+}
+]
+},
+{
+"mod_id": 54854,
+"mod": "Ultra Widescreen Patch for Forget Spell (Temporary Upload)",
+"files": [
+{
+"name": "Ultrawide Forget Spell Patch",
+"description": "Ultrawide Forget Spell Patch - Just overwrite magicmenu.swf or place in higher priority.",
+"category": "MAIN",
+"primary": true
+}
+]
+},
+{
+"mod_id": 54860,
+"mod": "Skyrim 202X Complex Terrain Parallax",
+"files": [
+{
+"name": "-Skyrim 2020 Terrain Parallax 8K4K",
+"description": "Requirement enb 0.465 or parallax shader fix mod\n<br />enbseries.ini:\n<br />[Effect]\n<br />EnableTerrainParallax=true needed\n<br />",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "Mesh fixes WIP",
+"description": "If you got bad transitions/transparency, this should help with some of them.\n<br />No more white color glitch, because no more parallax on the mesh = no more snow shader glitch",
+"category": "MISCELLANEOUS",
+"primary": false
+},
+{
+"name": "Terrain Parallax 1.5 - 4K2K",
+"description": "Diffuse 4K/Normal 2K compressed",
+"category": "MAIN",
+"primary": false
+}
+]
+},
+{
+"mod_id": 56095,
+"mod": "Lux Orbis",
+"files": [
+{
+"name": "Creation Club content bundle",
+"description": "Patch bundle for all Creation Club content. Already included into my FOMOD and only needed for collections. Not meant to be downloaded and installed in other circumstances.",
+"category": "MISCELLANEOUS",
+"primary": false
+},
+{
+"name": "Unique Border Gates Fixes patch",
+"description": "Patch was missing in my latest FOMOD so here it is. I'll add it as an option to my next update. This patch is for the Fixes version;",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "Lux Orbis (main)",
+"description": "Lux Orbis is a complete rework of exterior artificial lighting, many patches and improvements for a lot of modded content are included into the FOMOD, everything is automatically detected upon install and fully compatible with weather mods and Lux.",
+"category": "MAIN",
+"primary": false
+}
+]
+},
+{
+"mod_id": 57339,
+"mod": "FSMP - Faster HDT-SMP",
+"files": [
+{
+"name": "Faster HDT-SMP",
+"description": "You don't want this version!\n<br />This is a legacy version. Use it only if you know exactly what you're doing: use this version if you wish one of the 1.5.97 builds built on pure karonar1 code, HSanMartin version or the original Alandtse VR versions.",
+"category": "MISCELLANEOUS",
+"primary": false
+},
+{
+"name": "XML SSE",
+"description": "These are the XML files for CCBE, 3BCA, 3BBB, UUNP, etc. designed by HSanMartin for SSE, which were until 1.19 provided in the fomod.\n<br />They probably aren't up-to-date with the last 3BA, so use them as an inspiration.\n<br />Credits and thanks to HSanMartin :)",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "XML VR",
+"description": "These are XML files for CCBE, hands collision, etc. designed by Alandtse for VR, which were until 1.19 provided in the fomod.\n<br />Use them as is, or as an inspiration.\n<br /><br />Credits and thanks to alandtse :)",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "Faster HDT-SMP",
+"description": "Last FSMP build for Skyrim 1.6.353",
+"category": "MISCELLANEOUS",
+"primary": false
+},
+{
+"name": "Faster HDT-SMP",
+"description": "Last FSMP version for Skyrim 1.6.1130",
+"category": "MISCELLANEOUS",
+"primary": false
+},
+{
+"name": "Faster HDT-SMP",
+"description": "Last FSMP version for Skyrim GOG 1.6.659",
+"category": "MISCELLANEOUS",
+"primary": false
+},
+{
+"name": "Faster HDT-SMP",
+"description": "This is the last version based on SKSE rather than on CommonlibSSE.\n<br />\n<br />The FSMP MCM mod is now included directly in FSMP.\n<br />Make sure the esp remains at the same time in your load order to avoid problems with your save.",
+"category": "MISCELLANEOUS",
+"primary": false
+},
+{
+"name": "FSMP 3.5.0",
+"description": "Last version with the SkyUI MCM. FSMP 4 uses an in-game settings menu (SKSE Menu Framework) instead.&lt;br /&gt;Requirements: SkyUI, PapyrusUtil SE - Modders Scripting Utility Functions, JContainers SE, ConsoleUtilSSE NG<br />",
+"category": "MISCELLANEOUS",
+"primary": false
+},
+{
+"name": "FSMP 4.1.1",
+"description": "Stable version: install this one. Want the next version now? Take the FSMP Beta file (release candidate, highest version) instead. Never install both.",
+"category": "MAIN",
+"primary": true
+},
+{
+"name": "FSMP Beta",
+"description": "Newest FSMP build: usually a beta, or the latest stable release until the next beta. Install this or the stable FSMP file, not both. Changes: https://github.com/DaymareOn/hdtSMP64/releases/tag/v4.2.0-beta.1",
+"category": "MAIN",
+"primary": false
+},
+{
+"name": "FSMP Beta",
+"description": "Newest FSMP build: usually a beta, or the latest stable release until the next beta. Install this or the stable FSMP file, not both. Changes: https://github.com/DaymareOn/hdtSMP64/releases/tag/v4.2.0-beta.2",
+"category": "MAIN",
+"primary": false
+}
+]
+},
+{
+"mod_id": 58990,
+"mod": "CBPC Equipment physics SE and AE",
+"files": [
+{
+"name": "CBPC Equipment Physics SE and AE",
+"description": "Required CBPC v1.4.9 or newer so check your CBPC version",
+"category": "MAIN",
+"primary": true
+}
+]
+},
+{
+"mod_id": 59885,
+"mod": "Ultrawide Widescreen fixes for 5120 1440 and 3840 1080 monitors",
+"files": [
+{
+"name": "Widescreen_fix_Centred_25601440_on_a_51201440_Ultrawide_monitor",
+"description": "Centered 2560*1440 borderless window on a 5120*1440 Ultrawide monitor",
+"category": "MAIN",
+"primary": false
+},
+{
+"name": "Widescreen_fix_Centred_25601080_on_a_38401080_Ultrawide_monitor",
+"description": "Centered 2560*1080 borderless window on a 3840*1080 Ultrawide monitor",
+"category": "MAIN",
+"primary": false
+},
+{
+"name": "Widescreen_fix_Centred_19201080_on_a_38401080_Ultrawide_monitor",
+"description": "Centered 1920*1080 borderless window on a 3840*1080 Ultrawide monitor",
+"category": "MAIN",
+"primary": false
+}
+]
+},
+{
+"mod_id": 62117,
+"mod": "Ultimate Immersion Toggle - UI Toggle - Hide Your HUD-UI - Rebuild",
+"files": [
+{
+"name": "iHUD Compatibility Config",
+"description": "An ESL Flagged ESP that changes the default settings of iHUD in a new save to be compatible with this.",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "TM Console Command Hotkey Version",
+"description": "This is my older mod merged onto this mod page to unify the mod pages.\n<br />This is the less advanced mod since it will hide everything even the console and the pause menu!",
+"category": "MISCELLANEOUS",
+"primary": false
+},
+{
+"name": "Fadingsignal Method",
+"description": "This is the old version of my mod  using the function from the base game fadingsignal called in their Hide UI mod via a potion just as a hotkey.\n<br />This function can have some bugs that effectively enable the UI but some prefer it so here it is",
+"category": "MISCELLANEOUS",
+"primary": false
+},
+{
+"name": "Ultimate Immersion Toggle - UI Toggle",
+"description": "Added MCM settings to pick and choose the HUD Menus that are being toggled.",
+"category": "MAIN",
+"primary": true
+}
+]
+},
+{
+"mod_id": 62775,
+"mod": "TrueHUD - HUD Additions",
+"files": [
+{
+"name": "TrueHUD",
+"description": "",
+"category": "MAIN",
+"primary": true
+}
+]
+},
+{
+"mod_id": 63588,
+"mod": "Lux Via",
+"files": [
+{
+"name": "Better Dynamic Snow 2 patch",
+"description": "Optional and unsupported patch for BDS2. One can also run the BDS patcher but I'm providing this one if needed. I'm not using BDS myself so don't ask for more support !",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "Resource Pack - Via Riften's Lanterns only",
+"description": "Lux Resource Pack for my Thieves Guild overhaul, includes Riften lanterns only.\n<br />DO NOT INSTALL that pack if you're already using Lux via main mod, all of this assets are already included.",
+"category": "MAIN",
+"primary": false
+},
+{
+"name": "Wyrmstooth Addon",
+"description": "AgentW's optional Addon for Wyrmstooth so that Wyrmstooth worldspace is having lighting on roads the same way Via is doing with Tamriel.",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "Lux Via (main)",
+"description": "Via main files, including all assets, resources and main plugins. Patches are now hosted separately and have their own mod's page",
+"category": "MAIN",
+"primary": false
+},
+{
+"name": "Optional Lux Resource Pack (ENB light)",
+"description": "Lux Resource Pack only (with ENB Light compatible lanterns), includes all assets and lanterns I'm relying on in my other mods.\n<br /><br /><br /><br /><br /><br />DO NOT INSTALL that pack if you're already using Lux via main mod, all of this assets are already included.",
+"category": "MAIN",
+"primary": false
+},
+{
+"name": "Optional Lux Resource pack (No ENB light)",
+"description": "Lux Resource Pack only (no ENB Light), includes all assets and lanterns I'm relying on in my other mods.\n<br /><br /><br /><br /><br /><br />DO NOT INSTALL that pack if you're already using Lux via main mod, all of this assets are already included.",
+"category": "MAIN",
+"primary": false
+},
+{
+"name": "More Lanterns option update - Whiterun version",
+"description": "More lantern optional choice has been updated and is now separated into two plugins. This one is for Whiterun area.",
+"category": "UPDATE",
+"primary": false
+},
+{
+"name": "More Lanterns option update - Windhelm version",
+"description": "More lantern optional choice has been updated and is now separated into two plugins. This one is for Windhelm area.",
+"category": "UPDATE",
+"primary": false
+},
+{
+"name": "Lux Via meshes update",
+"description": "Small update to Lux Via mesh BSA with fixed collisions. It's a replacer, just replace the original BSA with this one.",
+"category": "UPDATE",
+"primary": false
+},
+{
+"name": "Updated Lux - Resources plugin",
+"description": "Small update to the Lux - Resources plugin I'm relying on to inject new assets such as new lanterns and braziers models, I forwarded Dawnguard DLC edits to the only cell I'm editing with that plugin",
+"category": "UPDATE",
+"primary": false
+},
+{
+"name": "Lux Via main plugin update",
+"description": "Small update to Lux Via main plugin, a few embers positions have been adjusted around Whiterun (credits to Czasior)",
+"category": "UPDATE",
+"primary": false
+}
+]
+},
+{
+"mod_id": 63979,
+"mod": "Vanilla hair remake",
+"files": [
+{
+"name": "Hairstyle prefix script",
+"description": "(Advanced users)\n<br /><br />xEdit script that creates a dummy ESP where all NPC editor IDs are prefixed by their hairstyle. I use this as a filter for facegen. Not for in-game use.",
+"category": "MISCELLANEOUS",
+"primary": false
+},
+{
+"name": "Head parts list",
+"description": "List of head parts for SMP FaceGen.",
+"category": "MISCELLANEOUS",
+"primary": false
+},
+{
+"name": "Vanilla hair remake SMP - NPCs",
+"description": "Over 2000 vanilla NPCs including random no-names. With physics. Shares some identical files with main SMP file (let either win).",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "Vanilla hair remake",
+"description": "No physics. Does not require HDT-SMP.",
+"category": "MAIN",
+"primary": false
+},
+{
+"name": "Vanilla hair remake - NPCs",
+"description": "Over 2000 vanilla NPCs, including random no-names. No physics.",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "Vanilla hair remake SMP",
+"description": "With physics. This is how the mod was intended.",
+"category": "MAIN",
+"primary": true
+},
+{
+"name": "Vanilla hair remake SMP - Wigs",
+"description": "Equippable versions of the physics hairstyles. Shares some identical files with main SMP file (let either win).",
+"category": "OPTIONAL",
+"primary": false
+}
+]
+},
+{
+"mod_id": 64314,
+"mod": "Reverie - Skin",
+"files": [
+{
+"name": "Reverie",
+"description": "Nothing too major, just some seam improvements for old ladies. :)",
+"category": "MAIN",
+"primary": true
+}
+]
+},
+{
+"mod_id": 66025,
+"mod": "PLANCK - Physical Animation and Character Kinetics",
+"files": [
+{
+"name": "PLANCK 0.8.3",
+"description": "Requires SKSE VR and HIGGS",
+"category": "MAIN",
+"primary": true
+}
+]
+},
+{
+"mod_id": 69407,
+"mod": "Traveling Mage HDT-SMP CBBE 3BA AND HIMBO version",
+"files": [
+{
+"name": "Traveling Mage for HIMBO",
+"description": "",
+"category": "MAIN",
+"primary": false
+},
+{
+"name": "Traveling Mage for CBBE 3BA",
+"description": "",
+"category": "MAIN",
+"primary": false
+}
+]
+},
+{
+"mod_id": 70257,
+"mod": "JS Dwemer Control Cube SE",
+"files": [
+{
+"name": "JS Dwemer Control Cube SE - 1k Textures",
+"description": "1k Textures. No Plugin.",
+"category": "MAIN",
+"primary": false
+},
+{
+"name": "JS Dwemer Control Cube SE - 2k Textures",
+"description": "2k Textures. No Plugin.",
+"category": "MAIN",
+"primary": true
+},
+{
+"name": "JS Dwemer Control Cube SE - 4k Textures",
+"description": "4k Textures. No Plugin.",
+"category": "MAIN",
+"primary": false
+},
+{
+"name": "JS Dwemer Control Cube SE - IDG Patch",
+"description": "Compatibility patch for [url=https://www.nexusmods.com/skyrimspecialedition/mods/44553]Improved Dwemer Glass[/url]. Overwrite the main files.",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "JS Dwemer Control Cube SE - GDPR Patch",
+"description": "Golden Dwemer Pipework Redone Patch.\n<br />Provided by [url=https://www.nexusmods.com/skyrimspecialedition/users/95418118]blo0d1k[/url]",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "JS Dwemer Control Cube SE - IDG GDPR Patch",
+"description": "Improved Dwemer Glass &amp; Golden Dwemer Pipework Redone Patch.\n<br />Provided by [url=https://www.nexusmods.com/skyrimspecialedition/users/95418118]blo0d1k[/url]",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "JS Dwemer Control Cube SE - IDG Glow GDPR Patch",
+"description": "Improved Dwemer Glass + Glowmapped + Golden Dwemer Pipework Redone Patch.\n<br />Provided by [url=https://www.nexusmods.com/skyrimspecialedition/users/95418118]blo0d1k[/url]",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "JS Dwemer Control Cube SE - CS Colored Cubemaps",
+"description": "Colored Cubemaps for Community Shaders. Load after the main file.\n<br />\n<br />Provided by [url=https://www.nexusmods.com/profile/Magink666]Magink666[/url]",
+"category": "MISCELLANEOUS",
+"primary": false
+}
+]
+},
+{
+"mod_id": 71568,
+"mod": "Viridian Knight Armor (CBBE - 3BA - UUNP - BHUNP - HIMBO - Vanilla - hdt-SMP)",
+"files": [
+{
+"name": "Viridian Knight Armor - 4k Textures Addon",
+"description": "4K Textures Addon. Let it overwrite the main file. Main file required",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "Bodyslide for HIMBO V5",
+"description": "Bodyslide files for HIMBO V5 (Male). Main Files are still required, just overwrite/merge on top of it. No prebuilt meshes included, so please run BodySlide and build with your desired preset.",
+"category": "UPDATE",
+"primary": false
+},
+{
+"name": "Viridian Knight Armor - Main File - 1K 2K Textures",
+"description": "Installer with 1k and 2k textures. Prebuilt meshes are HIMBO and CBBE Zeroed Sliders.\n<br />Rebuild with Bodyslide if you want CBBE 3BA/BHUNP meshes.",
+"category": "MAIN",
+"primary": true
+},
+{
+"name": "Bodyslides for CBBE 3BA",
+"description": "Fixed bodyslides for CBBE 3BA (again lol). \n<br />Requires main file. Can and should be merged with previous installation of the main files.",
+"category": "UPDATE",
+"primary": false
+}
+]
+},
+{
+"mod_id": 75089,
+"mod": "Kaidan 2 Revamped Armor Meshes and textures Vanilla and HIMBO plus HDT-SMP Physics option and STANDALONE version",
+"files": [
+{
+"name": "BWB - Kaidan 2 Armor Revamped - Dragon",
+"description": "Dragon texture.",
+"category": "MAIN",
+"primary": false
+},
+{
+"name": "BWB - Kaidan 2 Armor Revamped - Tiger",
+"description": "Tiger Texture.",
+"category": "MAIN",
+"primary": false
+},
+{
+"name": "BWB - Kaidan 2 Armor Revamped - Wolf",
+"description": "Wolf texture.",
+"category": "MAIN",
+"primary": false
+},
+{
+"name": "Katarsi - HIMBO Bodyslide Refit",
+"description": "Requires one of the main files. Thank you Katarsi for the HIMBO refit :-)",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "Tatururutia - HDT-SMP BWB - Kaidan 2 Armor Revamped Mesh Replacer - No Pauldrons Version",
+"description": "Requires one of the main files. HDT-SMP version with No Pauldrons. HDT-SMP patch by Tatururutia﻿, works for all the texture options above, just allow this mesh to overwrite the existing one.",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "Tatururutia - HDT-SMP BWB - Kaidan 2 Armor Revamped Mesh Replacer - Blades Pauldrons Only",
+"description": "Requires one of the main files. HDT-SMP version with Blades pauldrons only. Vampire pauldrons removed. HDT-SMP patch by Tatururutia﻿, works for all the texture options above, just allow this mesh to overwrite the existing one.",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "Tatururutia - HDT-SMP BWB - Kaidan 2 Armor Revamped Mesh Replacer - Original",
+"description": "Requires one of the main files. HDT-SMP patch by Tatururutia﻿, works for all the texture options above, just allow this mesh to overwrite the existing one.",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "BWB - Kaidan 2 Armor STANDALONE - Male only",
+"description": "Standalone version for people who don't want to use Kaidan, or for people who use Kaidan and want all 3 texture and 3 mesh options.",
+"category": "MAIN",
+"primary": false
+},
+{
+"name": "BWB - Tatururutia - Kaidan 2 Armor STANDALONE - Male only HDT-SMP Physics",
+"description": "Standalone version of Kaidan's armor (all texture and mesh options) with HDT-SMP physics",
+"category": "MAIN",
+"primary": false
+}
+]
+},
+{
+"mod_id": 75837,
+"mod": "Fashions of The Huntsmen- A Leather Armor variation mod (Armor Pack- BHUNP CBBE-3BA and HIMBO)",
+"files": [
+{
+"name": "Fashions Of The Huntsmen- HIMBO bodyslide files",
+"description": "HIMBO bodyslide files",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "Fashions Of The Huntsmen- Regular CBBE bodyslide files",
+"description": "Regular CBBE Bodyslide files.",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "Fashions Of The Huntsmen-  CBBE 3BA bodyslide files",
+"description": "CBBE 3BA bodyslide files.",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "Alternate Plugin Option",
+"description": "Overwrite main file.\n<br /><br />Distributes Valenwood Armor Set to Faendal and Khajiit Leather Armor Set to Kayla by editing their NPC records.\n<br />This will conflict with any other mods that edit NPC records, and thus will require a bashed patch to avoid conflicts.",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "Fashions Of The Huntsmen- BHUNP Bodyslide Files",
+"description": "Courtesy of Bturdic.",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "Fashions Of The Huntsmen- 4K",
+"description": "main mod, 4k textures, YOU ONLY NEED ONE OF THE MAIN FILES. ESL Flagged",
+"category": "MAIN",
+"primary": false
+},
+{
+"name": "Fashions Of The Huntsmen- 4k2k",
+"description": "main mod, 4k diffuse/2k normal textures, YOU ONLY NEED ONE OF THE MAIN FILES. ESL Flagged",
+"category": "MAIN",
+"primary": false
+},
+{
+"name": "1k-512 Textures for Mashed Potatoes",
+"description": "Overwrite Main 2K file with these",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "Fashions Of The Huntsmen- 2K",
+"description": "main mod, 2k textures, YOU ONLY NEED ONE OF THE MAIN FILES. ESL Flagged",
+"category": "MAIN",
+"primary": false
+},
+{
+"name": "2k-1k Textures for Baked Potatoes",
+"description": "Overwrite Main 2K file with these",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "Fashions of The Huntsmen- Apothecary Patch",
+"description": "provided by Duuurekka, thanks!",
+"category": "MISCELLANEOUS",
+"primary": false
+}
+]
+},
+{
+"mod_id": 75891,
+"mod": "Immersive Armors Retexture and Mesh Fixes SE",
+"files": [
+{
+"name": "Immersive Armors Retexture and Mesh Fixes SE",
+"description": "1.6- New retextures for Glacial Crystal, Vvanderfell glass and Imperial hero. New helmet and fixed boots for Paladin by MANHUNTER69\n<br /><br />FOMOD to choose which sets you want and select patches\n<br /><br /><br /> LINK TO 3BA, HIMBO, CBBE AND VARIOUS PATCHES IN THE TOP COMMENT",
+"category": "MAIN",
+"primary": true
+},
+{
+"name": "Immersive Armors Retexture and Mesh Fixes-Half Res",
+"description": "Same as main file except all texture sizes have been halved (mostly 1k textures with some 2k). It won't look as good but reduces the file size significantly\n<br />1.61 - Fixed missing mipmaps",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "Primitive Nord Armor Male Meshes Fix",
+"description": "Fixes the horrible stretching on the 1st person model of the male Primitive Nord set. Also fixes the worst of the Clipping around the boots. Load after main file. (If you see this file, it means it is not yet integrated in the main download)",
+"category": "UPDATE",
+"primary": false
+},
+{
+"name": "Primitive Nord Armor Male Meshes Fix - Cathedral",
+"description": "Fixes the Primitive Nord Armor's Male meshes. Cathedral Armory version. Load after main file",
+"category": "UPDATE",
+"primary": false
+}
+]
+},
+{
+"mod_id": 77212,
+"mod": "A Matter of Time - A HUD clock widget - Settings Loader",
+"files": [
+{
+"name": "A Matter of Time - A HUD clock widget - Settings L",
+"description": "For A Matter of Time - A HUD clock widget v.v3.0.0a4.",
+"category": "MAIN",
+"primary": false
+}
+]
+},
+{
+"mod_id": 78536,
+"mod": "BnP - Child Skin",
+"files": [
+{
+"name": "BnP child skin (RS children) 4k",
+"description": "Select if using RS children and want 4k textures.",
+"category": "MAIN",
+"primary": false
+},
+{
+"name": "BnP child skin (RS children) 2k",
+"description": "Select if using RS children and want 2k textures.",
+"category": "MAIN",
+"primary": false
+},
+{
+"name": "BnP child skin (Simple children) 4k",
+"description": "Select if using Simple children and want 4k textures.",
+"category": "MAIN",
+"primary": false
+},
+{
+"name": "BnP child skin (Simple children) 2k",
+"description": "Select if using Simple children and want 2k textures.",
+"category": "MAIN",
+"primary": false
+},
+{
+"name": "BnP child skin (TKAA) 4k",
+"description": "Select if using TKAA and want 4k textures.",
+"category": "MAIN",
+"primary": false
+},
+{
+"name": "BnP child skin (TKAA) 2k",
+"description": "Select if using TKAA and want 2k textures.",
+"category": "MAIN",
+"primary": false
+},
+{
+"name": "Alternative freckles for RS children",
+"description": "This is lighter freckles if you think the standards are too rough. Credits Khisartin's Alt1 skin for the complexion.",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "Alternative freckles for TKAA children",
+"description": "This is lighter freckles if you think the standards are too rough. Credits Khisartin's Alt1 skin for the complexion.",
+"category": "OPTIONAL",
+"primary": false
+}
+]
+},
+{
+"mod_id": 78976,
+"mod": "Parallax Occlusion Mapping",
+"files": [
+{
+"name": "Parallax with shadows",
+"description": "Added shadows to parallax. Sun and all point/spot lights cast shadows.",
+"category": "MAIN",
+"primary": false
+}
+]
+},
+{
+"mod_id": 79473,
+"mod": "Auto Parallax",
+"files": [
+{
+"name": "Auto Parallax",
+"description": "CommonLibSSE-NG update with added support for Skyrim 1.7.99, previous versions are still compatible",
+"category": "MAIN",
+"primary": true
+}
+]
+},
+{
+"mod_id": 80314,
+"mod": "Widescreen with Padding Patches - Super Ultrawide - 32 9 - 5120x1440",
+"files": [
+{
+"name": "Widescreen with Padding Patches",
+"description": "FOMod installer; simply uncheck anything that is not applicable.",
+"category": "MAIN",
+"primary": true
+}
+]
+},
+{
+"mod_id": 81085,
+"mod": "Wild Witch Outfit - CBBE 3BA UUNP BHUNP HIMBO Vanilla - HDT-SMP",
+"files": [
+{
+"name": "2K Scarf Texture only",
+"description": "Added the 2K scarf texture for those not using 4K option.",
+"category": "UPDATE",
+"primary": false
+},
+{
+"name": "Wild Witch Outfit",
+"description": "",
+"category": "MAIN",
+"primary": false
+}
+]
+},
+{
+"mod_id": 82491,
+"mod": "Skyland Happy Little Trees Bark - Complex Parallax and PBR",
+"files": [
+{
+"name": "Skyland Happy Little Trees Bark - Aspens Ablaze Patch",
+"description": "If you also use Aspens Ablaze, download this file also and place below the main Skyland Bark mod.",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "Happy Little Trees Bark 1k",
+"description": "New 1K bark and wood textures for Happy Little Trees from the Skyland library.",
+"category": "MAIN",
+"primary": false
+},
+{
+"name": "Happy Little Trees Bark 2k",
+"description": "New 2K bark and wood textures for Happy Little Trees from the Skyland library.",
+"category": "MAIN",
+"primary": true
+},
+{
+"name": "Skyland Happy Little Trees Bark 4k",
+"description": "New 4K bark and wood textures for Happy Little Trees from the Skyland library.",
+"category": "MAIN",
+"primary": false
+},
+{
+"name": "Skyland Happy Little Tree Bark PBR - 4k",
+"description": "",
+"category": "MAIN",
+"primary": false
+},
+{
+"name": "Skyland Happy Little Tree Bark PBR - 1k",
+"description": "",
+"category": "MAIN",
+"primary": false
+},
+{
+"name": "Skyland Happy Little Tree Bark PBR - 2k",
+"description": "",
+"category": "MAIN",
+"primary": false
+}
+]
+},
+{
+"mod_id": 83171,
+"mod": "Kvetchi Mercenary Armour 3BA with HDT-SMP Cloth Physics",
+"files": [
+{
+"name": "kvetchi mercenary 3ba",
+"description": "Do not delete the meshes folder or its contents included. If you have conflicts, please let me know.",
+"category": "MAIN",
+"primary": true
+}
+]
+},
+{
+"mod_id": 84978,
+"mod": "Iron Armors and Weapons Retexture SE",
+"files": [
+{
+"name": "Modder's Resource - Iron masks",
+"description": "MODDER'S RESOURCE - NOT A MOD - Collection of the masks I created while working on this retexture",
+"category": "MISCELLANEOUS",
+"primary": false
+},
+{
+"name": "Iron Bodyslide Patches",
+"description": "FOMOD containing Bodyslide patches for my cubemap addons. Install after the main mod",
+"category": "MAIN",
+"primary": false
+},
+{
+"name": "Iron Armors and Weapons Retexture SE",
+"description": "CHOOSE 1 FILE ONLY\n<br />\n<br />Main file with FOMOD containing all options.\n<br />Armors are 4k/2k, Weapons 2k\n<br />Chest textures are 4k, everything else is 2k\n<br />\n<br />\n<br />\n<br />\n<br />\n<br />\n<br />\n<br />",
+"category": "MAIN",
+"primary": true
+},
+{
+"name": "Iron Retexture No Consistency Patches",
+"description": "CHOOSE 1 FILE ONLY\n<br />\n<br />Contains vanilla and CC retextures only along with their related options and patches. No consistency patches included\n<br />Armors are 4k/2k, Weapons 2k",
+"category": "MAIN",
+"primary": false
+},
+{
+"name": "Iron Armors and Weapons Retexture SE - Half res",
+"description": "CHOOSE 1 FILE ONLY\n<br />\n<br />Half res file with FOMOD containing all options.\n<br />Armors are 2k/1k, Weapons and shields are 2k",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "Iron Armors and Weapons Retexture SE - low res",
+"description": "CHOOSE 1 FILE ONLY\n<br />\n<br />Low res file with FOMOD containing all options.\n<br />Armors are 1k/512, Weapons and shields are 1k",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "Iron Retexture No Consistency Patches - Half Res",
+"description": "CHOOSE 1 FILE ONLY\n<br />\n<br />Contains vanilla and CC retextures only along with their related options and patches. No consistency patches included\n<br />Armors are 2k/1k, Weapons and shields 2k",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "Iron Retexture No Consistency Patches - Low Res",
+"description": "CHOOSE 1 FILE ONLY\n<br />\n<br />Contains vanilla and CC retextures only along with their related options and patches. No consistency patches included\n<br />Armors are 1k/512, Weapons 1k",
+"category": "OPTIONAL",
+"primary": false
+}
+]
+},
+{
+"mod_id": 85445,
+"mod": "Steel Armors and Weapons Retexture SE",
+"files": [
+{
+"name": "Steel Retexture - Bodyslide Patches",
+"description": "FOMOD containing CBBE and HIMBO Bodyslide patches for the Blades armor and for some nordwarUA sets. Load after the main mod and original bodyslides and then regen bodyslides. Permissions are open for anyone to make their own bodyslide patches",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "Modder's Resource - Steel masks",
+"description": "MODDER'S RESOURCE - NOT A MOD - Collection of masks I created while working on this retexture",
+"category": "MISCELLANEOUS",
+"primary": false
+},
+{
+"name": "Steel Retexture No Consistency patches - Low Res",
+"description": "CHOOSE 1 FILE ONLY<br /><br />Contains vanilla and CC retextures only along with their related options and patches. No consistency patches included<br /><br />Armors are 1k/512, horse armor 1k, Weapons 1k",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "Steel Armors and Weapons Retexture SE Low Res",
+"description": "CHOOSE 1 FILE ONLY<br /><br />Low res file with FOMOD containing all options.<br /><br />Armors are 1k/512, Horse Armor 1k, Weapons and shields are 1k",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "Steel Retexture No Consistency patches - Half Res",
+"description": "CHOOSE 1 FILE ONLY<br /><br />Contains vanilla and CC retextures only along with their related options and patches. No consistency patches included<br /><br />Armors are 2k/1k, Horse Armor 2k, Weapons and shields 2k",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "Steel Armors and Weapons Retexture SE Half Res",
+"description": "CHOOSE 1 FILE ONLY<br /><br />Half res file with FOMOD containing all options.<br /><br />Armors are 2k/1k, horse armor 2k, Weapons and shields are 2k<br /><br /><br /><br />",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "Steel Retexture No Consistency patches",
+"description": "CHOOSE 1 FILE ONLY<br /><br />Contains vanilla and CC retextures only along with their related options and patches. No consistency patches included<br /><br />Armors are 4k/2k, Horse Armor 4k, Weapons 2k",
+"category": "MAIN",
+"primary": false
+},
+{
+"name": "Steel Armors and Weapons Retexture SE",
+"description": "CHOOSE 1 FILE ONLY<br /><br />Main file with FOMOD containing all options.<br /><br />Armors are 4k/2k, Horse Armor 4k, Weapons 2k<br /><br /><br /><br />",
+"category": "MAIN",
+"primary": true
+}
+]
+},
+{
+"mod_id": 85702,
+"mod": "Inventory Interface Information Injector",
+"files": [
+{
+"name": "I4 Icon Colors - Dear Diary",
+"description": "Corrects icon colors to match Dear Diary. Load the plugin at the bottom of your load order so that it overwrites other I4 configs.",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "I4 Icon Colors - Dear Diary Dark Mode (warm text)",
+"description": "Corrects icon colors to match Dear Diary Dark Mode (warm text). Load the plugin at the bottom of your load order so that it overwrites other I4 configs.",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "I4 Icon Colors - Dear Diary Dark Mode (white text)",
+"description": "Adds icon colors for schools of magic to the favorites menu for Dear Diary Dark Mode (white text).",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "Inventory Interface Information Injector (SE)",
+"description": "Compatible with Skyrim Special Edition 1.6.318–1.7.104 (Steam) and 1.6.659–1.6.1179 (GOG).",
+"category": "MAIN",
+"primary": true
+},
+{
+"name": "Inventory Interface Information Injector (VR)",
+"description": "Compatible with Skyrim VR 1.4.15.1.",
+"category": "MAIN",
+"primary": false
+}
+]
+},
+{
+"mod_id": 86492,
+"mod": "Community Shaders",
+"files": [
+{
+"name": "Community Shaders",
+"description": "Community Shaders 2.1.2. Full changelog: https://github.com/community-shaders/skyrim-community-shaders/releases/tag/v2.1.2",
+"category": "MAIN",
+"primary": true
+}
+]
+},
+{
+"mod_id": 89496,
+"mod": "Winged Hussar Armor and Weapons - CBBE 3BA UUNP BHUNP HIMBO Vanilla - HDT-SMP",
+"files": [
+{
+"name": "Textures Addon 2K",
+"description": "Requires [b]Main File (Lite)[/b].\n<br />2K Textures files. Overwrite when prompted.",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "Textures Addon 4K",
+"description": "Requires [b]Main File (Lite)[/b].\n<br />4K Textures files. Overwrite when prompted.",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "Optional Files - CBBE 3BA BodySlides",
+"description": "Requires [b]Main File (Lite)[/b].\n<br />BodySlide files for female body (CBBE 3BA). Does not include the Physics version of the cape.\n<br /><br />",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "Optional Files - CBBE 3BA BodySlides for the Cape (HDT-SMP)",
+"description": "Requires [b]Main File (Lite)[/b] and [b]HDT-SMP[/b].\n<br />BodySlide files for cape with HDT-SMP physics (CBBE 3BA).\n<br />Prebuilt meshes are Zeroed Sliders.",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "Optional Files - BHUNP BodySlides",
+"description": "Requires [b]Main File (Lite)[/b].\n<br />BodySlide files for female body (BHUNP). Does not include the Physics version of the cape.",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "Optional Files - BHUNP BodySlides for the Cape (HDT-SMP)",
+"description": "Requires [b]Main File (Lite)[/b] and [b]HDT-SMP[/b].\n<br />BodySlide files for cape with HDT-SMP physics (BHUNP).\n<br />Prebuilt meshes are Zeroed Sliders.",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "Winged Hussar Armor and Weapons - Main File (Lite)",
+"description": "Only contains the essentials. \n<br />Prebuilt meshes are HIMBO Zero and CBBE 3BA Zero. \n<br />Textures are 1K.",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "Winged Hussar Armor and Weapon - Main File (FOMOD)",
+"description": "FOMOD Installer for your convenience. If the optional files confuses you, get this.\nIf you have limited bandwidth or slow internet bandwidth, go get the individual files from the Optional Files section.",
+"category": "MAIN",
+"primary": true
+},
+{
+"name": "Optional Files - HIMBO BodySlides",
+"description": "Requires [b]Main File (Lite)[/b].\nBodySlide files for male body (HIMBO). Does not include the Physics version of the cape.\nPrebuilt meshes are HIMBO Zero.",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "Optional Files - HIMBO BodySlides for the Cape",
+"description": "Requires [b]Main File (Lite)[/b] and [b]HDT-SMP[/b].<br />BodySlide files for cape with HDT-SMP physics (HIMBO).<br />Prebuilt meshes are HIMBO Zero.",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "Male Body - Vanilla Body (hdtSMP)",
+"description": "For users who doesn't use HIMBO. <br />This is \"vanilla-compatible\" body (it's just HIMBO version built with proper body weight) <br />[b]Requires any of the main files. [/b]",
+"category": "MISCELLANEOUS",
+"primary": false
+},
+{
+"name": "Male Body - Vanilla Body (no hdtSMP)",
+"description": "For users who doesn't use HIMBO. <br />This is \"vanilla-compatible\" body (it's just HIMBO version built with proper body weight) <br />[b]Requires any of the main files. [/b]",
+"category": "MISCELLANEOUS",
+"primary": false
+}
+]
+},
+{
+"mod_id": 92109,
+"mod": "Open Animation Replacer",
+"files": [
+{
+"name": "Example Replacer mod structure",
+"description": "An example empty replacer mod. May be of use for replacer mod authors.",
+"category": "MISCELLANEOUS",
+"primary": false
+},
+{
+"name": "Open Animation Replacer",
+"description": "",
+"category": "MAIN",
+"primary": true
+}
+]
+},
+{
+"mod_id": 94128,
+"mod": "NORDIC UI - Constructible Object Custom Keyword System - Widescreen Patch",
+"files": [
+{
+"name": "NORDIC UI - COCKS - 21-9 Patch",
+"description": "Follow the install instructions on the description page.",
+"category": "MAIN",
+"primary": true
+},
+{
+"name": "NORDIC UI - COCKS - 32-9 Patch",
+"description": "Follow the install instructions on the description page.",
+"category": "MAIN",
+"primary": false
+}
+]
+},
+{
+"mod_id": 94241,
+"mod": "Constructible Object Custom Keyword System - Widescreen Fixed - 21-9",
+"files": [
+{
+"name": "COCKS - 21-9 Patch",
+"description": "Just follow the steps on the description page",
+"category": "MAIN",
+"primary": true
+}
+]
+},
+{
+"mod_id": 95134,
+"mod": "Complex Parallax Materials",
+"files": [
+{
+"name": "Complex Parallax Materials",
+"description": "- Fixed some view-perspective logic\n<br />- Added pixel-depth offset for later use",
+"category": "MAIN",
+"primary": true
+}
+]
+},
+{
+"mod_id": 98308,
+"mod": "Open Animation Replacer - IED Conditions",
+"files": [
+{
+"name": "Open Animation Replacer - IED conditions",
+"description": "",
+"category": "MAIN",
+"primary": true
+}
+]
+},
+{
+"mod_id": 104762,
+"mod": "Whiterun Stables - Tem's - LUX USSEP Patches",
+"files": [
+{
+"name": "Whiterun Stables - Tem's - USSEP Patch",
+"description": "Individual file for USSEP Patch if not using LUX to save valuable storage space.",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "Whiterun Stables - Tem's - LUX USSEP FOMOD",
+"description": "FOMOD to pick between or both Lux or USSEP patch.",
+"category": "MAIN",
+"primary": false
+},
+{
+"name": "Whiterun Stables - Tem's - LUX Patch",
+"description": "Individual file for Lux Patch if not using USSEP to save valuable storage space.",
+"category": "OPTIONAL",
+"primary": false
+}
+]
+},
+{
+"mod_id": 105930,
+"mod": "Elmlock Armor and Blade (CBBE - HIMBO)",
+"files": [
+{
+"name": "Elmlock Armor and Blade - 4k Textures Addon",
+"description": "4K Textures Addon. Let it overwrite the main file. Main file required",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "Elmlock Armor and Blade - Concept Art Edition",
+"description": "Darker colors for the brigandine and hood, matching the concept art closer. See gallery for preview\n<br />Let it overwrite the main file. Main file required\n<br />4k Body &amp; 2k Hood, provided as-is by Mura\n<br />",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "Elmlock Armor and Blade - Main File - 2K Textures",
+"description": "2k textures. Prebuilt meshes are HIMBO and CBBE Zeroed Sliders.\n<br />Rebuild with Bodyslide if you want custom meshes.",
+"category": "MAIN",
+"primary": true
+},
+{
+"name": "Elmlock Armor and Blade - ESP Update",
+"description": "Contains only the updated ESP for people who want to go from 1.2.1 to 1.2.2\n<br />- Added two outfit records for people to use, such as distributing them with SPID.\n<br />- No other changes.",
+"category": "UPDATE",
+"primary": false
+}
+]
+},
+{
+"mod_id": 106921,
+"mod": "Witch Slayer Armor 3BA-BHUNP-CBBE-UNP",
+"files": [
+{
+"name": "FB - Witchbane Sword 2k",
+"description": "Just in case it was the sword that you liked, not the outfit [img]https://i.imgur.com/8eLZO4r.png[/img]",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "FB - Witchbane Sword 4k",
+"description": "",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "FB - Witch Slayer 4k 3BA",
+"description": "Armor + Sword",
+"category": "MAIN",
+"primary": false
+},
+{
+"name": "FB - Witch Slayer 4k BHUNP",
+"description": "Armor + Sword",
+"category": "MAIN",
+"primary": false
+},
+{
+"name": "FB - Witch Slayer 4k UNP",
+"description": "Armor + Sword. Without jiggly-wiggly body. Suitable for BHUNP and UNP",
+"category": "MAIN",
+"primary": false
+},
+{
+"name": "FB - Witch Slayer 4k CBBE",
+"description": "Armor + Sword. Without jiggly-wiggly body. Suitable for CBBE and 3BA",
+"category": "MAIN",
+"primary": false
+},
+{
+"name": "Witch Slayer 2k Textures",
+"description": "This folder includes 2k textures only. Requires mandatory installation of any Main version.",
+"category": "MISCELLANEOUS",
+"primary": false
+},
+{
+"name": "Witch Slayer 3BA BodySlide",
+"description": "",
+"category": "MISCELLANEOUS",
+"primary": false
+},
+{
+"name": "Witch Slayer CBBE BodySlide",
+"description": "",
+"category": "MISCELLANEOUS",
+"primary": false
+},
+{
+"name": "Witch Slayer BHUNP BodySlide",
+"description": "",
+"category": "MISCELLANEOUS",
+"primary": false
+},
+{
+"name": "Witch Slayer UNP BodySlide",
+"description": "",
+"category": "MISCELLANEOUS",
+"primary": false
+}
+]
+},
+{
+"mod_id": 107437,
+"mod": "Gryphonknight Regalia - Breton Noble Armor (optional SMP and PBR)",
+"files": [
+{
+"name": "Gryphonknight Regalia - Dynamic ENB cubemap",
+"description": "For ENB with dynamic cubemaps enabled, overwrite original mod cubemap",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "Gryphonknight Regalia - 2k textures",
+"description": "For low end PCs or small displays. 2k armor, 1k helmet, 1k sword. 1k dagger",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "Gryphonknight Regalia - 8k textures",
+"description": "For large screens or high pixel density ones. 8k armor, 4k helmet, 4k sword",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "Gryphonknight Regalia - Breton Noble Armor",
+"description": "Main file, you need this for any optional downloads.",
+"category": "MAIN",
+"primary": true
+},
+{
+"name": "Gryphonknight Regalia - SMP patch",
+"description": "SMP patch, requires FSMP https://www.nexusmods.com/skyrimspecialedition/mods/57339\n<br />\n<br />\n<br />\n<br />",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "Gryphonknight Regalia - PBR 8k",
+"description": "Don't forget to run PGPatcher after installing the file.",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "Gryphonknight Regalia - PBR 4k",
+"description": "Don't forget to run PGPatcher after installing the file.",
+"category": "OPTIONAL",
+"primary": false
+}
+]
+},
+{
+"mod_id": 110981,
+"mod": "Tomato's Complex Parallax Material Landscapes  AIO - With DLCs",
+"files": [
+{
+"name": "Tomato's Landscape AIO - 2K - TPBF",
+"description": "2k -Complex Material - TPBF",
+"category": "MAIN",
+"primary": true
+},
+{
+"name": "Tomato's Landscape AIO - 1K - TPBF",
+"description": "1k -Complex Material - TPBF",
+"category": "MAIN",
+"primary": false
+},
+{
+"name": "Tomato's Landscape AIO - 4K - TPBF",
+"description": "2k -Complex Material - TPBF",
+"category": "MAIN",
+"primary": false
+},
+{
+"name": "Simplicity of Snow -  LOD Patch",
+"description": "Fixes SoS breaking LODs for snow on mountains/glaciers.\n<br />If you run BDS3 this is not needed. \n<br />\n<br />Thanks to Biggie_boss (Lorerim/NVGO/SSO Modlists) for making this.",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "Tomato's Landscapes AIO - 1K - Terrain Helper",
+"description": "1k Landscapes - Terrain Helper for ENB Version",
+"category": "MAIN",
+"primary": false
+},
+{
+"name": "Tomato's Landscapes AIO - 2K - Terrain Helper",
+"description": "2k Landscapes - Terrain Helper for ENB Version\n<br />",
+"category": "MAIN",
+"primary": false
+},
+{
+"name": "Tomato's Landscapes AIO - 4K - Terrain Helper",
+"description": "4k Landscapes - Terrain Helper for ENB Version",
+"category": "MAIN",
+"primary": false
+},
+{
+"name": "Tomato Landscape - Better Dynamic Ash Patch",
+"description": "Removed Masters\n<br />Works for TPBF or Terrain helper",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "Tomato Landscape - Better Dynamic Snow Patch",
+"description": "Removed Masters\n<br />Works for TPBF or Terrain helper",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "Tomato's Landscape - Blended Roads CM Patch",
+"description": "Use this with Blended Roads for Complex Material.\n<br />Blended Roads still required.\n<br />Updated for use with either 4.0 OR 4.1\n<br />\n<br />\n<br />\n<br />NR users don't need this.",
+"category": "OPTIONAL",
+"primary": false
+}
+]
+},
+{
+"mod_id": 111284,
+"mod": "Campfire Complex Material Ash",
+"files": [
+{
+"name": "Campfire Complex Material Ash",
+"description": "[center][img]https://i.imgur.com/zEwvWIs.png[/img][/center]",
+"category": "MAIN",
+"primary": false
+}
+]
+},
+{
+"mod_id": 112260,
+"mod": "Dark Witch Armor BHUNP 3BA SMP",
+"files": [
+{
+"name": "4k Textures",
+"description": "Only recommended for screenarchers who dare go below FOV 20.",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "3BA Conversion",
+"description": "Renamed Skirt Bones to SkirtT bones in an attempt to fix stretching issues some users had. Requires new main file.",
+"category": "MISCELLANEOUS",
+"primary": false
+},
+{
+"name": "BHUNP Conversion",
+"description": "Make sure to download the new version of the main file too, or you won't have skirt physics!",
+"category": "MISCELLANEOUS",
+"primary": false
+},
+{
+"name": "Dark Witch Armor",
+"description": "Make sure to download either the 3BA or the BHUNP files as well, and re-export!",
+"category": "MAIN",
+"primary": true
+}
+]
+},
+{
+"mod_id": 112692,
+"mod": "Einherjr Armor 3BA-BHUNP-CBBE-UNP",
+"files": [
+{
+"name": "Einherjr 3BA 4k",
+"description": "",
+"category": "MAIN",
+"primary": false
+},
+{
+"name": "Einherjr BHUNP 4k",
+"description": "",
+"category": "MAIN",
+"primary": false
+},
+{
+"name": "Einherjr CBBE 4k",
+"description": "The version without jiggling. Suitable for both 3BA and CBBE",
+"category": "MAIN",
+"primary": false
+},
+{
+"name": "Einherjr UNP 4k",
+"description": "The version without jiggling. Suitable for both BHUNP and UNP",
+"category": "MAIN",
+"primary": false
+},
+{
+"name": "Einherjr 2K Textures",
+"description": "Textures at a lower resolution. Require mandatory installation of any of the main files",
+"category": "OPTIONAL",
+"primary": false
+}
+]
+},
+{
+"mod_id": 112902,
+"mod": "Skyking Signs -  PBR and Complex Parallax",
+"files": [
+{
+"name": "Skyking Signs LotD Sign",
+"description": "This will update the LotD sign in front of the museum in Solitude to match the rest of the Skyking Signs.",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "Skyking Signs - Bruma Patch",
+"description": "This mod patches the Snowstone Rest sign in Bruma to appear correctly.",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "Skyking Signs - Books of Skyrim",
+"description": "This mod features new textures and updates the sign for Books of Skyrim to use Skyking Signs.",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "Skyking Signs - Redbags Falkreath",
+"description": "Patches the signs in RedBags Falreath back to vanilla paths so it will work with Skyking Signs (or any sign mod for that matter).",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "Skyking Signs - Balthazars Books Patch",
+"description": "This patches Balthazars Books to utilize Skyking Signs. Contains a new custom sign texture and mesh.",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "Skyking Signs - Blank Diffuse Textures",
+"description": "These are blank sign diffuse textures to help you make your own patches, translation mods, or original mods that utilize Skyking Signs.",
+"category": "MISCELLANEOUS",
+"primary": false
+},
+{
+"name": "Skyking Signs - No Snow Under The Roof Patch",
+"description": "This patches the signs for No Snow Under The Roof. Place this below that mod and Skyking Signs.",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "Skyking Signs - Interesting NPCs",
+"description": "This adds the sign for the House of Garments sign in Riften for Interesting NPCs.",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "Skyking Signs - Saints and Seducers Extended Cut",
+"description": "This patches the Corgi Shop sign in Saints and Seducers",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "Skyking Signs - Winterhold Restored Patch",
+"description": "Makes Skyking Signs and Winterhold Restored work together. Skyking signs is a hard requirement.",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "Skyking Signs",
+"description": "Skyking Signs offers all new meshes and textures for the shop and inn signs found throughout Skyrim. Signs will sway in the wind and respond more accordingly when hit. Their materials are set to wood as opposed to metal like the vanilla meshes.",
+"category": "MAIN",
+"primary": true
+},
+{
+"name": "Skyking Signs PBR",
+"description": "",
+"category": "MAIN",
+"primary": false
+}
+]
+},
+{
+"mod_id": 113002,
+"mod": "Lux - Patch Hub",
+"files": [
+{
+"name": "Lux JK's Nightgate Inn patch",
+"description": "Patch for JK's Nightgate Inn, it'll be included into the main FOMOD in the next update as usual.",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "Lux - Lunar Armory patch",
+"description": "updated for Lunar Armory 2.3",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "Lux - Solitude Docks Patch",
+"description": "Move two exterior bulbs to Orbis patch. File provided by matcm149",
+"category": "UPDATE",
+"primary": false
+},
+{
+"name": "Dwemer Metal Retexture SE - LUX Patch",
+"description": "Mesh patch for Dwemer Metal Retexture SE provided by Xavbio. Load Lux &gt; Dwemer Metals Retexture &gt; This patch.",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "Dwemer Metal Retexture Improved Dwemer Glass Patch",
+"description": "Load after Dwemer Metal Retexture SE - LUX Patch",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "Lux - JK'S Bard College Rework Patch",
+"description": "",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "Lux - Bard College Rework Patch",
+"description": "",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "Lux - FYX Riften Windows Consistency Patch",
+"description": "updated by Gutmaw",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "Lux - Grand Solitude patch",
+"description": "Patch for Grand Solitude \n\nUpdated for Grand Solitude 1.3. Do not use with Bards College Rework patch",
+"category": "MISCELLANEOUS",
+"primary": false
+},
+{
+"name": "Lux (patch hub)",
+"description": "Lux official patch collection",
+"category": "MAIN",
+"primary": true
+},
+{
+"name": "Lux  - Myrwatch Updated Patch",
+"description": "Updated CC Myrwatch patch that no longer requires Myrwatch - Editable Home Cells (Cell Bug Workaround) by Jelidity. However, you'll need SSE Engine Fixes 7.0.14 and up.",
+"category": "UPDATE",
+"primary": false
+},
+{
+"name": "Lux  - Myrwatch TnE Updated Patch",
+"description": "Updated for Myrwatch TnE 2.3",
+"category": "MISCELLANEOUS",
+"primary": false
+}
+]
+},
+{
+"mod_id": 114169,
+"mod": "Lux Orbis - Patch Hub",
+"files": [
+{
+"name": "Updated Ryn's Standing Stones patch",
+"description": "Updated Ryn's Standing Stone patch to fit the mod's latest update, I fixed a few injected records, a misplaced lantern and some minor adjustments.",
+"category": "UPDATE",
+"primary": false
+},
+{
+"name": "Lux Orbis - JK's Tel Mithryn patch",
+"description": "Patch for JK's Tel Mithryn",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "Lux Orbis - Patch Hub",
+"description": "Lux Orbis official patch collection\n<br />\n<br />\n<br />\n<br />\n<br />\n<br />\n<br />\n<br />\n<br />\n<br />\n<br />\n<br />\n<br />\n<br />\n<br />\n<br />\n<br />\n<br />Do not merge when installing the updated version. Replace and overwrite only.",
+"category": "MAIN",
+"primary": true
+},
+{
+"name": "Lux Orbis - FabiRai Karthwasten VCO (ESL) patch",
+"description": "Patch for FabiRai's Karthwasten. Required for TGC Karthwasten combo patch.",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "Lux Orbis - Blue Palace Terrace Renewed Patch",
+"description": "fix duplicate bulb. file provided by Itz_Ivy",
+"category": "UPDATE",
+"primary": false
+},
+{
+"name": "Lux Orbis - Solitude Docks Updated Patch",
+"description": "moved two exterior bulbs from Lux patch to this patch. file provided by matcm149",
+"category": "UPDATE",
+"primary": false
+},
+{
+"name": "Lux Orbis - Great Town Of Karthwasten Patch",
+"description": "updated for V 2.0 by Czasior",
+"category": "UPDATE",
+"primary": false
+},
+{
+"name": "Lux Orbis - Bard College Rework Patch",
+"description": "",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "Updated Solitude Mesh for LOTD Users",
+"description": "Fixes the collision in the front of the museum. Not needed if you use Blue Palace Terrace or Grand Solitude with LOTD. File provided by ra2phoenix",
+"category": "UPDATE",
+"primary": false
+},
+{
+"name": "Lux Orbis - Grand Solitude patch",
+"description": "Updated for Grand Solitude 1.3. Do not use with Bards College Rework patch",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "Lux Orbis - Grand Solitude JK's Skyrim patch",
+"description": "Patch for the combo Grand Solitude and JK's Skyrim \nDo not use with Bards College Rework patch",
+"category": "OPTIONAL",
+"primary": false
+}
+]
+},
+{
+"mod_id": 121336,
+"mod": "Enhanced Rocks and Mountains - Complex Material and PBR",
+"files": [
+{
+"name": "ERM - Complex Material Textures Collection",
+"description": "Fomod installation. Collection of complex material maps for other mountain texture mods.",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "ERM - Enhanced Rocks and Mountains",
+"description": "The main meshes.",
+"category": "MAIN",
+"primary": false
+},
+{
+"name": "ERM - Textures",
+"description": "The original textures made by CaptainCockerel.<br />Fomod installation to choose between : Vanilla, Parallax, Complex Material, and PBR.",
+"category": "MAIN",
+"primary": false
+}
+]
+},
+{
+"mod_id": 122064,
+"mod": "Tomato's Whiterun - Complex Material (OLD)",
+"files": [
+{
+"name": "Tomato's WR - Vanilla Windows",
+"description": "Literally vanilla windows with my wood overlayed. If you don't like mine.\n<br />You should probably use Rustic or Skyland Windows.",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "Modder Resource - Window Shadowmap.",
+"description": "**Not for users**\n<br /><br />A modders resource for anyone willing to make interior lighting mod patches for my windows\n<br />Please let me know if you need anything else regarding this :)\n<br /><br />",
+"category": "MISCELLANEOUS",
+"primary": false
+},
+{
+"name": "Tomato's Whiterun - Complex Material 2K",
+"description": "Complex material update - No meshes included - Simply run ParallaxGen\n<br />",
+"category": "MAIN",
+"primary": true
+},
+{
+"name": "Tomato's Whiterun - Complex Material 4K",
+"description": "Complex material update - No meshes included - Simply run ParallaxGen",
+"category": "MAIN",
+"primary": false
+},
+{
+"name": "Meshes - Complex Material",
+"description": "Meshes for CPM - for modlists or simple LO users.\n<br />Recommend to use ParallaxGen",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "Tomato's WR Alternate Stonefloor",
+"description": "New Stonefloor. \n<br />\n<br />[img]https://i.imgur.com/FrI2P4x.png[/img]\n<br />\n<br />",
+"category": "UPDATE",
+"primary": false
+}
+]
+},
+{
+"mod_id": 125308,
+"mod": "Faultier's PBR Skyrim",
+"files": [
+{
+"name": "Faultier's PBR DLC02 architecture 4k",
+"description": "INCLUDED IN THE AIO - THIS DOES NOTHING IF YOU'RE ALREADY USING AN AIO",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "Faultier's PBR Nordic Ruins 4k",
+"description": "INCLUDED IN THE AIO - THIS DOES NOTHING IF YOU'RE ALREADY USING AN AIO",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "Faultier's PBR ShacksStockadesMines 4k",
+"description": "INCLUDED IN THE AIO - THIS DOES NOTHING IF YOU'RE ALREADY USING AN AIO",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "Faultier's PBR Ships 4k",
+"description": "INCLUDED IN THE AIO - THIS DOES NOTHING IF YOU'RE ALREADY USING AN AIO",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "Faultier's PBR High Hrothgar 4k",
+"description": "INCLUDED IN THE AIO - THIS DOES NOTHING IF YOU'RE ALREADY USING AN AIO",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "Faultier's PBR orc architecture 4k",
+"description": "INCLUDED IN THE AIO - THIS DOES NOTHING IF YOU'RE ALREADY USING AN AIO",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "Faultier's PBR Skyhaven 4k",
+"description": "INCLUDED IN THE AIO - THIS DOES NOTHING IF YOU'RE ALREADY USING AN AIO",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "Faultier's PBR Sovngarde 4k",
+"description": "INCLUDED IN THE AIO - THIS DOES NOTHING IF YOU'RE ALREADY USING AN AIO",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "Faultier's PBR Windhelm 4k",
+"description": "INCLUDED IN THE AIO - THIS DOES NOTHING IF YOU'RE ALREADY USING AN AIO",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "Faultier's PBR blue palace terrace",
+"description": "Requires Drengin's Blue Palace Terrace, SMIM, and my clutter or an AIO.\n<br />Adds PBR textures, smim meshes, and optimised meshes for all the assets it uses.",
+"category": "UPDATE",
+"primary": false
+},
+{
+"name": "Faultier's PBR Skyrim - German patch",
+"description": "German ESP and textures. Use together with an AIO. It translates files from the clutter, nordic ruins, and Windhelm.",
+"category": "UPDATE",
+"primary": false
+},
+{
+"name": "Faultier's PBR Landscapes 1k",
+"description": "Landscapes are separate from the AIO. This is the 1k version.\n<br />Requires Blended Roads ESP (meshes with 3D stones are included)\n<br />Recommended: BDS3 &amp; ERM",
+"category": "MAIN",
+"primary": false
+},
+{
+"name": "Faultier's PBR Landscapes 4k",
+"description": "Landscapes are separate from the AIO. This is the full res version.\n<br />Requires Blended Roads ESP (meshes with 3D stones are included)\n<br />Recommended: BDS3 &amp; ERM",
+"category": "MAIN",
+"primary": false
+},
+{
+"name": "Faultier's PBR Solitude 4k",
+"description": "INCLUDED IN THE AIO - THIS DOES NOTHING IF YOU'RE ALREADY USING AN AIO",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "Faultier's PBR Landscapes 2k",
+"description": "Landscapes are separate from the AIO. This is the 2k version.\n<br />Requires Blended Roads ESP (meshes with 3D stones are included)\n<br />Recommended: BDS3 &amp; ERM",
+"category": "MAIN",
+"primary": false
+},
+{
+"name": "Faultier's PBR Clutter high res",
+"description": "clutter, furniture, creatures, misc\n<br />INCLUDED IN THE AIO - THIS DOES NOTHING IF YOU'RE ALREADY USING AN AIO",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "Faultier's PBR Windows",
+"description": "content:\n<br />- the multilayer parallax windows from the AIO\n<br />- multilayer parallax window textures for farmhouses, Whiterun, and Riften (not included in the AIO)\n<br />No requirements except for running PG.",
+"category": "UPDATE",
+"primary": false
+},
+{
+"name": "Faultier's PBR Clutter medium res",
+"description": "clutter, furniture, creatures, misc\n<br />INCLUDED IN THE AIO - THIS DOES NOTHING IF YOU'RE ALREADY USING AN AIO",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "Faultier's PBR Clutter low res",
+"description": "clutter, furniture, creatures, misc\n<br />INCLUDED IN THE AIO - THIS DOES NOTHING IF YOU'RE ALREADY USING AN AIO",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "Faultier's PBR DLC02 architecture 2k",
+"description": "INCLUDED IN THE AIO - THIS DOES NOTHING IF YOU'RE ALREADY USING AN AIO",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "Faultier's PBR DLC02 architecture 1k",
+"description": "INCLUDED IN THE AIO - THIS DOES NOTHING IF YOU'RE ALREADY USING AN AIO",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "Faultier's PBR High Hrothgar 2k",
+"description": "INCLUDED IN THE AIO - THIS DOES NOTHING IF YOU'RE ALREADY USING AN AIO",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "Faultier's PBR High Hrothgar 1k",
+"description": "INCLUDED IN THE AIO - THIS DOES NOTHING IF YOU'RE ALREADY USING AN AIO",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "Faultier's PBR Nordic Ruins 2k",
+"description": "INCLUDED IN THE AIO - THIS DOES NOTHING IF YOU'RE ALREADY USING AN AIO",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "Faultier's PBR Nordic Ruins 1k",
+"description": "INCLUDED IN THE AIO - THIS DOES NOTHING IF YOU'RE ALREADY USING AN AIO",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "Faultier's PBR orc architecture 2k",
+"description": "INCLUDED IN THE AIO - THIS DOES NOTHING IF YOU'RE ALREADY USING AN AIO",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "Faultier's PBR orc architecture 1k",
+"description": "INCLUDED IN THE AIO - THIS DOES NOTHING IF YOU'RE ALREADY USING AN AIO",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "Faultier's PBR ShacksStockadesMines 2k",
+"description": "INCLUDED IN THE AIO - THIS DOES NOTHING IF YOU'RE ALREADY USING AN AIO",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "Faultier's PBR ShacksStockadesMines 1k",
+"description": "INCLUDED IN THE AIO - THIS DOES NOTHING IF YOU'RE ALREADY USING AN AIO",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "Faultier's PBR Ships 2k",
+"description": "INCLUDED IN THE AIO - THIS DOES NOTHING IF YOU'RE ALREADY USING AN AIO",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "Faultier's PBR Ships 1k",
+"description": "INCLUDED IN THE AIO - THIS DOES NOTHING IF YOU'RE ALREADY USING AN AIO",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "Faultier's PBR Skyhaven 2k",
+"description": "INCLUDED IN THE AIO - THIS DOES NOTHING IF YOU'RE ALREADY USING AN AIO",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "Faultier's PBR Skyhaven 1k",
+"description": "INCLUDED IN THE AIO - THIS DOES NOTHING IF YOU'RE ALREADY USING AN AIO",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "Faultier's PBR Solitude 2k",
+"description": "INCLUDED IN THE AIO - THIS DOES NOTHING IF YOU'RE ALREADY USING AN AIO",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "Faultier's PBR Solitude 1k",
+"description": "INCLUDED IN THE AIO - THIS DOES NOTHING IF YOU'RE ALREADY USING AN AIO",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "Faultier's PBR Soul Cairn 4k",
+"description": "INCLUDED IN THE AIO - THIS DOES NOTHING IF YOU'RE ALREADY USING AN AIO",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "Faultier's PBR Soul Cairn 2k",
+"description": "INCLUDED IN THE AIO - THIS DOES NOTHING IF YOU'RE ALREADY USING AN AIO",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "Faultier's PBR Soul Cairn 1k",
+"description": "INCLUDED IN THE AIO - THIS DOES NOTHING IF YOU'RE ALREADY USING AN AIO",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "Faultier's PBR Sovngarde 2k",
+"description": "INCLUDED IN THE AIO - THIS DOES NOTHING IF YOU'RE ALREADY USING AN AIO",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "Faultier's PBR Sovngarde 1k",
+"description": "INCLUDED IN THE AIO - THIS DOES NOTHING IF YOU'RE ALREADY USING AN AIO",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "Faultier's PBR Windhelm 2k",
+"description": "INCLUDED IN THE AIO - THIS DOES NOTHING IF YOU'RE ALREADY USING AN AIO",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "Faultier's PBR Windhelm 1k",
+"description": "INCLUDED IN THE AIO - THIS DOES NOTHING IF YOU'RE ALREADY USING AN AIO",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "Faultier's PBR Landscapes - Dragonborn only 4k",
+"description": "If you want to use another landscape mod that doesn't cover the DLCs, you can use this as an addon of sorts.",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "Faultier's PBR Landscapes - Dragonborn only 2k",
+"description": "If you want to use another landscape mod that doesn't cover the DLCs, you can use this as an addon of sorts.",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "Faultier's PBR Landscapes - Dragonborn only 1k",
+"description": "If you want to use another landscape mod that doesn't cover the DLCs, you can use this as an addon of sorts.",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "Faultier's PBR Landscape JSON fix",
+"description": "Small fix to the patcher JSON to solve an issue that was caused by the changed mesh duplication logic in newer versions of PGPatcher.\n<br />Reuploaded with slightly different file structure, because mod managers didn't resolve it correctly.",
+"category": "MAIN",
+"primary": false
+},
+{
+"name": "Faultier's PBR Landscapes - Dawnguard only 1k",
+"description": "If you want to use another landscape mod that doesn't cover the DLCs, you can use this as an addon of sorts.",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "Faultier's PBR Landscapes - Dawnguard only 2k",
+"description": "If you want to use another landscape mod that doesn't cover the DLCs, you can use this as an addon of sorts.",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "Faultier's PBR Landscapes - Dawnguard only 4k",
+"description": "If you want to use another landscape mod that doesn't cover the DLCs, you can use this as an addon of sorts.",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "Faultier's PBR Skyrim AIO 2k",
+"description": "Contains everything except for the landscapes and files in the updates section. ESP &amp; textures are in English",
+"category": "MAIN",
+"primary": true
+},
+{
+"name": "Faultier's PBR Skyrim AIO 1k",
+"description": "Contains everything except for the landscapes and files in the updates section. ESP &amp; textures are in English",
+"category": "MAIN",
+"primary": false
+},
+{
+"name": "Faultier's PBR - Dwemer Pipework Reworked patch 4k",
+"description": "Use this in addition to an AIO or the dwemer ruins file if you're using DPR.",
+"category": "UPDATE",
+"primary": false
+},
+{
+"name": "Faultier's PBR - Dwemer Pipework Reworked patch 2k",
+"description": "Use this in addition to an AIO or the dwemer ruins file if you're using DPR.",
+"category": "UPDATE",
+"primary": false
+},
+{
+"name": "Faultier's PBR Dwemer Pipework Reworked Patch 1k",
+"description": "Use this in addition to an AIO or the dwemer ruins file if you're using DPR.",
+"category": "UPDATE",
+"primary": false
+},
+{
+"name": "Faultier's PBR Skyrim AIO 4k",
+"description": "Contains everything except for the landscapes and files in the updates section. ESP &amp; textures are in English",
+"category": "MAIN",
+"primary": false
+},
+{
+"name": "Faultier's PBR College of Winterhold 1k",
+"description": "INCLUDED IN THE AIO - THIS DOES NOTHING IF YOU'RE ALREADY USING AN AIO",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "Faultier's PBR College of Winterhold 2k",
+"description": "INCLUDED IN THE AIO - THIS DOES NOTHING IF YOU'RE ALREADY USING AN AIO",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "Faultier's PBR College of Winterhold 4k",
+"description": "INCLUDED IN THE AIO - THIS DOES NOTHING IF YOU'RE ALREADY USING AN AIO",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "Faultier's PBR DLC01 architecture 1k",
+"description": "INCLUDED IN THE AIO - THIS DOES NOTHING IF YOU'RE ALREADY USING AN AIO",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "Faultier's PBR DLC01 architecture 2k",
+"description": "INCLUDED IN THE AIO - THIS DOES NOTHING IF YOU'RE ALREADY USING AN AIO",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "Faultier's PBR DLC01 architecture 4k",
+"description": "INCLUDED IN THE AIO - THIS DOES NOTHING IF YOU'RE ALREADY USING AN AIO",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "Faultier's PBR Dwemer Ruins and Markarth 1k",
+"description": "INCLUDED IN THE AIO - THIS DOES NOTHING IF YOU'RE ALREADY USING AN AIO",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "Faultier's PBR Dwemer Ruins and Markarth 2k",
+"description": "INCLUDED IN THE AIO - THIS DOES NOTHING IF YOU'RE ALREADY USING AN AIO",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "Faultier's PBR Dwemer Ruins and Markarth 4k",
+"description": "INCLUDED IN THE AIO - THIS DOES NOTHING IF YOU'RE ALREADY USING AN AIO",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "Faultier's PBR Road Signs - German",
+"description": "German road signs - not included in the AIO.<br />Requirements: none<br />supports Cutting Room Floor",
+"category": "UPDATE",
+"primary": false
+},
+{
+"name": "Faultier's PBR Road Signs - English",
+"description": "English road signs - not included in the AIO.<br />Requirements: none<br />supports Cutting Room Floor",
+"category": "UPDATE",
+"primary": false
+}
+]
+},
+{
+"mod_id": 125910,
+"mod": "Girl's Travel Outfit",
+"files": [
+{
+"name": "Girl's Travel Outfit - Black Texture",
+"description": "",
+"category": "MISCELLANEOUS",
+"primary": false
+},
+{
+"name": "Girl's Travel Outfit - Green Texture",
+"description": "",
+"category": "MISCELLANEOUS",
+"primary": false
+},
+{
+"name": "Girl's Travel Outfit - Brown Texture",
+"description": "",
+"category": "MISCELLANEOUS",
+"primary": false
+},
+{
+"name": "Girl's Travel Outfit Clothing Conversion",
+"description": "ESPFE Only (Overwrite the main file）",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "Girl's Travel Outfit RaceMenu High Heels Patch",
+"description": "-BodySlide Files\n<br />\n<br />-ESPFE (Overwrite the main file）",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "Girl's Travel Outfit 3BA",
+"description": "",
+"category": "MAIN",
+"primary": false
+},
+{
+"name": "Girl's Travel Outfit CBBE",
+"description": "",
+"category": "MAIN",
+"primary": false
+},
+{
+"name": "Girl's Travel Outfit HDT-SMP Cloth Physics Patch",
+"description": "-BodySlide Files\n<br />-XML file\n<br />\n<br />Since this patch includes XML files, make sure to keep it enabled after building in BodySlide. Disabling it will prevent SMP from functioning. \n<br />If chest physics aren't working, try using HDT-SMP Slot 32 Fix.",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "Girl's Travel Outfit CBBE 3BA BodySlide Files",
+"description": "BodySlide Files only",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "Girl's Travel Outfit Recolors",
+"description": "",
+"category": "OPTIONAL",
+"primary": false
+}
+]
+},
+{
+"mod_id": 126638,
+"mod": "Footprints - Alternative Design - Complex Parallax Addon",
+"files": [
+{
+"name": "Footprints - Parallax Addon",
+"description": "Remember to read the requirements (and endorse ❤️)",
+"category": "MAIN",
+"primary": false
+}
+]
+},
+{
+"mod_id": 130983,
+"mod": "Edge UI - Modern Skyrim Interface",
+"files": [
+{
+"name": "Edge UI 0.6.1",
+"description": "Options selectable in the fomod\n<br />*When using 1.6.1130 use [url=https://www.nexusmods.com/skyrimspecialedition/mods/136793]this mod[/url]\n<br />*DIP RaceMenu Patch is available [url=https://www.nexusmods.com/skyrimspecialedition/mods/131948]here[/url]",
+"category": "MAIN",
+"primary": false
+}
+]
+},
+{
+"mod_id": 135547,
+"mod": "Templar Assassin Armor 3BA-BHUNP-CBBE-UNP",
+"files": [
+{
+"name": "FB - Templar Assassin 4k 3BA",
+"description": "",
+"category": "MAIN",
+"primary": false
+},
+{
+"name": "FB - Templar Assassin 2k 3BA",
+"description": "",
+"category": "MAIN",
+"primary": false
+},
+{
+"name": "FB - Templar Assassin 4k BHUNP",
+"description": "",
+"category": "MAIN",
+"primary": false
+},
+{
+"name": "FB - Templar Assassin 2k BHUNP",
+"description": "",
+"category": "MAIN",
+"primary": false
+},
+{
+"name": "FB - Templar Assassin 4k UNP",
+"description": "Use this version if you have a regular UNP body or want to remove jiggling for BHUNP",
+"category": "MAIN",
+"primary": false
+},
+{
+"name": "FB - Templar Assassin 2k UNP",
+"description": "Use this version if you have a regular UNP body or want to remove jiggling for BHUNP",
+"category": "MAIN",
+"primary": false
+},
+{
+"name": "Templar Assassin BodySlide - 3BA",
+"description": "",
+"category": "MISCELLANEOUS",
+"primary": false
+},
+{
+"name": "Templar Assassin BodySlide - BHUNP",
+"description": "",
+"category": "MISCELLANEOUS",
+"primary": false
+},
+{
+"name": "Templar Assassin BodySlide - UNP",
+"description": "",
+"category": "MISCELLANEOUS",
+"primary": false
+},
+{
+"name": "FB - Templar Assassin 2k CBBE",
+"description": "Use this version if you have a regular CBBE body or want to remove jiggling for 3BA",
+"category": "MAIN",
+"primary": false
+},
+{
+"name": "FB - Templar Assassin 4k CBBE",
+"description": "Use this version if you have a regular CBBE body or want to remove jiggling for 3BA",
+"category": "MAIN",
+"primary": false
+},
+{
+"name": "Templar Assassin BodySlide - CBBE",
+"description": "",
+"category": "MISCELLANEOUS",
+"primary": false
+}
+]
+},
+{
+"mod_id": 136793,
+"mod": "Widescreen Scale Removed for 1-6-1130 and higher",
+"files": [
+{
+"name": "Widescreen Scale Removed",
+"description": "",
+"category": "MAIN",
+"primary": false
+}
+]
+},
+{
+"mod_id": 137033,
+"mod": "Vanaheimr - Mines and Caves - Complex Material - PBR",
+"files": [
+{
+"name": "Vanaheimr - Mines and Caves - Blending Meshes",
+"description": "Blending meshes \n<br />Fomod with selection of Vanilla or Lux meshes \n<br />Place after Lux and any conflicting mod",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "Vanaheimr - Mines and Caves - PBR - 2k",
+"description": "2k PBR Version",
+"category": "MAIN",
+"primary": false
+},
+{
+"name": "Vanaheimr - Mines and Caves - PBR - 4k",
+"description": "4k PBR Version",
+"category": "MAIN",
+"primary": false
+},
+{
+"name": "Vanaheimr - Mines and Caves - 4k",
+"description": "4k Vanilla / CPM Version",
+"category": "MAIN",
+"primary": false
+},
+{
+"name": "Vanaheimr - Mines and Caves - 2k",
+"description": "2k Vanilla / CPM Version \n<br />\n<br />",
+"category": "MAIN",
+"primary": false
+}
+]
+},
+{
+"mod_id": 141700,
+"mod": "Master Thief Armor 3BA-BHUNP-UNP-CBBE-HIMBO-Vanilla",
+"files": [
+{
+"name": "FB - Master Thief 2k Textures",
+"description": "This folder includes 2k textures only. Requires mandatory installation of any Main version.",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "FB - Master Thief 3BA-CBBE 4k",
+"description": "Version that fits both 3BA and CBBE female bodies. BodySlides and Vanilla male version are included in the package.",
+"category": "MAIN",
+"primary": false
+},
+{
+"name": "FB - Master Thief BHUNP-UNP 4k",
+"description": "Version that fits both BHUNP and UNP female bodies. BodySlides and Vanilla male version are included in the package.",
+"category": "MAIN",
+"primary": false
+},
+{
+"name": "FB - Master Thief Vanilla 4k",
+"description": "Just vanilla",
+"category": "MAIN",
+"primary": false
+},
+{
+"name": "FB - Master Thief HIMBO Files",
+"description": "BodySlides and meshes for the HIMBO male body. Requires mandatory installation of any Main version.",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "FB - Thieves Guild Armor Replacer",
+"description": "ESP that offers a complete replacer of vanilla Thieves Guild armor. Requires mandatory installation of any Main version.\n<br />[img]https://i.imgur.com/f3JQA2h.png[/img]",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "Shiny Leather 3BA-CBBE",
+"description": "A shinier version of the leather. Requires mandatory installation of main 3BA-CBBE version.\n<br />[img]https://i.imgur.com/ULtWS9B.png[/img]",
+"category": "MISCELLANEOUS",
+"primary": false
+},
+{
+"name": "Shiny Leather BHUNP-UNP",
+"description": "A shinier version of the leather. Requires mandatory installation of main BHUNP-UNP version.\n<br />[img]https://i.imgur.com/ULtWS9B.png[/img]",
+"category": "MISCELLANEOUS",
+"primary": false
+},
+{
+"name": "Shiny Leather HIMBO",
+"description": "A shinier version of the leather. Requires mandatory installation of HIMBO files.\n<br />[img]https://i.imgur.com/ULtWS9B.png[/img]",
+"category": "MISCELLANEOUS",
+"primary": false
+},
+{
+"name": "Shiny Leather Vanilla",
+"description": "A shinier version of the leather. Requires mandatory installation of main Vanilla version.\n<br />\n<br />\n<br />\n<br />[img]https://i.imgur.com/ULtWS9B.png[/img]",
+"category": "MISCELLANEOUS",
+"primary": false
+},
+{
+"name": "Master Thief - Unenchanted",
+"description": "Unenchanted version of the armor. I see a lot of people wanted that option, so here it is",
+"category": "MISCELLANEOUS",
+"primary": false
+}
+]
+},
+{
+"mod_id": 144545,
+"mod": "Northern Roads - Alternate Complex Parallax Textures",
+"files": [
+{
+"name": "2K - Alternate Textures for Northern Roads",
+"description": "FOMOD. Read the descriptions for each option carefully.",
+"category": "MAIN",
+"primary": false
+},
+{
+"name": "4K - Alternate Textures for Northern Roads",
+"description": "FOMOD. Read the descriptions for each option carefully.",
+"category": "MAIN",
+"primary": false
+},
+{
+"name": "8K - Alternate Textures for Northern Roads",
+"description": "This is extremely excessive but whatever.\n<br />FOMOD. Read the descriptions for each option carefully.",
+"category": "MAIN",
+"primary": false
+},
+{
+"name": "2K - New Alternate Dirt Road",
+"description": "Decided I didn't like the tiling on the dirt roads so I made this flagstone option. Most of your roads will be flagstone with this.",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "4K - New Alternate Dirt Road",
+"description": "Decided I didn't like the tiling on the dirt roads so I made this flagstone option. Most of your roads will be flagstone with this.",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "8K - New Alternate Dirt Road",
+"description": "Decided I didn't like the tiling on the dirt roads so I made this flagstone option. Most of your roads will be flagstone with this.",
+"category": "OPTIONAL",
+"primary": false
+}
+]
+},
+{
+"mod_id": 145321,
+"mod": "Knight-Herald - HDT-SMP - Vanilla - CBBE 3BA - Optional PBR",
+"files": [
+{
+"name": "Downsized textures",
+"description": "2K-1K textures. Require one of the main files. Choose \"overwrite\" when prompted.",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "Hotfix for 3BA version 1.0",
+"description": "You don't need this if you are not using version 1.0, of 3BA version.\n<br />For user of version 1.0, install this and re-run bodyslide.\n<br />- Fixed a weird stretching bug on the gauntlet -",
+"category": "UPDATE",
+"primary": false
+},
+{
+"name": "Knight-Herald armor set 4K-2K res - CBBE 3BA",
+"description": "Download only one main file. CBBE 3BA version. Build in Bodyslide before playing. 4k-2K textures. Optional downsized textures below.",
+"category": "MAIN",
+"primary": false
+},
+{
+"name": "Knight-Herald armor set 4K-2K res - Vanilla body",
+"description": "Download only one main file. Vanilla version. For Vanilla users, or CBBE/CBBE 3BA users who want the outfit to conform to character weight instead of body proportions. 4k-2K textures. Optional downsized textures below.",
+"category": "MAIN",
+"primary": false
+},
+{
+"name": "Knight-Herald armor set - Male version add-on",
+"description": "Male version addition. Require one of the main files. Overwrite when asked.",
+"category": "OPTIONAL",
+"primary": false
+},
+{
+"name": "Knight-Herald armor set PBR - CBBE 3BA",
+"description": "I just tried convert my stuff to PBR. Can someone help me test this? You can put the images on the image submission thank you\n<br />3BA version for now. Only download one main file.",
+"category": "MAIN",
+"primary": false
+}
+]
+},
+{
+"mod_id": 145439,
+"mod": "Vanaheimr - Landscapes - AIO - Complex Material - PBR",
+"files": [
+{
+"name": "Vanaheimr Landscapes - AIO - 4k",
+"description": "4k Vanilla version",
+"category": "MAIN",
+"primary": false
+},
+{
+"name": "Vanaheimr Landscapes - AIO - 2k",
+"description": "2k Vanilla version",
+"category": "MAIN",
+"primary": false
+},
+{
+"name": "Vanaheimr Landscapes - AIO - 1k",
+"description": "1k Vanilla version",
+"category": "MAIN",
+"primary": false
+},
+{
+"name": "Vanaheimr Landscapes - AIO - CM - 4k",
+"description": "4k Complex Material  version",
+"category": "MAIN",
+"primary": false
+},
+{
+"name": "Vanaheimr Landscapes - AIO - CM - 2k",
+"description": "2k Complex Material  version",
+"category": "MAIN",
+"primary": true
+},
+{
+"name": "Vanaheimr Landscapes - AIO - CM - 1k",
+"description": "1k Complex Material version",
+"category": "MAIN",
+"primary": false
+},
+{
+"name": "Vanaheimr Landscapes - AIO - PBR - 4k",
+"description": "4k PBR version",
+"category": "MAIN",
+"primary": false
+},
+{
+"name": "Vanaheimr Landscapes - AIO - PBR - 2k",
+"description": "2k PBR version",
+"category": "MAIN",
+"primary": false
+},
+{
+"name": "Vanaheimr Landscapes - AIO - PBR - 1k",
+"description": "1k PBR version",
+"category": "MAIN",
+"primary": false
+}
+]
+},
+{
+"mod_id": 153919,
+"mod": "Lux CS",
+"files": [
+{
+"name": "Lux CS",
+"description": "ESL Flagged",
+"category": "MAIN",
+"primary": true
+}
+]
+}
+]

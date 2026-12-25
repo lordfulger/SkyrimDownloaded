@@ -45,6 +45,26 @@ def shared_setup(text: str):
     return Setup.from_dict(data) if isinstance(data, dict) else None
 
 
+def _answered(setup) -> dict:
+    """The answers a list carries: the ones chosen, not detected, and not left at the default."""
+    from .setup import Setup
+    blank = Setup()
+    return {k: v for k, v in setup.to_dict().items()
+            if k not in setup.detected and k not in ("detected", "when_unsure") and v != getattr(blank, k)}
+
+
+def setup_differs(mine, shared) -> bool:
+    """The shared list's answers would change yours."""
+    return any(getattr(mine, k) != v for k, v in _answered(shared).items())
+
+
+def merge_setup(mine, shared):
+    """Your answers with the shared list's on top (theirs only where they answered)."""
+    from dataclasses import replace
+    theirs = _answered(shared)
+    return replace(mine, detected=[d for d in mine.detected if d not in theirs], **theirs)
+
+
 def export_text(plans, target: GameTarget | None, *, title: str = "", setup=None) -> str:
     lines = [
         f"# {title or 'Skyrim mod list'}",
@@ -57,11 +77,7 @@ def export_text(plans, target: GameTarget | None, *, title: str = "", setup=None
     lines.append(f"#! exported: {time.strftime('%Y-%m-%d')}")
     if setup is not None:
         # The answers that were chosen, not the ones detected on this PC (theirs will differ).
-        from .setup import Setup
-        blank = Setup()
-        answers = {k: v for k, v in setup.to_dict().items()
-                   if k not in setup.detected and k not in ("detected", "when_unsure") and v != getattr(blank, k)}
-        lines.append("#! setup: " + json.dumps(answers, separators=(",", ":"), sort_keys=True))
+        lines.append("#! setup: " + json.dumps(_answered(setup), separators=(",", ":"), sort_keys=True))
     lines.append("")
     section = ""
     for plan in plans:

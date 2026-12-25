@@ -68,6 +68,47 @@ The key is stored encrypted with your Windows login (DPAPI) in `%APPDATA%\Skyrim
 ### Dark mode
 Use **Theme** at the top right: **System** follows Windows' light/dark app setting, or choose **Light** or **Dark**. Dark mode also darkens the title bar on Windows 10 and 11.
 
+## Three ways to mod
+
+Pick one under **How do you want to do this?** (below Your Skyrim). You can switch at any time; picks you made by hand are kept.
+
+| | Manual | Assisted | Automatic |
+|---|---|---|---|
+| **In short** | The original way: you pick everything | The app picks from your answers, you decide the rest | One **Run** button, from just a list and your answers |
+| **Which files** | The main file is ticked; **Choose options** walks every mod with more than one file | Picked from **My setup**. **Choose options** shows only the mods it couldn't tell | Picked from **My setup**. What it couldn't tell gets the author's default and goes under **Check these** |
+| **Mods your mods require** | Shown in a window; you tick what to add | Added to the list by themselves (optional ones are still shown) | Added by themselves (optional ones are listed in the report) |
+| **Patches for mods in your list** | Ticked | Ticked | Ticked |
+| **Questions along the way** | All of them | Only where it matters ("Ready?", not enough disk space...) | None. It stops only for what it can't fix: not logged in, mod manager not set up or not open, not enough disk space, Nexus requests used up |
+| **At the end** | The usual Finished message | The usual Finished message | A report: what was downloaded, what to check, what was left out and why |
+
+New installs start on **Assisted**. In **Automatic**, MO2 still shows its own window for mods that have an installer with options (answering those by itself is planned next).
+
+## My setup
+
+**My setup…** (next to the three methods) asks how you want your game, once, so files can be picked for you instead of asked about mod by mod. Every question has **No preference**, which means "take the mod author's default and don't stop".
+
+| Section | Questions | What the answers do |
+|---|---|---|
+| Game | Creation Club content you own | Patches for content you don't own are left off. (Game version and store stay on the main window.) |
+| Screen | Screen shape (16:9, 16:10, 21:9, 32:9), frame rate | Picks the right version of interface mods ("Ultrawide", "60 FPS") |
+| Textures | Texture size, a separate size for bodies and faces, performance or quality | Picks "2K", "4K", "Lite", "Performance", "Ultra" versions |
+| Bodies | Female body (vanilla, CBBE, CBBE 3BA, BHUNP, UNP), male body (vanilla, HIMBO, SOS), physics (none, CBPC, SMP, both), BodySlide files, nude or never nude | Armour, clothing and skin files for another body are left out; yours are taken, with BodySlide files if you want them. With 3BA, a 3BA file is taken first, then a CBBE one |
+| Graphics | ENB / Community Shaders / neither, parallax, complex material, PBR | Takes "ENB Light" patches, "CS" versions, parallax / complex material / PBR files, or leaves them off |
+| Plugins and files | ESL-flagged plugins, packed (BSA) or loose, optional files, old / beta / test files | The same file in several forms: yours is taken |
+| Language | Your language | Other translations are left off; yours are taken |
+| Controls | Keyboard, controller or both | For interface mods with a version for each |
+| Extras | Update files | Hotfixes posted after the main file are taken |
+| Patching | Tick patches for mods in my list; add mods that my mods require | See the table above |
+
+- **Detected for you:** the Creation Club content in your game folder, body / physics / ENB / Community Shaders mods already in your list (CBBE, 3BA, BHUNP, HIMBO, CBPC, FSMP, BodySlide...), your screen's shape and your language are filled in and marked "detected". Change one and it's yours.
+- **How a file is recognised:** from its name on the mod's Files tab, in the author's words: "CBBE 3BA", "BHUNP-UNP", "HIMBO", "hdtSMP", "Non-ENB", "Complex Material", "PBR", "Ultrawide", "(60 FPS)", "Lite"... Whole words only, so "Elite" isn't "Lite" and "Sounds of Skyrim" isn't a body.
+- **How it decides:** files that contradict an answer are dropped; of the rest, the one matching the most answers wins. One mod split into "Part 1", "Part 2"... is taken whole. Optional files are left off unless they match an answer or patch a mod in your list.
+- **Check these:** when it can't tell two files apart (or none fits), it takes the author's default (the primary file) and marks the mod with **?** and what it couldn't tell. **Show: Check these** lists them. Tick the right file, or **right-click → Looks right** to keep the pick.
+- **A mod where no file is for your game version** is left out and listed, never installed on a guess.
+- **Your picks always win.** A mod you ticked by hand, or that has a rule in your list (`| file=`, `| match=`, `| main`...), is never changed by My setup. The first time you save it with picks from before, it asks once: keep those, or decide everything again from your answers.
+- **Sharing:** a shared list carries your answers (not the detected ones), so someone else can start from them.
+- The mod's status says why it was picked: "CBBE 3BA (your body), 2K (your texture size)".
+
 ## Using the window
 
 1. **Nexus account:** press **Log in with Nexus** (see above).
@@ -90,15 +131,12 @@ Use **Theme** at the top right: **System** follows Windows' light/dark app setti
 4. **Mod list:** open a `.txt` file, or type or paste links into the box. Then press **Look up mods**.
    - **List ▾ → Build from my MO2 setup** makes the list from an MO2 profile: the mods in the order of MO2's left pane, under its separators (as `##` headings), with the exact files you have installed (`| file=`). Mods switched off in MO2 and mods not from Nexus are added as comments. Handy for moving a setup into the app or rebuilding it on another PC.
    - **Find** above the box (or **Ctrl+F** while you're in the list) marks every match in the list. **Enter** or **▼** goes to the next one, **Shift+Enter** or **▲** to the one before, **Esc** clears it.
-5. **Choose options:** for every mod with a real choice to make, a window steps you through them one at a time. Tick the files you want.
-   - **Auto-pick…** (above the list of mods) sets which mods are decided without asking. On by default:
-     - **Extras stay unticked:** translations (Russian, Chinese, PT-BR…), readmes, source files, old / beta / test files. A mod where those were the only other files isn't asked about.
-     - **Only real choices are asked:** one main file plus optional files means the main file is taken and the optional ones left off. Forms of the same file (ESL / BSA / loose, texture sizes) count as one. Mods with several different main files are still asked about.
-     - **Words to go for / stay away from** (e.g. "ESL, Desaturated" / "Loose, No Snow"): between several main files, the one with the most of your words, and none to avoid, is picked. A tie is asked about.
-     - Patches for mods in your list are still ticked, and your texture size still applies. **Save and re-pick** applies the rules to every mod you haven't picked by hand.
+5. **Choose options:** a window steps you through the mods that need a choice, one at a time. Tick the files you want. (In **Automatic**, press **Run ▶** instead: it does steps 4 to 8 by itself and ends with a report.)
+   - **Which mods it shows:** in **Assisted** and **Automatic**, only the mods that need you ("Mod 12 of 87 to choose"). Tick **Show all mods** in the window to go through every mod with options instead, at the same mod. In **Manual** it walks every mod with more than one file, as before. With nothing left to choose it says so, and offers to go through everything anyway.
+   - When My setup couldn't tell, the line under the mod's name says what it couldn't tell and which file it ticked.
    - **Keys:** 1-9 tick or untick a file (the number is shown before it), **Enter** = Next, **Backspace** = Back, **S** = Skip for now, **Ctrl+F** = find a file.
    - **Same pick for similar mods:** when you pick e.g. "No Snow" or "Version 2" for one mod, that author's other mods still waiting get the file with the same words ticked, marked ★ "Same pick as for …".
-   - **Accept the rest** takes what's ticked for every mod still waiting (main file, your texture size, your words, patches, your pick for a similar mod). Mods with nothing ticked stay waiting.
+   - **Accept the rest** takes what's ticked for every mod still waiting (main file, your texture size, patches, your pick for a similar mod). Mods with nothing ticked stay waiting.
    - **Next** chooses the ticked files and moves on. **Back** goes to the previous mod without choosing anything for the one you're on, unless you changed its ticks.
    - **Done** pauses. The mod on screen isn't chosen for you unless you changed its ticks. Press **Choose options…** later and it carries on at the first mod still waiting, with **Back** for the ones before it. Your place is kept even if you close the app.
    - **Skip for now** puts a mod off; it comes back after all the others. Mods still skipped or waiting stay highlighted in the list.
@@ -112,7 +150,7 @@ Use **Theme** at the top right: **System** follows Windows' light/dark app setti
    - In the main list, tick or untick a file by clicking its box or double-clicking it. **Choose options…** opens the window again.
    - **Click a mod** to see its Nexus page in the panel on the right: its picture, author, version, last update, endorsements, downloads, summary and full description. The panel also shows its requirements (in your list or not) and its links with your other mods. Click a file to see that file's details.
    - **Search** (or **Ctrl+F**) filters the mods by name, author, your note or file name. **Enter** selects the first mod shown, **Esc** clears it.
-   - **Show:** next to Search narrows the list to mods still to choose, mods with problems (errors or warnings), mods with new files on Nexus, mods left out, or patches the app ticked. Bulk actions apply to what's shown.
+   - **Show:** next to Search narrows the list to mods still to choose, **Check these** (picks the app wasn't sure of), mods with problems (errors or warnings), mods with new files on Nexus, mods left out, or patches the app ticked. Bulk actions apply to what's shown.
    - The list keeps which mods are open, the one you picked and where you'd scrolled when it refreshes.
    - **Bulk actions ▾** applies one change to every mod shown (all of them, or just the ones matching the search):
      - tick all suggested patches
@@ -167,7 +205,7 @@ Many mods offer separate files for different versions of the game. SSE Engine Fi
 
   Files marked *SE/AE* or *all versions* are kept for everyone. A version only mentioned in a file's **description** is shown as a note and doesn't hide the file. The exception is a description that says plainly the file is *for*, *requires* or *needs* a version newer than yours, e.g. "Requires 1.6.1170"; that file is hidden.
 - **Store:** GOG and Game Pass builds have their own files, so set **from** to where your game came from.
-- **Seeing what was left out:** tick **Show files for other game versions**. Each file says what it's for, e.g. "for SE 1.5.97 (not your version)". If every file of a mod looks like it's for another version, nothing is hidden and you're asked to choose.
+- **Seeing what was left out:** tick **Show files for other game versions**. Each file says what it's for, e.g. "for SE 1.5.97 (not your version)". If every file of a mod looks like it's for another version, nothing is hidden and you're asked to choose (in **Automatic** the mod is left out and listed in the report instead).
 - **Changing the version later:** files are picked again right away. Mods where you'd already picked a file for the old version are highlighted for you to check.
 - **Command line:** `--game-version 1.6.1170` (or `any`) and `--store gog`. `detect` shows the Skyrim installs it finds.
 

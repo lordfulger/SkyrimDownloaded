@@ -78,6 +78,7 @@ def ask_choice(plan: ModPlan, include_old: bool = False, inp=None,
         plan.selected = [options[p - 1].file_id for p in sorted(picks)]
         break
     plan.needs_choice = False
+    plan.chosen_by_user = True      # picked by hand: My setup doesn't change it later
 
 
 # -- commands --------------------------------------------------------------
@@ -417,10 +418,11 @@ def cmd_run(args, settings: Settings) -> int:
         return 1
 
     store = choices_path(list_path)
-    remembered = {} if args.fresh else load_choices(store)
+    from .config import remembered_picks
+    remembered, hand = ({}, set()) if args.fresh else remembered_picks(store, settings.method != "manual")
     target = settings.game_target()
     _out(f"Looking up {len(entries)} mods on Nexus (your game: {target.describe()})...")
-    plans = resolve(client, entries, remembered=remembered, target=target)
+    plans = resolve(client, entries, remembered=remembered, target=target, hand=hand)
     if not args.no_requirements:
         plans = _check_requirements(client, plans, list_path, remembered, args, settings)
 

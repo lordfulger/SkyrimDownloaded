@@ -185,6 +185,7 @@ class ListMixin:
                                           self._target_game())
         if warning and not self._run_stage:
             messagebox.showinfo("Shared list", warning, parent=self._parent())
+        self._offer_shared_setup(self.list_text.get("1.0", "end-1c"))
         others = sorted({e.game for e in entries if e.game != self.settings.game})
         if others and not self._ask(
                 "other-games", "Other games", "Some links are for other games (" + ", ".join(others)
@@ -222,6 +223,23 @@ class ListMixin:
         self.new_operation()
         self._background(work)
         return True
+
+    def _offer_shared_setup(self, text: str) -> None:
+        """A shared list can carry its author's My setup answers: offer them, once per list."""
+        shared = sharing.shared_setup(text)
+        if shared is None or self.settings.method == "manual" or self._run_stage:
+            return
+        mine = self.settings.get_setup()
+        line = json.dumps(shared.to_dict(), sort_keys=True)
+        if line == getattr(self, "_shared_setup_seen", "") or not sharing.setup_differs(mine, shared):
+            return
+        self._shared_setup_seen = line
+        if messagebox.askyesno("Shared list", "This list comes with its author's My setup answers (body, "
+                               "graphics, texture size...).\n\nUse them? Yours are kept where they didn't "
+                               "answer. You can change them under My setup.", parent=self._parent()):
+            merged = sharing.merge_setup(mine, shared)
+            self.settings.set_setup(merged)
+            self.texture_var.set(merged.texture or NO_TEXTURE_PREF)
 
     def _check_requirements(self) -> None:
         client, plans = self.client, list(self.plans)

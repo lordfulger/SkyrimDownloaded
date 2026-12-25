@@ -25,7 +25,8 @@ class ToolsMixin:
         if not path:
             return
         try:
-            Path(path).write_text(sharing.export_text(self.plans, self._target_game(), title=Path(path).stem),
+            Path(path).write_text(sharing.export_text(self.plans, self._target_game(), title=Path(path).stem,
+                                                    setup=self._target_game().setup),
                                   encoding="utf-8")
         except OSError as err:
             messagebox.showerror("Share", f"Couldn't save it there: {err}", parent=self._parent())

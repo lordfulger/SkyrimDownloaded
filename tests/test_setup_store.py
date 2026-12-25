@@ -83,6 +83,17 @@ class StoreTests(unittest.TestCase):
         self.assertIsNone(sharing.shared_setup("#! setup: {broken\n"))
 
 
+    def test_taking_a_shared_lists_answers(self):
+        mine = Setup(female_body="unp", texture="4K", post="enb", detected=["post"])
+        theirs = sharing.shared_setup(sharing.export_text([], None, setup=Setup(female_body="cbbe", parallax="yes")))
+        merged = sharing.merge_setup(mine, theirs)
+        self.assertEqual((merged.female_body, merged.parallax, merged.texture, merged.post, merged.detected),
+                         ("cbbe", "yes", "4K", "enb", ["post"]))
+        self.assertEqual(sharing.merge_setup(mine, theirs), sharing.merge_setup(merged, theirs))   # nothing new
+        self.assertTrue(sharing.setup_differs(mine, theirs))
+        self.assertFalse(sharing.setup_differs(merged, theirs))
+
+
 class DetectTests(unittest.TestCase):
     def test_creation_club_content(self):
         with tempfile.TemporaryDirectory() as tmp:

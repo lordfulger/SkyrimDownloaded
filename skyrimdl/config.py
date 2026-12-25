@@ -40,7 +40,10 @@ class Settings:
     game_version: str = ""          # e.g. "1.6.1170"; blank = don't filter by version
     game_store: str = "Steam"       # "Steam", "GOG" or "Game Pass"
     category_separators: bool = False  # MO2: mods under no ## heading go under their Nexus category
-    auto_pick: bool = True          # pick files by the rules below when it can, instead of asking
+    method: str = "assisted"        # "manual", "assisted" or "automatic": see README, Three ways to mod
+    setup: dict = field(default_factory=dict)   # the My setup answers (setup.Setup.to_dict())
+    setup_done: bool = False        # the first-run "answer a few questions?" was shown
+    auto_pick: bool = True          # (before 1.18) pick files by the rules below instead of asking
     skip_extras: bool = True        # translations, readmes, sources, old/beta files stay unticked
     only_real_choices: bool = True  # ask only when there are several different main files
     prefer_words: str = ""          # comma-separated: "ESL, Desaturated"
@@ -87,10 +90,32 @@ class Settings:
         self.api_key_protected = _protect(key.strip()) if key.strip() else ""
 
     def game_target(self):
+        """Your game and how files are picked for it, by method: Manual picks nothing for you,
+        Assisted asks what My setup can't tell, Automatic takes the author's default."""
         from .gameversion import GameTarget
         from dataclasses import replace
-        return replace(GameTarget.from_settings(self.game_version, self.game_store, self.texture_size),
-                       **self.pick_rules())
+        target = GameTarget.from_settings(self.game_version, self.game_store, self.texture_size)
+        if self.method == "manual":
+            return replace(target, smart=False)
+        setup = replace(self.get_setup(), when_unsure="default" if self.method == "automatic" else "ask")
+        return replace(target, setup=setup)
+
+    # -- My setup ----------------------------------------------------------
+
+    def get_setup(self):
+        """The answers. Before 1.18 there was only Auto-pick: its settings become answers."""
+        from .setup import Setup
+        if isinstance(self.setup, dict) and self.setup:
+            setup = Setup.from_dict(self.setup)
+        else:
+            setup = Setup(optional_files="off" if self.skip_extras else "",
+                          old_files="off" if self.skip_extras else "")
+        setup.texture = self.texture_size if self.texture_size in ("1K", "2K", "4K", "8K") else ""
+        return setup
+
+    def set_setup(self, setup) -> None:
+        self.setup = setup.to_dict()
+        self.texture_size = setup.texture
 
     def pick_rules(self) -> dict:
         words = lambda text: tuple(w.strip() for w in (text or "").split(",") if w.strip())
@@ -114,7 +139,14 @@ class Settings:
                 continue
             if isinstance(data, dict):
                 known = {f.name for f in fields(cls)}
-                return cls(**{k: v for k, v in data.items() if k in known})
+                loaded = cls(**{k: v for k, v in data.items() if k in known})
+                if "method" not in data:    # before 1.18: Auto-pick on or off
+                    loaded.method = "assisted" if data.get("auto_pick", True) else "manual"
+                if loaded.method not in ("manual", "assisted", "automatic"):
+                    loaded.method = "assisted"
+                if not isinstance(loaded.setup, dict):
+                    loaded.setup = {}
+                return loaded
         return cls()
 
     def save(self, folder: Path | None = None) -> Path:

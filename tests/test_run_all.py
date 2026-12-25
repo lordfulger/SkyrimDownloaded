@@ -124,6 +124,91 @@ class RunAllTests(unittest.TestCase):
         self.assertEqual((app2._run_stage, len(self.boxes)), ("", 1))
         self.assertIn("no mods", self.boxes[0][1][1])
 
+    # -- found by the review of 1.18.0 ---------------------------------------------------------
+
+    def report(self, app):
+        return app.run_report.text.get("1.0", "end") if app.run_report is not None else ""
+
+    def test_run_ends_when_the_second_lookup_is_refused(self):
+        # SkyUI needs SKSE64: it is added and the list looked up again. No requests left by then.
+        app, root, _ = self.app("automatic")
+        calls = []
+        app._requests_ok = lambda needed, what: calls.append(what) or len(calls) == 1 or app._ask(
+            "requests", "Nexus requests", "Not enough Nexus requests left.\n\nGo ahead anyway?")
+        app.run_all()
+        self.assertTrue(self.pump(root, lambda: app._run_stage == "" and app.run_report is not None, limit=20),
+                        f"run hung: stage {app._run_stage!r}, {len(calls)} lookups, status {app.status_var.get()!r}")
+        self.assertEqual(len(calls), 2)
+        self.assertIn("Not enough Nexus requests left", self.report(app))
+        self.assertEqual(self.boxes, [])
+
+    def test_run_ends_when_a_step_breaks(self):
+        app, root, _ = self.app("automatic")
+        app.start = mock.Mock(side_effect=RuntimeError("boom"))
+        app.run_all()
+        self.assertTrue(self.pump(root, lambda: app._run_stage == "" and app.run_report is not None, limit=20),
+                        f"run hung: stage {app._run_stage!r}")
+        self.assertIn("Stopped", self.report(app))
+
+    def test_run_ends_when_the_retry_cant_start(self):
+        from skyrimdl.managers.base import ManagerError
+        app, root, _ = self.app("automatic")
+        app._run_stage, app._run_notes = "download", []
+        app._target = mock.Mock(side_effect=ManagerError("The MO2 folder is gone."))
+        app.retry_failed([])
+        self.assertEqual(app._run_stage, "")
+        self.assertIn("The MO2 folder is gone.", self.report(app))
+        self.assertEqual(self.boxes, [])
+
+    def test_report_says_what_was_kept_and_what_nobody_chose(self):
+        app, root, _ = self.app("automatic")
+        app.run_all()
+        self.assertTrue(self.pump(root, lambda: app._run_stage == "" and app.run_report is not None))
+        self.assertNotIn("kept from before", self.report(app))
+        plans = [p for p in app.plans if not p.error and p.selected]
+        plans[0].picked_by = "kept"
+        plans[1].needs_choice = True
+        text = "\n".join(line for _, lines in app.run_summary("", True) for line in lines)
+        heads = [h for h, _ in app.run_summary("", True)]
+        self.assertIn("1 pick(s) kept from before", text)
+        self.assertTrue(any(h.startswith("Used what was ticked (1)") for h in heads), heads)
+
+    def kept_app(self, answer):
+        import json
+        from skyrimdl.config import choices_path
+        app, root, _ = self.app("assisted")
+        app.list_text.delete("1.0", "end")       # (a mod without requirements: no window to answer)
+        app.list_text.insert("1.0", "https://www.nexusmods.com/skyrimspecialedition/mods/2000")
+        app.walk_choices = lambda *a, **k: None
+        app.lookup()
+        self.assertTrue(self.pump(root, lambda: not app.busy and len(app.plans) == 1 and app.plans[0].options))
+        self.boxes.clear()
+        app.list_path = self.tmp / "list.txt"
+        app.list_path.write_text(app.list_text.get("1.0", "end-1c"), encoding="utf-8")
+        app._list_was_saved = True
+        fences = next(p for p in app.plans if p.entry.mod_id == 2000)
+        fences.selected, fences.picked_by, fences.check, fences.needs_choice = [2002], "kept", "", False
+        store = choices_path(app.list_path)
+        store.write_text(json.dumps({"version": 1, "mods": {fences.entry.key: {"files": [2002]}}}))  # as 1.17 saved it
+        messagebox.askyesnocancel.side_effect = lambda *a, **k: self.boxes.append(("askyesnocancel", a[:2])) or answer
+        app.apply_setup_now()
+        return app, fences, store
+
+    def test_decide_again_also_forgets_the_saved_old_picks(self):
+        from skyrimdl.config import remembered_picks
+        app, fences, store = self.kept_app(False)
+        self.assertEqual([b[0] for b in self.boxes], ["askyesnocancel"])
+        self.assertEqual((fences.selected, fences.picked_by), ([2001], "setup"))
+        self.assertEqual(remembered_picks(store, True)[0], {})       # the next lookup doesn't bring it back
+
+    def test_cancel_on_keep_or_decide_again_is_not_an_answer(self):
+        from skyrimdl.config import remembered_picks
+        app, fences, store = self.kept_app(None)
+        self.assertEqual((fences.selected, app.settings.kept_picks), ([2002], ""))
+        self.assertEqual(len(remembered_picks(store, True)[0]), 1)
+        app2, fences2, _ = self.kept_app(True)
+        self.assertEqual((fences2.selected, app2.settings.kept_picks), ([2002], "keep"))
+
     def test_assisted_has_no_run_button_and_still_asks(self):
         app, root, _ = self.app("assisted")
         self.assertFalse(app.run_btn.winfo_ismapped())

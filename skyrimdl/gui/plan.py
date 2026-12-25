@@ -589,7 +589,8 @@ class PlanMixin:
         found = detect.detect(self.plans, getattr(self, "_game_dir", None), screen, language)
         target = self._target_game()
         current = replace(self.settings.get_setup(), texture=target.texture)
-        win = SetupWindow(self.root, current, found, game=target.describe() if target.active else "")
+        win = SetupWindow(self.root, current, found, game=target.describe() if target.active else "",
+                          first=not self.settings.setup_done)
         win.wait_window()
         self.settings.setup_done = True
         if win.result is None:
@@ -617,9 +618,13 @@ class PlanMixin:
                 "answers?\n\nYes keeps them.\nNo decides them again from your answers.\n\n"
                 "Picks you make by hand from now on are always kept.", parent=self._parent())
             keep = answer is not False
-            if keep:
+            if answer is True:
                 self.settings.kept_picks = "keep"       # asked once
                 self._save_settings()
+            elif answer is False and getattr(self, "_list_was_saved", False):
+                # Or the next lookup would bring the old picks straight back.
+                from ..config import forget_kept_picks
+                forget_kept_picks(choices_path(self.list_path))
         decided, to_check = apply_setup(self.plans, target, keep_kept=keep)
         if self.compat is not None:
             self.auto_tick_patches(self.compat)  # re-picking dropped the ticked patches

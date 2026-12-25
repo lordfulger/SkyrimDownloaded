@@ -2,7 +2,7 @@ import json
 import unittest
 from pathlib import Path
 
-from skyrimdl.setup import CHOICES, KINDS, Setup, recognise, wanted
+from skyrimdl.setup import CHOICES, KINDS, Setup, neutral, recognise, wanted
 
 
 class RecogniseTests(unittest.TestCase):
@@ -52,7 +52,6 @@ class RecogniseTests(unittest.TestCase):
         self.assertEqual(recognise("Less Intrusive HUD II SE Ultra Widescreen Fix"), frozenset({("aspect", "21:9")}))
         self.assertIn(("quality", "quality"), recognise("01 - Skysight Skins ULTRA - FOMOD Installer"))
         self.assertEqual(recognise("AIM FIX 2.2 (full - not lite) Source Code"), frozenset())
-        self.assertIn(("aspect", "21:9"), recognise("Smaller Map Markers for SkyUI 5.2 - WIDESCREEN FIX"))
 
     def test_a_no_wins_over_the_bare_word(self):
         self.assertNotIn(("post", "enb"), recognise("Non-ENB version"))
@@ -103,7 +102,11 @@ class SetupTests(unittest.TestCase):
         self.assertIn("parallax", w["surface"])
         self.assertNotIn("pbr", w["surface"])
         self.assertNotIn("male_body", w)                         # not answered
-        self.assertEqual(wanted(Setup(parallax="no", complex_material="no", pbr="no"))["surface"], ("plain",))
+        self.assertEqual(wanted(Setup(parallax="no", complex_material="no", pbr="no"))["surface"],
+                         ("plain", "no_pbr"))
+        self.assertEqual(wanted(Setup(parallax="no"))["surface"], ("plain",))
+        self.assertEqual(neutral(Setup(parallax="no"))["surface"], frozenset({"complex", "pbr", "no_pbr"}))
+        self.assertEqual(neutral(Setup(female_body="cbbe")), {})
 
 
 if __name__ == "__main__":

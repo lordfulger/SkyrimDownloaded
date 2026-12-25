@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 import logging
 import os
 import time
@@ -151,17 +152,38 @@ class MissingRequirement:
         return self.requirement.url or f"dlc:{self.requirement.name}"
 
 
-def requirements_to_add(missing: list[MissingRequirement],
-                        add_required: bool) -> tuple[list[MissingRequirement], list[MissingRequirement]]:
+_ONE_OF = re.compile(r"\b(?:choose|pick|select|either|one of|any of|if (?:you(?:'re| are)? )?us(?:e|ing)|when using|"
+                     r"or(?! (?:newer|higher|later|above|greater|more|up|it|else|the mod|you)\b)|"
+                     r"for (?!(?:the )?(?:latest|newest|current|new|this|all|any|every|it|mod|game)\b)(?:the )?[\w.+-]+(?: [\w.+-]+)? "
+                     r"(?:version|variant|option|body|users?))\b", re.I)
+
+
+def requirements_to_add(missing: list[MissingRequirement], add_required: bool,
+                        setup=None) -> tuple[list[MissingRequirement], list[MissingRequirement]]:
     """(the ones to add to the list without asking, the ones still to show).
 
     Added by themselves: mods on Nexus that a mod in the list requires. Never: optional ones
-    ("Optional compatibility patch", "only if you use X"), downloads from other sites, DLC."""
+    ("Optional compatibility patch", "only if you use X"), downloads from other sites, DLC,
+    one of several to choose from ("For the BHUNP version", "or CBBE 3BA") unless it's the
+    one My setup asks for, and anything for a body or setup that isn't yours."""
     if not add_required:
         return [], list(missing)
     from .compat import optional_note
-    auto = [m for m in missing if m.requirement.mod_id and not m.requirement.external and not m.requirement.dlc
-            and not optional_note(m.requirement.notes)]
+    from .decide import Opt, goes_with
+    from .setup import Setup, recognise
+
+    def mine(m: MissingRequirement) -> bool:
+        r = m.requirement
+        if not r.mod_id or r.external or r.dlc or optional_note(r.notes):
+            return False
+        text = f"{r.name} {r.notes or ''}"
+        if not goes_with(Opt(0, text), setup or Setup()) and recognise(text):
+            return False                       # for another body / ENB / ... or one you didn't answer
+        if _ONE_OF.search(r.notes or ""):
+            return bool(recognise(text)) and setup is not None     # one of several: only the one that's yours
+        return True
+
+    auto = [m for m in missing if mine(m)]
     return auto, [m for m in missing if m not in auto]
 
 

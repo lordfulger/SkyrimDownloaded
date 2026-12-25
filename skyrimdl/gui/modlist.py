@@ -357,8 +357,9 @@ class ListMixin:
             def go():
                 if self.busy:  # downloads or another lookup: wait for them
                     self.root.after(3000, go)
-                else:
-                    self.lookup()
+                elif not self.lookup() and getattr(self, "_run_stage", ""):
+                    # (a Run never waits on a lookup that didn't start: it ends and says why)
+                    self._run_end(self._run_problem or "Your list couldn't be looked up again.")
             self.root.after(50, go)
             return True
         return False
@@ -382,7 +383,7 @@ class ListMixin:
         setup = target.setup
         # My setup: mods your mods require are added by themselves (optional ones never are).
         from ..engine import requirements_to_add
-        auto, new = requirements_to_add(new, bool(setup is not None and setup.add_required))
+        auto, new = requirements_to_add(new, bool(setup is not None and setup.add_required), setup)
         added = 0
         for m in auto:
             added += bool(self.add_requirement_to_list(m.link, ", ".join(m.needed_by)))
@@ -402,7 +403,7 @@ class ListMixin:
             for m in dlg.chosen:
                 self.add_requirement_to_list(m.link, ", ".join(m.needed_by))
         elif new:
-            self._run_notes.append(("not added (optional, another site, or DLC)",
+            self._run_notes.append(("not added (optional, one of several, not for your setup, another site, or DLC)",
                                     [f"{m.requirement.name} - for {', '.join(m.needed_by)[:60]}" for m in new]))
             self.declined.update(m.link for m in new)
         if self.lookup_if_added():

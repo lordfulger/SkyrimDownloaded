@@ -15,7 +15,8 @@ from .common import remember_size
 SECTIONS: list[tuple[str, list[tuple[str, str, str]]]] = [
     ("Game", [
         ("cc_content", "Creation Club content you own",
-         "Patches for Creation Club content you don't own are left off."),
+         "All of it: files for Creation Club content are taken. None: they're left off. "
+         "With only the four free ones the app can't tell which content a file is for, so it changes nothing."),
     ]),
     ("Screen", [
         ("aspect", "Screen shape", "For interface mods that come in a version per screen shape."),
@@ -69,10 +70,10 @@ SWITCHES = [
 class SetupWindow(tk.Toplevel):
     """The questions. After it closes, ``result`` is the new Setup, or None if cancelled."""
 
-    def __init__(self, master, setup: Setup, found: dict[str, str], game: str = ""):
+    def __init__(self, master, setup: Setup, found: dict[str, str], game: str = "", first: bool = False):
         super().__init__(master)
         self.result: Setup | None = None
-        self.setup = detect.fill(setup, found or {})
+        self.setup = detect.fill(setup, found or {}, first=first)
         self.vars: dict[str, tk.StringVar] = {}
         self.marks: dict[str, ttk.Label] = {}
         self.switches: dict[str, tk.BooleanVar] = {}

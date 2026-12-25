@@ -72,16 +72,19 @@ def detect(plans, game_dir: Path | None, screen: tuple[int, int] | None, locale_
     return found
 
 
-def fill(setup: Setup, found: dict[str, str]) -> Setup:
+def fill(setup: Setup, found: dict[str, str], first: bool = False) -> Setup:
     """Put detected answers into the questions still at "No preference" (and refresh ones
-    that were detected before). What the player answered is never touched."""
+    that were detected before). What the player answered is never touched. A question that
+    starts with an answer rather than "No preference" (language: English only) is only
+    filled the ``first`` time, before the player has saved My setup."""
     out = replace(setup, detected=list(setup.detected))
     for name, value in found.items():
         if name not in CHOICES or value not in {v for v, _ in CHOICES[name]}:
             continue
         current = getattr(out, name)
         default = getattr(Setup(), name)
-        if current in ("", default) and name not in out.detected or name in out.detected:
+        open_ = current == "" or (first and current == default)
+        if (open_ and name not in out.detected) or name in out.detected:
             if current != value or name not in out.detected:
                 setattr(out, name, value)
             if name not in out.detected:

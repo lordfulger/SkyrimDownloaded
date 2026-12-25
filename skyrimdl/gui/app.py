@@ -791,6 +791,8 @@ class App(AccountMixin, ManagerMixin, PersistMixin, ListMixin, PlanMixin, ToolsM
     def _oops(self) -> None:
         try:
             self.status_var.set("Something went wrong - it's in the log (Help \u25be > Copy debug info).")
+            if getattr(self, "_run_stage", ""):       # a Run never hangs on a step that broke
+                self._run_end("Something went wrong in this step - it's in the log (Help \u25be > Copy debug info).")
         except tk.TclError:
             pass
 

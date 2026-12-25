@@ -7,30 +7,32 @@ from .dialogs import ChoiceDialog, CompatDialog, UpdatesDialog
 
 
 class DownloadMixin:
-    def start(self) -> None:
+    def start(self) -> bool | None:
+        """Download (or hand over) what's ticked. True when it started. During a Run
+        (Automatic) its questions are answered by the method: see run_all._ask."""
         if not self.plans:
-            messagebox.showinfo("SkyrimDownloaded", "Look up the mods in your list first.", parent=self._parent())
+            self._tell("SkyrimDownloaded", "Look up the mods in your list first.")
             return
         waiting = [p for p in self.plans if p.needs_choice and not p.error]
-        if waiting and not messagebox.askyesno(
-                "Options not chosen",
+        if waiting and not self._ask(
+                "options", "Options not chosen",
                 f"{len(waiting)} mods have options you haven't looked at "
-                "(highlighted). Use the ticked files for them?", parent=self._parent()):
+                "(highlighted). Use the ticked files for them?"):
             self.walk_choices()
             return
         try:
             target = self._target()
         except ManagerError as err:
-            messagebox.showerror("SkyrimDownloaded", str(err), parent=self._parent())
+            self._tell("SkyrimDownloaded", str(err), error=True)
             return
         mode = self.mode_var.get()
         issues = target.problems(mode)
         if issues:
-            messagebox.showerror("SkyrimDownloaded", "\n\n".join(issues), parent=self._parent())
+            self._tell("SkyrimDownloaded", "\n\n".join(issues), error=True)
             return
         if mode == "direct" and self.client and self.client._account and not self.client._account.is_premium:
-            messagebox.showerror("SkyrimDownloaded", "Downloading here needs a Premium account. "
-                                 "Choose 'Mod manager downloads' instead.", parent=self._parent())
+            self._tell("SkyrimDownloaded", "Downloading here needs a Premium account. "
+                       "Choose 'Mod manager downloads' instead.", error=True)
             return
         mo2_auto = target.name == "Mod Organizer 2" and self.install_var.get()
         if mo2_auto and not self._mo2_addon_ready(target):
@@ -44,11 +46,11 @@ class DownloadMixin:
                        "installer options show their options window as they install.")
             else:
                 how = "."
-            if not messagebox.askokcancel(
-                    "Ready?", f"Open {target.name} on your Skyrim setup now, then press OK.\n\n"
+            if not self._ask(
+                    "ready", "Ready?", f"Open {target.name} on your Skyrim setup now, then press OK.\n\n"
                     f"Each file is sent to {target.name} in your list's order, which downloads it with your "
                     f"Nexus login{how}\n\nA few download at a time: the next is sent as soon as one finishes, "
-                    "and each shows as done here when it arrives.", parent=self._parent()):
+                    "and each shows as done here when it arrives.", box=messagebox.askokcancel):
                 return
         self._save_settings()
         if self._list_is_saved():
@@ -58,26 +60,29 @@ class DownloadMixin:
                 pass
         self.jobs = jobs_for(self.plans)
         if not self.jobs:
-            messagebox.showinfo("SkyrimDownloaded", "No files ticked.", parent=self._parent())
+            self._tell("SkyrimDownloaded", "No files ticked.", error=True)
             return
         # Already installed in MO2 (the same file)? Don't get it again.
         installed = self._installed_in_mo2(target)
         have = [j for j in self.jobs if (j.plan.entry.mod_id, j.option.file_id) in installed.get("files", {})]
-        if have and messagebox.askyesno(
-                "Already installed",
+        if have and self._ask(
+                "installed", "Already installed",
                 f"{len(have)} of the {len(self.jobs)} files are already installed in MO2 (the same file "
-                "from Nexus).\n\nSkip them?", parent=self._parent()):
+                "from Nexus).\n\nSkip them?"):
+            if self._run_stage:
+                self._run_notes.append(("already installed in MO2, not downloaded again",
+                                        [j.label for j in have]))
             self.jobs = [j for j in self.jobs if j not in have]
             if not self.jobs:
-                messagebox.showinfo("SkyrimDownloaded", "Everything ticked is already installed.",
-                                    parent=self._parent())
+                self._tell("SkyrimDownloaded", "Everything ticked is already installed.")
                 return
         # Room on the drives?
         short = [sp for sp in self._space_for(target, self.jobs) if not sp.enough]
-        if short and not messagebox.askyesno(
-                "Not enough disk space",
+        if short and not self._ask(
+                "space", "Not enough disk space",
+                "Not enough disk space.\n" +
                 "\n".join(f"{sp.folder}: needs about {human_size(sp.need)}, {human_size(sp.free)} free"
-                          for sp in short) + "\n\nStart anyway?", icon="warning", parent=self._parent()):
+                          for sp in short) + "\n\nStart anyway?", icon="warning"):
             return
         self._map_job_rows()
         for row, plan in self._row_plan.items():  # show each file's progress
@@ -95,6 +100,7 @@ class DownloadMixin:
             runner.run(jobs)
             self.events.put(("finished", jobs))
         self._background(work)
+        return True
 
     def _installed_in_mo2(self, target) -> dict:
         if target.name != "Mod Organizer 2":
@@ -189,6 +195,8 @@ class DownloadMixin:
         self.status_var.set(status)
 
     def _finished(self, jobs: list[Job]) -> None:
+        if self._run_finished(jobs):     # a Run (Automatic): retried once, then its report
+            return
         counts = summary(jobs)
         self._refresh_jobs({id(j) for j in jobs})
         text = ", ".join(f"{n} {state}" for state, n in counts.items())
@@ -234,5 +242,7 @@ class DownloadMixin:
 
     def stop(self) -> None:
         self.stop_all()
+        if self._run_stage:
+            self._run_end("You pressed Stop.")
         self.status_var.set("Stopping…")
 

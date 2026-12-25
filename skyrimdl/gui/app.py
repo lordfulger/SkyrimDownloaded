@@ -11,10 +11,11 @@ from .plan import PlanMixin
 from .tools import ToolsMixin
 from .downloads import DownloadMixin
 from .discover_panel import DiscoverMixin
+from .run_all import RunMixin
 
 
 class App(AccountMixin, ManagerMixin, PersistMixin, ListMixin, PlanMixin, ToolsMixin, DownloadMixin,
-          DiscoverMixin):
+          DiscoverMixin, RunMixin):
     def __init__(self, root: tk.Tk, settings: Settings):
         self.root = root
         self.settings = settings
@@ -242,6 +243,8 @@ class App(AccountMixin, ManagerMixin, PersistMixin, ListMixin, PlanMixin, ToolsM
         list_label = ttk.Label(bar, textvariable=self.list_label, style="Muted.TLabel")
         self.lookup_btn = ttk.Button(bar, text="Look up mods \u25B6", command=self.lookup)
         self.lookup_btn.pack(side="right")
+        # Automatic: the whole list in one go (shown only in that method).
+        self.run_btn = ttk.Button(bar, text="Run \u25B6", style="Accent.TButton", command=self.run_all)
         self.fresh_var = tk.BooleanVar(value=False)
         ttk.Checkbutton(bar, text="Forget last choices", variable=self.fresh_var).pack(side="right", padx=8)
         self.refresh_var = tk.BooleanVar(value=False)
@@ -820,11 +823,11 @@ class App(AccountMixin, ManagerMixin, PersistMixin, ListMixin, PlanMixin, ToolsM
         left = r.daily_remaining if r.daily_remaining > 0 else (r.hourly_remaining or 0)
         if needed <= left:
             return True
-        return messagebox.askyesno(
-            "Nexus requests", f"{what} needs about {needed:,} Nexus requests, and you have {left:,} left "
+        return self._ask(
+            "requests", "Nexus requests", f"{what} needs about {needed:,} Nexus requests, and you have {left:,} left "
             f"{'today' if r.daily_remaining else 'this hour'}.\n\nOnce the daily allowance is used up, "
             "Nexus allows only about 100 an hour, so this would slow right down. Mods you've looked "
-            "up before cost nothing.\n\nGo ahead anyway?", parent=self._parent())
+            "up before cost nothing.\n\nGo ahead anyway?")
 
     def _pump_once(self) -> None:
         try:
@@ -886,7 +889,10 @@ class App(AccountMixin, ManagerMixin, PersistMixin, ListMixin, PlanMixin, ToolsM
             self._later(lambda: messagebox.showinfo("SkyrimDownloaded", payload, parent=self._parent()))
         elif kind == "error":
             log.error("Background error: %s", payload)
-            self._later(lambda: messagebox.showerror("SkyrimDownloaded", payload, parent=self._parent()))
+            if self._run_stage:      # a Run ends with its report, not a pop-up
+                self._later(self._run_end, str(payload))
+            else:
+                self._later(lambda: messagebox.showerror("SkyrimDownloaded", payload, parent=self._parent()))
         else:
             handler = {
                 "clipboard-login": self._clipboard_login_done, "login-ok": self._login_ok,

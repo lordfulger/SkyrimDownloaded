@@ -151,6 +151,20 @@ class MissingRequirement:
         return self.requirement.url or f"dlc:{self.requirement.name}"
 
 
+def requirements_to_add(missing: list[MissingRequirement],
+                        add_required: bool) -> tuple[list[MissingRequirement], list[MissingRequirement]]:
+    """(the ones to add to the list without asking, the ones still to show).
+
+    Added by themselves: mods on Nexus that a mod in the list requires. Never: optional ones
+    ("Optional compatibility patch", "only if you use X"), downloads from other sites, DLC."""
+    if not add_required:
+        return [], list(missing)
+    from .compat import optional_note
+    auto = [m for m in missing if m.requirement.mod_id and not m.requirement.external and not m.requirement.dlc
+            and not optional_note(m.requirement.notes)]
+    return auto, [m for m in missing if m not in auto]
+
+
 def missing_requirements(client: NexusClient, plans: list[ModPlan], *,
                          workers: int = 4) -> tuple[list[MissingRequirement], bool]:
     """Requirements of the mods in the list that the list doesn't have.

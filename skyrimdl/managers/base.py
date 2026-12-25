@@ -146,3 +146,17 @@ class Target:
         if (folder / name).is_file():
             return "done"
         return ""
+
+
+def process_running(image: str) -> bool | None:
+    """Is a program with this file name (e.g. "ModOrganizer.exe") running? None when that
+    can't be told (not Windows, or the check failed)."""
+    if sys.platform != "win32":
+        return None
+    try:
+        out = subprocess.run(["tasklist", "/FI", f"IMAGENAME eq {image}", "/FO", "CSV", "/NH"],
+                             capture_output=True, text=True, timeout=10,
+                             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)).stdout
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return image.lower() in out.lower()

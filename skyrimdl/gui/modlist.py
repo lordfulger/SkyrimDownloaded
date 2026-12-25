@@ -6,6 +6,11 @@ from .common import *  # noqa: F401,F403
 from .dialogs import ChoiceDialog, CompatDialog, RequirementsDialog, UpdatesDialog
 
 
+def running_now(app) -> bool:
+    """A Run (Automatic) is in progress."""
+    return bool(getattr(app, "_run_stage", ""))
+
+
 class ListMixin:
     def _read_list(self, path: Path) -> None:
         try:
@@ -162,24 +167,28 @@ class ListMixin:
         self.status_var.set(f"Added {count} mods from {name}. Change the list if you like, then Look up mods.")
         log.info("Imported collection %s (%d mods)", name, count)
 
-    def lookup(self) -> None:
+    def lookup(self) -> bool | None:
+        """Look the list up on Nexus. True when the lookup started."""
         if self.client is None:
             messagebox.showinfo("SkyrimDownloaded", "Log in with your API key first.", parent=self._parent())
             return
         entries, problems = parse_list(self.list_text.get("1.0", "end-1c"), self.settings.game)
-        if problems:
+        if problems and self._run_stage:
+            if not any(h.startswith("lines") for h, _ in self._run_notes):
+                self._run_notes.append(("lines in the list that couldn't be read", problems[:40]))
+        elif problems:
             messagebox.showwarning("Problems in the list", "\n".join(problems[:20]), parent=self._parent())
         if not entries:
             messagebox.showinfo("SkyrimDownloaded", "No Nexus links or mod numbers in the list.", parent=self._parent())
             return
         warning = sharing.version_warning(sharing.list_meta(self.list_text.get("1.0", "end-1c")),
                                           self._target_game())
-        if warning:
+        if warning and not self._run_stage:
             messagebox.showinfo("Shared list", warning, parent=self._parent())
         others = sorted({e.game for e in entries if e.game != self.settings.game})
-        if others and not messagebox.askyesno(
-                "Other games", "Some links are for other games (" + ", ".join(others)
-                + "). Your mod manager may refuse them. Carry on?", parent=self._parent()):
+        if others and not self._ask(
+                "other-games", "Other games", "Some links are for other games (" + ", ".join(others)
+                + "). Your mod manager may refuse them. Carry on?"):
             return
         self._list_was_saved = self._list_is_saved()
         store = choices_path(self.list_path) if self._list_was_saved else None
@@ -212,6 +221,7 @@ class ListMixin:
         self.refresh_var.set(False)
         self.new_operation()
         self._background(work)
+        return True
 
     def _check_requirements(self) -> None:
         client, plans = self.client, list(self.plans)
@@ -236,6 +246,9 @@ class ListMixin:
         Pandorable / Interesting NPCs when those are in the list too), unless you unticked them."""
         declined = self.__dict__.setdefault("patch_declined", set())
         ticked = 0
+        setup = self._target_game().setup
+        if setup is not None and not setup.tick_patches:   # My setup > Patching: switched off
+            return 0
         for plan, fid in compat.patches_to_tick(
                 report, skip=lambda p, f: self._patch_key(p, f) in declined,
                 texture=self._target_game().texture):
@@ -347,14 +360,38 @@ class ListMixin:
                             + (f" \u00b7 ticked {ticked} patch file(s) for mods in your list (\u2605)" if ticked else "")
                             + (f" \u00b7 {self.setup_summary()}" if self.setup_summary() else ""))
         new = [m for m in missing if m.link not in self.declined]
-        if new:
+        target = self._target_game()
+        setup = target.setup
+        # My setup: mods your mods require are added by themselves (optional ones never are).
+        from ..engine import requirements_to_add
+        auto, new = requirements_to_add(new, bool(setup is not None and setup.add_required))
+        added = 0
+        for m in auto:
+            added += bool(self.add_requirement_to_list(m.link, ", ".join(m.needed_by)))
+        if added and running_now(self):
+            self._run_notes.append(("required mods added to your list", [m.requirement.name for m in auto]))
+        if added:
+            log.info("Added %d required mod(s) to the list: %s", added,
+                     ", ".join(m.requirement.name for m in auto))
+            self.status_var.set(f"Added {added} mod(s) your mods require "
+                                f"({', '.join(m.requirement.name for m in auto[:3])}"
+                                f"{'...' if len(auto) > 3 else ''}) - looking them up.")
+        running = bool(getattr(self, "_run_stage", ""))
+        if new and not running:        # optional ones, other sites, DLC: shown (not during a Run)
             dlg = RequirementsDialog(self.root, new)
             dlg.wait_window()
             self.declined.update(m.link for m in new)  # don't ask about these again
             for m in dlg.chosen:
                 self.add_requirement_to_list(m.link, ", ".join(m.needed_by))
-            if self.lookup_if_added():
-                return
+        elif new:
+            self._run_notes.append(("not added (optional, another site, or DLC)",
+                                    [f"{m.requirement.name} - for {', '.join(m.needed_by)[:60]}" for m in new]))
+            self.declined.update(m.link for m in new)
+        if self.lookup_if_added():
+            return
+        if running:
+            self._run_next()
+            return
         if waiting:
             self.root.after(50, self.walk_choices)
 

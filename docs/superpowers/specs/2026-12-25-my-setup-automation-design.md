@@ -84,6 +84,25 @@ automated: they can't be *filled into MO2's window*, but an add-on can *be* the 
 
 ## The design
 
+### 0. Three ways to mod (added 25 December, at the user's direction)
+
+The user asked for three distinct methods: "the original way, the new way which is assisted,
+and a fully automatic way from just a list. The person puts in their preference and it takes
+it from there." One selector on the main window, **How do you want to do this?**, remembered:
+
+| Method | What the app does | Where it stops |
+|---|---|---|
+| **Manual** (the original way) | Looks up the list and pre-ticks each mod's main file for your game version. My setup is not used to pick. | Choose options walks every mod that has more than one file. Missing requirements are offered in a window. You press each step's button. MO2 shows its own installer windows. |
+| **Assisted** | Picks from My setup. Adds required mods. Ticks patches. | Only where it can't tell: Choose options opens on just those mods. You press Start downloads. In MO2 (release 2) installer windows are answered when the answers decide them and open when they don't. |
+| **Automatic** | From just the list and My setup: one **Run** button looks up, adds required mods, ticks patches, picks files, checks disk space, downloads and installs. What it couldn't tell takes the author's default and goes on Check these. | Nowhere for a choice. Only for something it can't get past: not logged in, the mod manager not set up or not open, not enough disk space, Nexus requests used up. It ends with a report: what was installed, what to check, what failed. |
+
+This replaces the "When not sure" question below: Assisted asks, Automatic takes the author's
+default and lists it. A new user starts on Assisted. Changing the method re-decides mods that
+weren't picked by hand, the same way changing an answer does.
+
+The step buttons (Look up, Choose options, Check compatibility, Start downloads) stay in every
+method; Automatic adds **Run** in front of them.
+
 ### 1. My setup (the questionnaire)
 
 A window with sections down the left and questions on the right. Every question has a
@@ -103,7 +122,6 @@ pre-filled and marked "detected".
 | Controls | Keyboard and mouse, controller, both | |
 | Extras | Optional files: leave off (existing). Update files newer than the main file: take them (new, on). Old / beta / test files: leave off (existing) | |
 | Patching | Tick patch files for mods in my list (existing, on). Add mods my list requires (new, on; never optional ones). Add patch mods found between my mods (existing switch in Discover, off) | |
-| When not sure | **Use the mod's default and list it under Check these** (default) / stop and ask me | |
 
 "Mods in the list" answers are not asked at all: lighting mod, weather mod, DynDOLOD, perk
 overhauls and so on are known from the list itself, and options naming a mod in the list are
@@ -179,13 +197,14 @@ Each decision stores a one-line reason, shown where the file's status is shown t
 (your body)", "2K (your texture size)", "patch for Lux, which is in your list", "author's
 default - couldn't tell *Version A* from *Version B*".
 
-With "When not sure" set to **stop and ask**, rule 3/4 cases are asked in Choose options (Nexus
-files) or left to MO2's own installer window (installers), as today.
+In the **Assisted** method, rule 3/4 cases are asked in Choose options (Nexus files) or left to
+MO2's own installer window (installers). In **Automatic** they take the author's default and
+are listed. **Manual** doesn't use these rules at all.
 
 ### 4. Choose options and Check these
 
-- **Choose options** opens only on mods that need the user (none, with the default "When not
-  sure" answer, unless a mod has no usable default). A **Show all mods** tick gives today's
+- **Choose options** opens only on mods that need the user in Assisted (none in Automatic;
+  every mod with more than one file in Manual, as before). A **Show all mods** tick gives today's
   walk through everything. The count reads "Mod 12 of 87 to choose".
 - **Check these** is a new entry in the files list's **Show:** filter and a count in the
   status bar after a lookup ("2,931 decided by your setup, 69 to check"). Each row says what
@@ -245,14 +264,16 @@ Three releases, each usable alone:
 2. **Installers in MO2.** Tested against a stand-in for MO2 and real installer files; the
    first real run is on the user's PC, which is why stepping aside on any doubt is part of the
    design.
-3. **Questions from your list**, and a **Run everything** button that chains look up, add
-   requirements, tick patches, check compatibility, choose (only what needs you), check disk
-   space, download and install.
+3. **Questions from your list.**
+
+The three methods and Automatic's **Run** button are part of release 1. Until release 2,
+Automatic still meets MO2's own windows while installing; the app says so when Run starts.
 
 ## Decisions made on the user's behalf (not yet confirmed by them)
 
 - The questionnaire's sections and questions above.
-- "When not sure" defaults to the author's default plus Check these, not to asking.
+- What each of the three methods does and where it stops (section 0), and that new users
+  start on Assisted.
 - Update files newer than the main file are taken.
 - Required mods are added automatically; optional ones never.
 - Installer automation is MO2 only.

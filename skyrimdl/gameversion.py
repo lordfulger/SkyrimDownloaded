@@ -84,6 +84,9 @@ class GameTarget:
     only_real_choices: bool = True  # one main file + optional extras: no need to ask
     prefer: tuple = ()              # words to go for ("ESL", "Desaturated")
     avoid: tuple = ()               # words to stay away from ("Loose", "Beta")
+    # My setup (a setup.Setup): when set, files are picked from its answers instead of the
+    # five settings above. None in the Manual method.
+    setup: object = None
 
     @classmethod
     def from_settings(cls, version: str, store: str, texture: str = "") -> "GameTarget":

@@ -49,6 +49,8 @@ def _plan_to(p: ModPlan) -> dict:
         "reason": p.reason,
         "error": p.error,
         "chosen": p.chosen_by_user,
+        "picked_by": p.picked_by,
+        "check": p.check,
     }
 
 
@@ -61,7 +63,10 @@ def _plan_from(d: dict) -> ModPlan:
         selected=[int(x) for x in d.get("selected") or []],
         needs_choice=bool(d.get("needs_choice")), reason=d.get("reason") or "",
         error=d.get("error"),
-        chosen_by_user=bool(d.get("chosen", d.get("reason") in ("your choice", "your earlier choice"))),
+        # Sessions from before 1.18 only know "chosen or not": chosen picks are carried over.
+        picked_by=d["picked_by"] if "picked_by" in d else (
+            "kept" if d.get("chosen", d.get("reason") in ("your choice", "your earlier choice")) else "setup"),
+        check=str(d.get("check") or ""),
     )
 
 

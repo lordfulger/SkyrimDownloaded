@@ -218,6 +218,20 @@ def load_choices(path: Path | None) -> dict[str, list[int]]:
     return out
 
 
+def load_choice_owners(path: Path | None) -> dict[str, str]:
+    """Who made each saved pick: "hand", "setup", "kept" or "". Files saved before 1.18 don't
+    say, so those picks count as "kept" (carried over)."""
+    if not path:
+        return {}
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    mods = data.get("mods", {}) if isinstance(data, dict) else {}
+    return {key: (str(value.get("by")) if isinstance(value, dict) and "by" in value else "kept")
+            for key, value in mods.items()}
+
+
 def save_choices(path: Path, plans) -> None:
     """Remember what was picked for each mod (merged with what was saved before)."""
     try:
@@ -232,5 +246,6 @@ def save_choices(path: Path, plans) -> None:
             "mod": plan.title,
             "files": list(plan.selected),
             "names": [o.name for o in plan.selected_options()],
+            "by": plan.picked_by,
         }
     path.write_text(json.dumps({"version": 1, "mods": mods}, indent=2), encoding="utf-8")

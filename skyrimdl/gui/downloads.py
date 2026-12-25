@@ -225,7 +225,9 @@ class DownloadMixin:
         try:
             target = self._target()
         except ManagerError as err:
-            messagebox.showerror("SkyrimDownloaded", str(err), parent=self._parent())
+            self._tell("SkyrimDownloaded", str(err), error=True)
+            if self._run_stage:
+                self._run_end(self._run_problem)
             return
         for job in failed:
             job.state, job.note, job.done_bytes = QUEUED, "trying again", 0

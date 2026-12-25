@@ -58,9 +58,12 @@ class DecideOneTests(unittest.TestCase):
         self.assertEqual(decide_one(opts(*texts), Setup(female_body="cbbe")).picked, [0])
 
     def test_saying_nothing_fits_when_the_others_are_ruled_out(self):
-        # "Main" says no body; the UNP one is out for a CBBE player: Main is the one.
+        # "Outfit" says no body; the UNP one is out for a CBBE player: taken, but it isn't
+        # what the author gives by default and matches nothing itself, so it is to check.
         d = decide_one(opts("Outfit - UNP", "Outfit", default=0), Setup(female_body="cbbe"))
-        self.assertEqual((d.picked, d.certain), ([1], True))
+        self.assertEqual((d.picked, d.certain), ([1], False))
+        d = decide_one(opts("Outfit", "Outfit - UNP", default=0), Setup(female_body="cbbe"))
+        self.assertEqual((d.picked, d.certain), ([0], True))
 
     def test_what_every_option_shares_decides_nothing(self):
         # Both are ENB; they differ in something we can't read: default, to check.

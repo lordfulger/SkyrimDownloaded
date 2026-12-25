@@ -76,7 +76,7 @@ Pick one under **How do you want to do this?** (below Your Skyrim). You can swit
 |---|---|---|---|
 | **In short** | The original way: you pick everything | The app picks from your answers, you decide the rest | One **Run** button, from just a list and your answers |
 | **Which files** | The main file is ticked; **Choose options** walks every mod with more than one file | Picked from **My setup**. **Choose options** shows only the mods it couldn't tell | Picked from **My setup**. What it couldn't tell gets the author's default and goes under **Check these** |
-| **Mods your mods require** | Shown in a window; you tick what to add | Added to the list by themselves (optional ones are still shown) | Added by themselves (optional ones are listed in the report) |
+| **Mods your mods require** | Shown in a window; you tick what to add | Added to the list by themselves. Optional ones, one of several to choose from, and ones for a body or setup that isn't yours are still shown | Added by themselves. The ones not added are listed in the report |
 | **Patches for mods in your list** | Ticked | Ticked | Ticked |
 | **Questions along the way** | All of them | Only where it matters ("Ready?", not enough disk space...) | None. It stops only for what it can't fix: not logged in, mod manager not set up or not open, not enough disk space, Nexus requests used up |
 | **At the end** | The usual Finished message | The usual Finished message | A report: what was downloaded, what to check, what was left out and why |
@@ -89,23 +89,25 @@ New installs start on **Assisted**. In **Automatic**, MO2 still shows its own wi
 
 | Section | Questions | What the answers do |
 |---|---|---|
-| Game | Creation Club content you own | Patches for content you don't own are left off. (Game version and store stay on the main window.) |
+| Game | Creation Club content you own | With "All of it", files that say they're for Creation Club content are taken; with "None" they're left off. With only the four free ones the app can't tell which content a file is for, so the answer changes nothing yet. (Game version and store stay on the main window.) |
 | Screen | Screen shape (16:9, 16:10, 21:9, 32:9), frame rate | Picks the right version of interface mods ("Ultrawide", "60 FPS") |
 | Textures | Texture size, a separate size for bodies and faces, performance or quality | Picks "2K", "4K", "Lite", "Performance", "Ultra" versions |
 | Bodies | Female body (vanilla, CBBE, CBBE 3BA, BHUNP, UNP), male body (vanilla, HIMBO, SOS), physics (none, CBPC, SMP, both), BodySlide files, nude or never nude | Armour, clothing and skin files for another body are left out; yours are taken, with BodySlide files if you want them. With 3BA, a 3BA file is taken first, then a CBBE one |
 | Graphics | ENB / Community Shaders / neither, parallax, complex material, PBR | Takes "ENB Light" patches, "CS" versions, parallax / complex material / PBR files, or leaves them off |
 | Plugins and files | ESL-flagged plugins, packed (BSA) or loose, optional files, old / beta / test files | The same file in several forms: yours is taken |
-| Language | Your language | Other translations are left off; yours are taken |
+| Language | Your language | Other translations are left off; yours is taken. When a mod has several files in your language to choose from, it goes under Check these |
 | Controls | Keyboard, controller or both | For interface mods with a version for each |
-| Extras | Update files | Hotfixes posted after the main file are taken |
+| Extras | Update files | Hotfixes posted after the main file are taken, unless they're for another body or setup, or are really a patch for another mod |
 | Patching | Tick patches for mods in my list; add mods that my mods require | See the table above |
 
 - **Detected for you:** the Creation Club content in your game folder, body / physics / ENB / Community Shaders mods already in your list (CBBE, 3BA, BHUNP, HIMBO, CBPC, FSMP, BodySlide...), your screen's shape and your language are filled in and marked "detected". Change one and it's yours.
 - **How a file is recognised:** from its name on the mod's Files tab, in the author's words: "CBBE 3BA", "BHUNP-UNP", "HIMBO", "hdtSMP", "Non-ENB", "Complex Material", "PBR", "Ultrawide", "(60 FPS)", "Lite"... Whole words only, so "Elite" isn't "Lite" and "Sounds of Skyrim" isn't a body.
-- **How it decides:** files that contradict an answer are dropped; of the rest, the one matching the most answers wins. One mod split into "Part 1", "Part 2"... is taken whole. Optional files are left off unless they match an answer or patch a mod in your list.
+- **How it decides:** files that contradict an answer are dropped; of the rest, the one matching the most answers wins. Your body, ENB and the like decide first; texture size, ESL and BSA only choose between forms of the same file and never switch an optional file on. One mod split into "Part 1", "Part 2"... is taken whole. A second main file that is an add-on ("... Bodyslide Patches") is taken with the main file when it matches an answer, never instead of it. Optional files are left off unless they match an answer or patch a mod in your list.
+- **A main file is never dropped for a word in its name** ("BETA", "Legacy of the Dragonborn"). If the author's main file is a beta and there's another one, the mod goes under Check these.
 - **Check these:** when it can't tell two files apart (or none fits), it takes the author's default (the primary file) and marks the mod with **?** and what it couldn't tell. **Show: Check these** lists them. Tick the right file, or **right-click → Looks right** to keep the pick.
 - **A mod where no file is for your game version** is left out and listed, never installed on a guess.
-- **Your picks always win.** A mod you ticked by hand, or that has a rule in your list (`| file=`, `| match=`, `| main`...), is never changed by My setup. The first time you save it with picks from before, it asks once: keep those, or decide everything again from your answers.
+- **Your picks always win.** A mod you ticked by hand, or that has a rule in your list (`| file=`, `| match=`, `| main`...), is never changed by My setup. The first time you save it with picks from before (including ones saved by an older version of the app), it asks: keep those, or decide everything again from your answers. "Decide again" also forgets them in the saved choices, so the next lookup doesn't bring them back. The Run report says how many picks were kept from before.
+- **In Automatic, a rule in your list that can't be followed** (a linked file that's gone or for another game version, a name that matches nothing, `| ask`) doesn't stop the Run: your setup picks instead and the mod goes under Check these.
 - **Sharing:** a shared list carries your answers (not the detected ones), so someone else can start from them.
 - The mod's status says why it was picked: "CBBE 3BA (your body), 2K (your texture size)".
 

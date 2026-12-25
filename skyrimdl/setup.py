@@ -98,10 +98,10 @@ class Setup:
                 continue
             value = data[f.name]
             if f.name in CHOICES:
-                if value in {v for v, _ in CHOICES[f.name]}:
+                if isinstance(value, str) and value in {v for v, _ in CHOICES[f.name]}:
                     setattr(out, f.name, value)
             elif f.name in _OTHER:
-                if value in _OTHER[f.name]:
+                if isinstance(value, str) and value in _OTHER[f.name]:
                     setattr(out, f.name, value)
             elif f.name == "detected":
                 out.detected = [str(x) for x in value if isinstance(x, str)] if isinstance(value, list) else []
@@ -115,6 +115,9 @@ class Setup:
 #: kind -> value -> the ways mod authors write it. Matched as whole words, any letter case,
 #: unless a form is in CASE_SENSITIVE. Spaces in a form also match "-", "_" or nothing.
 KINDS: dict[str, dict[str, list[str]]] = {
+    "cc": {
+        "yes": ["Creation Club", "CC", "CC content", "Anniversary Edition content", "AE content", "AE CC"],
+    },
     "female_body": {
         "3ba": ["3BA", "3BBB", "CBBE 3BA", "3BAv2"],
         "cbbe": ["CBBE", "CBBE SE", "CBBE SSE", "Caliente"],
@@ -124,14 +127,14 @@ KINDS: dict[str, dict[str, list[str]]] = {
     },
     "male_body": {
         "himbo": ["HIMBO"],
-        "sos": ["SOS", "Schlongs", "SAM", "TNG"],
+        "sos": ["SOS", "Schlongs", "Schlongs of Skyrim"],
         "vanilla": ["vanilla male"],
     },
     "physics": {
         "smp": ["SMP", "HDT SMP", "hdtSMP", "FSMP", "HDT"],
         "cbpc": ["CBPC"],
         "none": ["no physics", "non physics", "without physics", "no SMP", "no hdtSMP", "no HDT", "non SMP",
-                 "static"],
+                 "without SMP"],
     },
     "bodyslide": {
         "yes": ["BodySlide", "Body Slide", "BS files", "BodySlides"],
@@ -149,12 +152,13 @@ KINDS: dict[str, dict[str, list[str]]] = {
         "parallax": ["Parallax"],
         "complex": ["Complex Material", "Complex Materials", "CM"],
         "pbr": ["PBR", "True PBR"],
-        "plain": ["no parallax", "non parallax", "without parallax", "no PBR", "non PBR"],
+        "plain": ["no parallax", "non parallax", "without parallax"],
+        "no_pbr": ["no PBR", "non PBR", "without PBR"],
     },
     "aspect": {
         "16:9": ["16:9", "16x9", "1920x1080", "2560x1440", "3840x2160"],
         "16:10": ["16:10", "16x10", "1920x1200", "2560x1600"],
-        "21:9": ["21:9", "21x9", "ultrawide", "ultra wide", "ultra widescreen", "widescreen", "2560x1080", "3440x1440"],
+        "21:9": ["21:9", "21x9", "ultrawide", "ultra wide", "ultra widescreen", "2560x1080", "3440x1440"],
         "32:9": ["32:9", "32x9", "super ultrawide", "5120x1440", "3840x1080"],
     },
     "fps": {
@@ -174,10 +178,11 @@ KINDS: dict[str, dict[str, list[str]]] = {
 }
 
 #: Forms that mean something else unless written exactly like this.
-CASE_SENSITIVE = {"SOS", "SAM", "TNG", "CM", "HQ", "HDT", "ENB", "ENBL", "SFW", "UNP", "7B"}
+CASE_SENSITIVE = {"SOS", "CM", "HQ", "HDT", "ENB", "ENBL", "SFW", "7B", "CC"}
 #: A value that cancels another when both match the same spot ("Non-ENB" is not "ENB").
-_NEGATES = {("post", "none"): ("post", "enb"), ("physics", "none"): ("physics", "smp"),
-            ("surface", "plain"): ("surface", "parallax"), ("nudity", "never"): ("nudity", "allowed")}
+_NEGATES = [(("post", "none"), ("post", "enb")), (("physics", "none"), ("physics", "smp")),
+            (("surface", "plain"), ("surface", "parallax")), (("surface", "no_pbr"), ("surface", "pbr")),
+            (("nudity", "never"), ("nudity", "allowed"))]
 _SEP = r"[\s\-_.]*"
 
 
@@ -189,6 +194,8 @@ def _pattern(form: str, case_sensitive: bool) -> re.Pattern:
         body = _SEP.join(re.escape(part) for part in re.split(r"[\s\-]+", form.strip()) if part)
     if form == "ultra":
         body += r"(?![\s\-_]*wide)"       # "Ultra Widescreen" is a screen shape, not a quality
+    if form == "CC":
+        body += r"(?!')"                  # "CC's HQ Mines" is an author's name
     # A whole word: not glued to a letter or digit ("Elite" is not "lite"; "unpacked" is not "UNP").
     # And not "not lite".
     return re.compile(r"(?<![A-Za-z0-9])(?<!not )(?<!not-)" + body + r"(?![A-Za-z0-9])",
@@ -237,9 +244,10 @@ def _recognise(text: str) -> frozenset:
     if _NOT_A_VARIANT.search(text):
         found = {p for p in found if p[0] != "quality"}
     # "Non-ENB": the "no" form covers the bare word at the same spot, so only the "no" counts.
-    for negative, positive in _NEGATES.items():
+    # ("No ENB Light" too: every place the word stands is part of a "no".)
+    for negative, positive in _NEGATES:
         if negative in found and positive in found:
-            covered = all(any(a <= s and e <= b for a, b in spots[negative]) for s, e in spots[positive])
+            covered = all(any(s < b and a < e for a, b in spots[negative]) for s, e in spots[positive])
             if covered:
                 found.discard(positive)
     # "CBBE 3BA" is 3BA; plain CBBE only counts when it's named apart from it ("3BA-CBBE", "CBBE and 3BA").
@@ -256,6 +264,10 @@ def _recognise(text: str) -> frozenset:
 def wanted(setup: Setup) -> dict[str, tuple]:
     """For each kind the player answered: the values that fit, the best first."""
     out: dict[str, tuple] = {}
+    if setup.cc_content == "all":
+        out["cc"] = ("yes",)
+    elif setup.cc_content == "none":
+        out["cc"] = ()                   # nothing fits: files for Creation Club content are left off
     if setup.female_body:
         out["female_body"] = ("3ba", "cbbe") if setup.female_body == "3ba" else (setup.female_body,)
     if setup.male_body:
@@ -270,16 +282,13 @@ def wanted(setup: Setup) -> dict[str, tuple]:
         out["nudity"] = (setup.nudity,)
     if setup.post:
         out["post"] = (setup.post,)
-    surface = [name for name, answer in (("parallax", setup.parallax), ("complex", setup.complex_material),
-                                         ("pbr", setup.pbr)) if answer == "yes"]
-    answered = [a for a in (setup.parallax, setup.complex_material, setup.pbr) if a]
-    if surface:
-        out["surface"] = tuple(surface)
-    elif len(answered) == 3:             # "no" to all three
-        out["surface"] = ("plain",)
-    elif answered:                       # some "no", none "yes": those are out, the rest is open
-        out["surface"] = tuple(v for v, a in (("parallax", setup.parallax), ("complex", setup.complex_material),
-                                              ("pbr", setup.pbr)) if a != "no") + ("plain",)
+    # Parallax, complex material, PBR: three questions, one kind. A "yes" fits its files, a
+    # "no" fits the files that say they're without it; an unanswered one is neither (neutral()).
+    asked = (("parallax", setup.parallax, "plain"), ("complex", setup.complex_material, ""),
+             ("pbr", setup.pbr, "no_pbr"))
+    if any(answer for _, answer, _ in asked):
+        out["surface"] = tuple(name for name, answer, _ in asked if answer == "yes") + \
+            tuple(without for _, answer, without in asked if answer == "no" and without)
     if setup.aspect:
         out["aspect"] = (setup.aspect,)
     if setup.fps:
@@ -289,3 +298,16 @@ def wanted(setup: Setup) -> dict[str, tuple]:
     if setup.quality:
         out["quality"] = (setup.quality,)
     return out
+
+
+def neutral(setup: Setup) -> dict[str, frozenset]:
+    """Values that neither fit nor contradict: the questions of a kind left at No preference
+    while another question of that kind was answered."""
+    out: set[str] = set()
+    if not (setup.parallax or setup.complex_material or setup.pbr):
+        return {}
+    for value, answer, without in (("parallax", setup.parallax, "plain"), ("complex", setup.complex_material, ""),
+                                   ("pbr", setup.pbr, "no_pbr")):
+        if not answer:
+            out |= {value, without} - {""}
+    return {"surface": frozenset(out)} if out else {}

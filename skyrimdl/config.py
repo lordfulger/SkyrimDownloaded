@@ -43,7 +43,7 @@ class Settings:
     method: str = "assisted"        # "manual", "assisted" or "automatic": see README, Three ways to mod
     setup: dict = field(default_factory=dict)   # the My setup answers (setup.Setup.to_dict())
     setup_done: bool = False        # the first-run "answer a few questions?" was shown
-    kept_picks: str = ""            # picks from before My setup: "keep", "redo", or "" (not asked yet)
+    kept_picks: str = ""            # picks from before My setup: "keep", or "" (asked each time until kept)
     auto_pick: bool = True          # (before 1.18) pick files by the rules below instead of asking
     skip_extras: bool = True        # translations, readmes, sources, old/beta files stay unticked
     only_real_choices: bool = True  # ask only when there are several different main files
@@ -275,6 +275,22 @@ def remembered_picks(path: Path | None, with_setup: bool) -> tuple[dict[str, lis
     if with_setup:
         remembered = {key: files for key, files in remembered.items() if owners.get(key, "kept") in ("hand", "kept")}
     return remembered, {key for key in remembered if owners.get(key) == "hand"}
+
+
+def forget_kept_picks(path: Path | None) -> None:
+    """"Decide everything again": picks carried over from before (and ones saved by 1.17, which
+    don't say who made them) stop being brought back by the next lookup. Hand picks stay."""
+    if not path:
+        return
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        mods = data.get("mods", {})
+        for value in mods.values():
+            if isinstance(value, dict) and value.get("by", "kept") == "kept":
+                value["by"] = "setup"
+        path.write_text(json.dumps({"version": 1, "mods": mods}, indent=2), encoding="utf-8")
+    except (OSError, ValueError, AttributeError):
+        return
 
 
 def save_choices(path: Path, plans) -> None:

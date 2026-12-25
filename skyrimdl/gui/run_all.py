@@ -23,6 +23,8 @@ class RunMixin:
     _run_stage = ""         # "", "lookup" or "download"
     _run_problem = ""
     _run_info = ""
+    _run_notes: list = []
+    _run_retried = False
     run_report = None
 
     # -- questions and messages that a Run answers itself ------------------------------------
@@ -161,7 +163,17 @@ class RunMixin:
                 lines.append("Vortex installs them as they arrive (you'll see installer options there).")
         looked = [p for p in self.plans if not p.error and not p.skipped]
         lines.insert(0, f"{len(looked)} mods looked up, {self.setup_summary()}")
+        kept = [p for p in looked if p.picked_by == "kept"]
+        if kept:
+            lines.insert(1, f"{len(kept)} pick(s) kept from before, not decided by your setup "
+                            "(My setup\u2026 > Save offers to decide them again)")
         out.append(("Done", lines))
+        unchosen = [p for p in looked if p.needs_choice and p.selected]
+        if unchosen:
+            out.append((f"Used what was ticked ({len(unchosen)})",
+                        ["These were still waiting for you to choose; the Run took the files that were ticked."]
+                        + [f"\u2022 {p.title}: {p.reason}" for p in unchosen[:60]]
+                        + ([f"...and {len(unchosen) - 60} more"] if len(unchosen) > 60 else [])))
         check = [p for p in looked if p.check]
         if check:
             out.append((f"Check these ({len(check)})",

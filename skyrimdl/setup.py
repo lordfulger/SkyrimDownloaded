@@ -205,10 +205,22 @@ _SOUNDS_OF_SKYRIM = re.compile(r"sounds of skyrim|\bSoS\s+-\s", re.I)
 _NOT_A_VARIANT = re.compile(r"\bquality world map\b", re.I)
 
 
+_SEEN: dict[str, frozenset] = {}
+
+
 def recognise(text: str) -> frozenset:
     """The (kind, value) pairs a file name or option name states. Empty when it says nothing."""
     if not text:
         return frozenset()
+    if text in _SEEN:
+        return _SEEN[text]
+    if len(_SEEN) > 50000:
+        _SEEN.clear()
+    result = _SEEN[text] = _recognise(text)
+    return result
+
+
+def _recognise(text: str) -> frozenset:
     found: set[tuple[str, str]] = set()
     spots: dict[tuple[str, str], list[tuple[int, int]]] = {}
     for kind, value, pattern in _COMPILED:

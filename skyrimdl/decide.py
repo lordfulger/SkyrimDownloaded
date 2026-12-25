@@ -143,10 +143,13 @@ def decide_one(options: list[Opt], setup: Setup) -> Decision:
     return Decision([pick.id], False, f"author's default - couldn't tell {names}{more}", others)
 
 
-def decide_each(options: list[Opt], setup: Setup, default_on: Callable[[Opt], bool]) -> Decision:
-    """Independent on/off things (optional files; "pick any" installer groups)."""
+def decide_each(options: list[Opt], setup: Setup, default_on: Callable[[Opt], bool],
+                already: frozenset = frozenset()) -> Decision:
+    """Independent on/off things (optional files; "pick any" installer groups). ``already``:
+    what the mod's main file states - an extra only counts for saying more than that (on
+    CBBE's own page every file says "CBBE")."""
     want = answers(setup)
-    stated = _pairs(options) if options else []
+    stated = [p - already for p in _pairs(options)] if options else []
     fits = [_fit(p, want) for p in stated]
     picked, reasons = [], []
     for i, (o, pairs, (out, matched, distance)) in enumerate(zip(options, stated, fits)):

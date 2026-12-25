@@ -105,6 +105,8 @@ class Choice:
     selected: list[int]
     needs_choice: bool
     reason: str = ""
+    check: str = ""   # why the pick is uncertain (shown under "Check these"); empty when it isn't
+    by: str = ""      # who decided: "list" (a rule in the list), "kept" (an earlier pick), "setup", or ""
 
 
 def human_size(n: int | None) -> str:
@@ -187,10 +189,13 @@ def variant_key(opt: FileOption) -> str:
     return re.sub(r"\s+", " ", text).strip()
 
 
-def variant_score(opt: FileOption) -> int:
-    """Higher is better: ESL-flagged beats regular, packed (BSA) beats loose."""
+def variant_score(opt: FileOption, loose: bool = False) -> int:
+    """Higher is better: ESL-flagged beats regular, packed (BSA) beats loose - or, with
+    ``loose``, loose beats packed."""
     text = f"{opt.name} {opt.file_name}"
-    return (2 if _ESL.search(text) else 0) + (1 if _PACKED.search(text) else 0) - (1 if _LOOSE.search(text) else 0)
+    side = -1 if loose else 1
+    return ((2 if _ESL.search(text) else 0) + side * (1 if _PACKED.search(text) else 0)
+            - side * (1 if _LOOSE.search(text) else 0))
 
 
 def _is_variant_kind(opt: FileOption) -> bool:
@@ -215,7 +220,7 @@ def siblings(opt: FileOption, files: list[FileOption]) -> list[FileOption]:
     return out
 
 
-def prefer_variants(files: list[FileOption], selected: list[int]) -> list[int]:
+def prefer_variants(files: list[FileOption], selected: list[int], loose: bool = False) -> list[int]:
     """Swap each picked file for its best variant (ESL, then packed), never two of a kind."""
     by_id = {f.file_id: f for f in files}
     result: list[int] = []
@@ -228,7 +233,7 @@ def prefer_variants(files: list[FileOption], selected: list[int]) -> list[int]:
         if fid in taken:
             continue
         group = [opt] + siblings(opt, files)
-        best = max(group, key=lambda o: (variant_score(o), o.is_primary, o.uploaded))
+        best = max(group, key=lambda o: (variant_score(o, loose), o.is_primary, o.uploaded))
         taken.update(o.file_id for o in group)
         if best.file_id not in result:
             result.append(best.file_id)
@@ -313,7 +318,7 @@ _LANG = re.compile(
     r"espa[nñ]ol|italian|italiano|polish|polski|portuguese|pt[- ]?br|brazilian|czech|turkish|ukrainian|"
     r"hungarian|swedish|dutch|translation|translated|traduction|traducci[oó]n|[uü]bersetzung|"
     r"locali[sz]ation)\b", re.I)
-_DOCS = re.compile(r"\b(?:readme|read me|documentation|manual|sources?(?: ?code| ?files| ?scripts)?|"
+_DOCS = re.compile(r"\b(?:readme|read me|documentation|manual|sources?(?: ?code| ?files| ?scripts)?|psd|"
                    r"psc files|modders? resources?|resources? for modders|dev(?:eloper)? files)\b", re.I)
 _OLDISH = re.compile(r"\b(?:legacy|outdated|deprecated|obsolete|old(?:er)? versions?|beta|alpha|"
                      r"test(?:ing)?|experimental|wip)\b", re.I)
@@ -426,9 +431,9 @@ def choose(entry: ListEntry, files: list[FileOption], remembered: list[int] | No
         missing = [fid for fid in wanted if fid not in by_id]
         wrong_version = [fid for fid in found if by_id[fid].fit.hidden]
         if found and not missing and wrong_version:
-            return Choice(found, True, "the list picked a file for another game version - check it")
+            return Choice(found, True, "the list picked a file for another game version - check it", by="list")
         if found and not missing:
-            return Choice(found, rule.mode == "ask", "file picked in the list")
+            return Choice(found, rule.mode == "ask", "file picked in the list", by="list")
         if found:
             return Choice(found, True, f"file {', '.join(map(str, missing))} isn't on Nexus any more")
         # The linked file was removed (often replaced by a newer version).
@@ -436,21 +441,32 @@ def choose(entry: ListEntry, files: list[FileOption], remembered: list[int] | No
         return Choice([fallback.file_id] if fallback else [], True,
                       "the linked file isn't on Nexus any more - pick its replacement")
 
+    setup = getattr(target, "setup", None) if target is not None else None
+    # Automatic never waits: what has no usable default is left out and listed instead.
+    listed = setup is not None and setup.when_unsure == "default" and rule.mode == "auto"
+
+    def no_default(reason: str) -> Choice:
+        if listed:
+            return Choice([], False, "left out - " + reason, check=reason, by="setup")
+        return Choice([], True, reason)
+
     all_current = [f for f in sort_options(files) if f.category in CURRENT]
     if not all_current:
-        return Choice([], True, "no current files on the Files tab")
+        return no_default("no current files on the Files tab")
     current = [f for f in all_current if not f.fit.hidden]
     hidden = len(all_current) - len(current)
     if not current:
-        # Everything looks like it's for another version: let the user decide.
+        # Everything looks like it's for another version: never install one on a guess.
+        why = f"no file seems to be for your game version ({target.describe() if target else 'your game'})"
+        if listed:
+            return no_default(why)
         best = primary_file(files)
         return Choice([best.file_id] if best else [], True,
                       f"no file seems to be for {target.describe() if target else 'your game'}")
     note = f" ({hidden} for other game versions left out)" if hidden else ""
     if any(f.category == MAIN for f in all_current) and not any(f.category == MAIN for f in current):
         # Every main file looks like it's for another version: don't quietly take only the extras.
-        return Choice([], True,
-                      "the main file looks like it's for another game version - check it" + note)
+        return no_default("the main file looks like it's for another game version - check it" + note)
 
     # 2. Name matches, e.g. "| match=2K".
     if rule.match:
@@ -458,30 +474,37 @@ def choose(entry: ListEntry, files: list[FileOption], remembered: list[int] | No
         hits = [f.file_id for f in current
                 if any(n in f.name.lower() or n in f.file_name.lower() for n in needles)]
         if hits:
-            return Choice(hits, rule.mode == "ask", "matched by name")
+            return Choice(hits, rule.mode == "ask", "matched by name", by="list")
         fallback = primary_file(files)
         return Choice([fallback.file_id] if fallback else [], True,
                       f"no file name has {', '.join(rule.match)!s} in it")
 
     # 3. A choice the user made on an earlier run.
     if remembered is not None and len(remembered) == 0 and rule.mode in ("auto", "ask"):
-        return Choice([], False, "left out by you")
+        return Choice([], False, "left out by you", by="kept")
     if remembered and (rule.mode == "ask" or (rule.mode == "auto" and len(current) > 1)):
         still_there = [fid for fid in remembered if fid in by_id]
         if still_there and len(still_there) == len(remembered):
             stale = [fid for fid in still_there
                      if by_id[fid].fit.hidden or by_id[fid].category not in CURRENT]
             if not stale:
-                return Choice(still_there, rule.mode == "ask", "your earlier choice")
+                return Choice(still_there, rule.mode == "ask", "your earlier choice", by="kept")
             # Picked before, but now for another game version or moved to old files: ask again.
             return Choice(still_there, True, "your earlier pick is for another game version or an "
                                              "old file now - check it")
 
     if rule.mode == "main":
         mains = [f.file_id for f in current if f.category == MAIN] or [current[0].file_id]
-        return Choice(prefer_variants(files, mains), False, "all main files" + note)
+        return Choice(prefer_variants(files, mains), False, "all main files" + note, by="list")
     if rule.mode == "all":
-        return Choice(prefer_variants(files, [f.file_id for f in current]), False, "all current files" + note)
+        return Choice(prefer_variants(files, [f.file_id for f in current]), False, "all current files" + note,
+                      by="list")
+
+    if setup is not None and rule.mode in ("auto", "ask"):
+        picked = _setup_pick(files, current, setup, note)
+        if rule.mode == "ask":
+            picked.needs_choice = True
+        return picked
 
     best = primary_file(files)
     selected = prefer_variants(files, [best.file_id]) if best else []
@@ -497,7 +520,7 @@ def choose(entry: ListEntry, files: list[FileOption], remembered: list[int] | No
                 and all(f.file_id in alike for f in current)):
             return Choice(selected, False, f"your texture size ({pref})" + note)
     if rule.mode == "primary":
-        return Choice(selected, False, "primary file" + note)
+        return Choice(selected, False, "primary file" + note, by="list")
     if rule.mode == "ask":
         return Choice(selected, True, "you asked to choose" + note)
     # auto: ask only when there is a real choice to make.
@@ -509,6 +532,133 @@ def choose(entry: ListEntry, files: list[FileOption], remembered: list[int] | No
         if decided is not None:
             return decided
     return Choice(selected, True, f"{len(current)} files to choose from" + note)
+
+
+# -- picking from My setup ----------------------------------------------------------------------
+
+_LANGUAGE_WORDS = {
+    "german": ("german", "deutsch"), "french": ("french", "fran\u00e7ais", "francais"),
+    "spanish": ("spanish", "espa\u00f1ol", "espanol"), "italian": ("italian", "italiano"),
+    "polish": ("polish", "polski"), "russian": ("russian", "rus"), "portuguese": ("portuguese", "pt-br", "ptbr",
+                                                                                 "brazilian"),
+    "chinese": ("chinese", "chs", "cht"), "japanese": ("japanese",), "korean": ("korean",),
+}
+_PART = re.compile(r"\bpart\s*\d+\b|\b\d+\s*of\s*\d+\b", re.I)
+_BODY_FILES = re.compile(r"\b(?:skin|body|bodies|face|faces|complexion)\b", re.I)
+
+
+def _in_language(opt: FileOption, language: str) -> bool:
+    text = f"{opt.name} {opt.file_name}".lower()
+    return any(re.search(r"(?<![a-z])" + re.escape(w) + r"(?![a-z])", text) for w in _LANGUAGE_WORDS.get(language, ()))
+
+
+def _as_opt(f: FileOption, default: bool) -> "Opt":
+    from .decide import Opt
+    text = f"{f.name} {f.file_name}"
+    extra = set()
+    sizes = texture_sizes(f)
+    if len(sizes) == 1:
+        size = next(iter(sizes))
+        extra.add(("texture", (f"{size:g}K")))
+    if _ESL.search(text):
+        extra.add(("esl", "yes"))
+    if _PACKED.search(text):
+        extra.add(("archive", "packed"))
+    elif _LOOSE.search(text):
+        extra.add(("archive", "loose"))
+    return Opt(f.file_id, f.name, default, frozenset(extra))
+
+
+def _setup_pick(files: list[FileOption], current: list[FileOption], setup, note: str) -> Choice:
+    """A mod's files from the player's answers (My setup). Never returns nothing without saying
+    why: what it can't tell takes the author's default and comes back with ``check`` set."""
+    from dataclasses import replace
+    from .decide import decide_each, decide_one
+    from .setup import recognise
+
+    # Bodies and faces may have their own texture size.
+    texture = setup.texture
+    if setup.body_texture and any(_BODY_FILES.search(f.name) or any(k in ("female_body", "male_body")
+                                                                    for k, _ in recognise(f.name)) for f in current):
+        texture = setup.body_texture
+    answers = replace(setup, texture=texture)
+    loose = setup.archive == "loose"
+
+    # 1. What's left off without asking: translations (unless it's your language), readmes and
+    #    sources, old / beta / test files.
+    own_language, pool = [], []
+    for f in current:
+        kind = extra_kind(f)
+        if kind == "translation":
+            if setup.language not in ("", "english") and _in_language(f, setup.language):
+                own_language.append(f)
+            elif setup.language == "":
+                pool.append(f)          # no preference: treated like any optional file
+            continue
+        if (kind == "docs" and setup.optional_files == "off") or (kind == "old" and setup.old_files == "off"):
+            continue
+        pool.append(f)
+    if not pool:
+        pool = [f for f in current if f not in own_language] or list(current)
+
+    # 2. The main file: one of the different main files (forms of one file count once).
+    mains = [f for f in pool if f.category == MAIN]
+    primary = primary_file(pool) or pool[0]
+    alternatives = real_choices(pool, files)
+    if primary not in alternatives:      # the primary is a form of one of them: that one is the default
+        primary = next((a for a in alternatives if primary.file_id in _alike(a, files)), alternatives[0])
+    by_id = {f.file_id: f for f in files}
+    parts = [a for a in alternatives if a.category == MAIN and _PART.search(a.name)]
+    if len(parts) >= 2 and len(parts) == len([a for a in alternatives if a.category == MAIN]):
+        # "Part 1", "Part 2"...: one mod in pieces, not a choice.
+        from .decide import Decision
+        decision = Decision([a.file_id for a in parts], True, f"all {len(parts)} parts")
+    else:
+        decision = decide_one([_as_opt(a, a is primary) for a in alternatives], answers)
+    main = by_id[decision.picked[0]]
+    selected = []
+    for fid in decision.picked:
+        selected += prefer_variants(files, prefer_texture(files, [fid], texture), loose)
+    taken = set()
+    for fid in selected + [main.file_id]:
+        taken |= _alike(by_id[fid], files)
+    for a in alternatives:
+        taken |= _alike(a, files)        # the other main files are alternatives, not extras
+
+    # 3. Optional and misc files, each on its own merits.
+    reasons = [decision.reason] if decision.certain and decision.reason not in ("the only one",) else []
+    extras = [f for f in pool if f.file_id not in taken and f.category in (OPTIONAL, MISC)] if mains else []
+    if extras:
+        reps = real_choices(extras, files)
+        main_says = recognise(main.name) | _as_opt(main, False).extra
+        each = decide_each([_as_opt(r, False) for r in reps], answers, default_on=lambda o: False,
+                           already=frozenset(main_says))
+        for fid in each.picked:
+            selected += prefer_variants(files, prefer_texture(files, [fid], texture), loose)
+        if each.reason:
+            reasons.append(each.reason)
+    left_off = [f for f in current if f.category in (OPTIONAL, MISC) and f.file_id not in selected
+                and f not in own_language]
+
+    # 4. Update files newer than the main file; translations into your language.
+    if setup.updates == "take":
+        picked_main = by_id[selected[0]] if selected else main
+        selected += [f.file_id for f in pool if f.category == UPDATE and f.uploaded > picked_main.uploaded
+                     and f.file_id not in selected]
+    selected += [f.file_id for f in own_language if f.file_id not in selected]
+    selected = list(dict.fromkeys(prefer_variants(files, selected, loose)))
+
+    if decision.certain:
+        why = "; ".join(dict.fromkeys(r for r in reasons if r)) or \
+            ("only one main file" if len(alternatives) == 1 else "picked by your setup")
+        if left_off and len(alternatives) == 1 and not reasons:
+            why += f" - {len(left_off)} optional file(s) left off"
+        return Choice(selected, False, why + note, by="setup")
+    check = decision.reason
+    if decision.passed_over:
+        check += " - not taken: " + ", ".join(decision.passed_over[:3]) + \
+            (f" and {len(decision.passed_over) - 3} more" if len(decision.passed_over) > 3 else "")
+    return Choice(selected, setup.when_unsure == "ask", "author's default" + note, check=check, by="setup")
 
 
 def _auto_pick(files, current, selected, target, note) -> "Choice | None":

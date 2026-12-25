@@ -30,7 +30,22 @@ class ModPlan:
     reason: str = ""
     error: str | None = None
     newer_files: bool = False   # Nexus says it has files newer than the ones we've seen
-    chosen_by_user: bool = False  # you picked these files (or left it out): kept on a new lookup
+    # Who made the pick: "hand" (you, in the window or by a rule in the list), "setup" (My setup),
+    # "kept" (carried over from before), "" (the app's plain default). Only "hand" is protected.
+    picked_by: str = ""
+    check: str = ""             # why the pick is uncertain ("Check these"); empty when it isn't
+
+    @property
+    def chosen_by_user(self) -> bool:
+        """Kept on a new lookup: picked by hand, or carried over."""
+        return self.picked_by in ("hand", "kept")
+
+    @chosen_by_user.setter
+    def chosen_by_user(self, value: bool) -> None:
+        if value:
+            self.picked_by, self.check = "hand", ""
+        elif self.picked_by in ("hand", "kept"):
+            self.picked_by = ""
 
     @property
     def title(self) -> str:
@@ -51,7 +66,7 @@ class ModPlan:
 
 def resolve_one(client: NexusClient, entry: ListEntry,
                 remembered: dict[str, list[int]] | None = None,
-                target: GameTarget | None = None) -> ModPlan:
+                target: GameTarget | None = None, hand=None) -> ModPlan:
     plan = ModPlan(entry)
     if entry.rule.mode == "skip":
         plan.reason = "skipped in the list"
@@ -69,6 +84,8 @@ def resolve_one(client: NexusClient, entry: ListEntry,
         plan.error = str(err) if err.status != 404 else "not found on Nexus (removed, hidden or wrong link)"
         return plan
     rechoose(plan, (remembered or {}).get(entry.key), target)
+    if plan.picked_by == "kept" and entry.key in (hand or ()):
+        plan.picked_by = "hand"       # picked by hand before this lookup: still yours
     return plan
 
 
@@ -77,17 +94,40 @@ def rechoose(plan: ModPlan, remembered: list[int] | None = None,
     """(Re)pick a looked-up mod's files, e.g. after the game version changed."""
     choice = choose(plan.entry, plan.options, remembered, target)
     plan.selected, plan.needs_choice, plan.reason = choice.selected, choice.needs_choice, choice.reason
-    plan.chosen_by_user = choice.reason in ("your earlier choice", "left out by you")
+    plan.picked_by = "hand" if choice.by == "list" else choice.by
+    plan.check = choice.check
+
+
+def has_list_rule(entry: ListEntry) -> bool:
+    """The list itself says which files (``| file=``, ``| match=``, ``| main``...)."""
+    rule = entry.rule
+    return bool(entry.file_ids or rule.file_ids or rule.match or rule.mode not in ("auto", "ask"))
+
+
+def apply_setup(plans: list[ModPlan], target: GameTarget | None, keep_kept: bool) -> tuple[int, int]:
+    """Re-decide every mod that wasn't picked by hand (and, with ``keep_kept``, wasn't carried
+    over from before). Returns (how many were decided, how many of those are to check)."""
+    decided = to_check = 0
+    for plan in plans:
+        if plan.error or plan.skipped or not plan.options or has_list_rule(plan.entry):
+            continue
+        if plan.picked_by == "hand" or (plan.picked_by == "kept" and keep_kept):
+            continue
+        rechoose(plan, None, target)
+        if not plan.needs_choice:
+            decided += 1
+            to_check += bool(plan.check)
+    return decided, to_check
 
 
 def resolve(client: NexusClient, entries: list[ListEntry], *,
             remembered: dict[str, list[int]] | None = None,
             on_progress: Callable[[int, int, ModPlan], None] | None = None,
-            workers: int = 4, target: GameTarget | None = None) -> list[ModPlan]:
+            workers: int = 4, target: GameTarget | None = None, hand=None) -> list[ModPlan]:
     """Look up every mod in the list. Order is kept."""
     plans: list[ModPlan | None] = [None] * len(entries)
     with ThreadPoolExecutor(max_workers=max(1, workers)) as pool:
-        futures = {pool.submit(resolve_one, client, e, remembered, target): i for i, e in enumerate(entries)}
+        futures = {pool.submit(resolve_one, client, e, remembered, target, hand): i for i, e in enumerate(entries)}
         done = 0
         for fut in as_completed(futures):
             i = futures[fut]

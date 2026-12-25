@@ -160,6 +160,21 @@ For optional, independent things (optional files; installer groups of the "any" 
 Hand-made choices always win: list rules, picks made in Choose options, and (new) answers
 from "questions from your list".
 
+**What counts as hand-made.** Today the app can't tell: picks it made itself come back as "your
+earlier choice" on the next lookup, and Accept the rest marks them the same way. From this
+release each pick records who made it: `hand` (ticked in Choose options or the files list, or
+a list rule), `setup` (decided by My setup), or `kept` (carried over from before). Only `hand`
+is protected. For lists made before this release, where everything looks hand-made, the first
+**Apply my setup** asks once: "Keep the N picks already made, or decide everything again from
+your answers?" Editing My setup later re-decides every mod that isn't `hand`.
+
+**No usable default.** These never hold a run; the mod is left out and listed under Check
+these with the reason:
+- every main file is for another game version (never install a wrong-version file on a guess);
+- the list pins a file that Nexus has removed and names no replacement (with a replacement
+  named by Nexus, the replacement is taken and listed);
+- the mod has no current files.
+
 Each decision stores a one-line reason, shown where the file's status is shown today: "CBBE 3BA
 (your body)", "2K (your texture size)", "patch for Lux, which is in your list", "author's
 default - couldn't tell *Version A* from *Version B*".
@@ -190,11 +205,23 @@ The add-on gains a second part, an installer MO2 consults before its own FOMOD i
   visibility conditions and flags, decides each group with the rules above, then collects
   required files, the chosen options' files, and conditional files, and returns that file
   tree to MO2.
-- A condition asking "is plugin X active?" counts as true when X belongs to a mod in the list
-  that is installed **or still to be installed** in this run. Installing in list order would
-  otherwise hide patches for mods further down.
+- **Plain archives too.** MO2 also stops with a name prompt for every ordinary mod (unless its
+  Simple Installer is set to silent). For archives in the plan whose layout MO2's own checker
+  accepts (game files at the top, or inside one wrapping folder), the add-on installs them
+  silently under the plan's name. Layouts it doesn't recognise (BAIN packages, odd folders):
+  it steps aside.
+- **Conditions on other mods' plugins.** An installer that asks "is plugin X active?" is
+  installed **after** every mod that asks nothing, so the plugins it asks about are already
+  there; the usual arranging step then puts everything in list order (installing and ordering
+  are already separate steps). A plugin that still isn't there counts as not active, as in
+  MO2's own installer.
 - Any error, an installer feature it doesn't understand, or (with "stop and ask") any
   undecided group: it steps aside and MO2's own window opens for that mod.
+- **Changing answers after installing.** Installer options can only be read at install time,
+  so a mod installed on the author's default, or before a My setup answer changed, is not
+  redone automatically. Check these lists it with "installed on defaults: reinstall from MO2
+  to choose", and the next run answers it from the current setup. Automatic reinstalling is
+  not in this design.
 - What it picked for each mod, and why, is written next to the plan. The app shows it in the
   finish report and adds uncertain ones to Check these. A mod can be reinstalled with MO2's own
   window from MO2 as always.
@@ -230,6 +257,20 @@ Three releases, each usable alone:
 - Required mods are added automatically; optional ones never.
 - Installer automation is MO2 only.
 - The three-release order.
+- Existing picks: asked once (keep or decide again); only real hand picks are protected after.
+- A mod with nothing for the user's game version is left out and listed, not installed.
+- Ordinary mods are installed silently by the add-on too, not only installer windows.
+- A mod installed on defaults is not reinstalled automatically when answers change.
+
+## What it's built and tested from
+
+- Files-tab names and descriptions: fetched live from Nexus for a few hundred popular mods of
+  each kind (bodies, armour, textures, UI, ENB-related); file lists don't need a login. A
+  sample is saved under `tests/data` so the table's tests don't need the network.
+- Installer files: public `ModuleConfig.xml` files (many mod authors keep theirs on GitHub)
+  saved under `tests/data/fomod`, plus hand-written ones for each feature of the format.
+- Release 2 writes what it picked for every installer to a log, so the first real runs show
+  where the table falls short.
 
 ## Left to the builder
 

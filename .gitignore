@@ -8,3 +8,4 @@ dist/
 .venv/
 assets/icon.png
 assets/icon.ico
+.superpowers/

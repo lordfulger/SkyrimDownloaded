@@ -17,7 +17,8 @@
 - `setup.py` and `decide.py` import nothing from `skyrimdl` and only `re`, `dataclasses`, `typing` from the standard library.
 - Every question has a "No preference" answer, stored as `""`, meaning "use the mod's default, don't stop".
 - Hand-made choices always win: list rules (`| file=`, `| match=`, `| main`, `| all`, `| primary`, `| skip`) and picks with `picked_by == "hand"` are never changed by My setup.
-- A run never waits by default (`when_unsure == "default"`): uncertain picks take the author's default and get a `check` reason.
+- Three methods (spec section 0), stored as `Settings.method`: `"manual"`, `"assisted"` (default) or `"automatic"`. Manual: `GameTarget.setup` is `None` and `smart` is off (the original behaviour). Assisted: setup with `when_unsure="ask"`. Automatic: setup with `when_unsure="default"`. `when_unsure` is set from the method, never asked.
+- In Automatic a run never waits for a choice: uncertain picks take the author's default and get a `check` reason.
 - A mod whose main files are all for another game version is left out and listed, never installed on a guess.
 - Tk is only touched on the main thread; background work reports through `self.events`.
 - User-facing text says "requires" (not "needs"), and plain words: no "facet", "heuristic", "FOMOD" without "installer".
@@ -309,7 +310,8 @@ def test_three_thousand_mods_are_quick(self):                    # Review Focus 
 - Consumes: `Setup` (Task 1).
 - Produces:
   - `Settings.setup: dict` (default `{}`), `Settings.setup_done: bool = False` (the first-run prompt was answered), `Settings.get_setup() -> Setup`, `Settings.set_setup(s: Setup) -> None`. `get_setup()` on settings with an empty `setup` migrates: `texture <- texture_size`; `optional_files`/`old_files` "off" if `skip_extras` else `""`; `when_unsure` = "default" if `only_real_choices` else "ask"; everything else default.
-  - `Settings.game_target()` returns a `GameTarget` with `setup=self.get_setup()` and `texture=setup.texture`.
+  - `Settings.method: str = "assisted"`; a settings file from 1.17 loads as `"assisted"` when its `auto_pick` was true, else `"manual"`.
+  - `Settings.game_target()` returns a `GameTarget` with `texture=setup.texture` and, by method: manual `setup=None, smart=False`; assisted `setup` with `when_unsure="ask"`; automatic `setup` with `when_unsure="default"`.
   - `sharing.export_text(...)` adds one line `#! setup: <compact JSON of the answers that aren't in detected>`; `sharing.shared_setup(text: str) -> Setup | None` reads it.
   - `detect.detect(plans, game_dir: Path | None, screen: tuple[int, int] | None, locale_name: str) -> dict[str, str]` - field -> value for what can be known: `cc_content` from `cc*.esm`/`cc*.esl` in `<game_dir>/Data` (74 or more files "all", exactly the four free ones "free", none "none"); `female_body`, `male_body`, `physics`, `bodyslide`, `post` from the Nexus mod IDs in the list (CBBE 198, 3BA 30174, BHUNP 31126, HIMBO 46311, CBPC 21224, FSMP 57339, BodySlide 201, ENB Helper 23174, Community Shaders 86492); `aspect` from the screen size (nearest of the four); `language` from the locale name.
   - `detect.fill(setup: Setup, found: dict[str, str]) -> Setup` - sets only fields still at "No preference" and records them in `setup.detected`.
@@ -336,6 +338,7 @@ def test_three_thousand_mods_are_quick(self):                    # Review Focus 
 - Produces:
   - `class SetupWindow(tk.Toplevel)`: `SetupWindow(master, setup: Setup, found: dict[str, str])`; after it closes, `.result` is the new `Setup` or `None` if cancelled. Sections listed on the left in the spec's order (Game, Screen, Textures, Bodies, Graphics, Plugins and files, Language, Controls, Extras, Patching, When not sure); one readonly drop-down per question built from `CHOICES`; a muted "detected" beside pre-filled ones; buttons **Save and apply** and **Cancel**. Uses `remember_size(self, "setup", "900x640")`.
   - `App.open_setup()` (button **My setup…** where **Auto-pick…** was): runs detection, opens the window, saves, then applies. If any plan has `picked_by == "kept"` it first asks once (`askyesnocancel`): "Keep the N picks already made, or decide everything again from your answers?" Yes keeps, No re-decides. Then `apply_setup`, `auto_tick_patches` if a compatibility report exists, refresh, and the status line `"{decided} decided by your setup, {to_check} to check"`.
+  - A **How do you want to do this?** selector on the main window (three radio buttons: Manual, Assisted, Automatic, each with a one-line description from spec section 0) bound to `Settings.method`; changing it calls the same apply step as saving My setup. **My setup…** is greyed in Manual.
   - Game version, store and texture size stay on the main window as they are; the window shows the same values and writes them back to those controls.
   - First run (`settings.setup_done` false, shown once after login): `askyesno` "Answer a few questions about your setup so mods can be picked for you?" Yes opens the window; either way `setup_done` becomes true.
 
@@ -374,14 +377,36 @@ def test_three_thousand_mods_are_quick(self):                    # Review Focus 
 
 - [ ] **Step 5: Commit**, message "Choose options: only mods that need you; Check these list".
 
-### Task 7: Add required mods automatically; docs; release
+### Task 7: Automatic method: the Run button
+
+**Files:**
+- Create: `skyrimdl/gui/run_all.py` (`RunMixin`, added to `App`)
+- Modify: `skyrimdl/gui/app.py` (button, mixin), `skyrimdl/gui/modlist.py`, `skyrimdl/gui/downloads.py` (hooks below)
+- Test: `tests/test_run_all.py` (tk; skipped without tkinter)
+
+**Interfaces:**
+- Consumes: `lookup`, `_requirements_done`, `check_compatibility`, `start`, `_finished`, `requirements_to_add` (Task 8), `Settings.method`.
+- Produces:
+  - `RunMixin.run_all()` behind a **Run ▶** button shown only in Automatic, left of Look up mods. It drives the existing steps as a small state machine held in `self._run_stage` (`""`, `"lookup"`, `"download"`): each existing completion handler (`_requirements_done`, `_finished`) calls `self._run_next()` when a run is active.
+  - During a run the yes/no prompts of those steps are answered by the method instead of shown: options not chosen -> use what's ticked; files already installed in MO2 -> skip them; "Ready?" -> go; failed downloads -> retried once more, then reported. These go through one helper `self._ask(kind: str, title, text) -> bool` that returns the Automatic answer during a run and shows the box otherwise.
+  - Hard stops end the run with one message saying what to fix: not logged in; mod manager folders missing; MO2 not running in "Mod manager downloads" mode (no `ModOrganizer.exe` process); not enough disk space; Nexus requests used up; the list has no mods.
+  - It ends with a report window (reuse the text-report style of `ListCheckDialog`): downloaded / installed counts, **Check these** (count, and a button that sets the Show filter to it), failed downloads, mods left out and why. `Run.started` writes one line to the log.
+  - Until release 2 the Ready step's text adds: "MO2 will still show its own windows for mods with installer options."
+
+- [ ] **Step 1: Write the failing test**: against the fake Nexus server with a temp MO2 folder in "Download here" mode and method `"automatic"`, put four mod IDs in the list, call `run_all()`, pump the event loop until `_run_stage == ""` (30 s limit), and assert: no `messagebox` function was called except the final report; every job is `DONE` or `SKIPPED`; the archives are in the downloads folder; a plan whose files tie has a non-empty `check`.
+- [ ] **Step 2: Run** it. Expected: `App` has no `run_all`.
+- [ ] **Step 3: Implement** as the Interfaces block states.
+- [ ] **Step 4: Run** the whole suite. Expected: all pass. Also assert in the same test file that with method `"assisted"` the Run button isn't mapped and `start()` still shows its prompts.
+- [ ] **Step 5: Commit**, message "Automatic method: Run does the whole list".
+
+### Task 8: Add required mods automatically; docs; release
 
 **Files:**
 - Modify: `skyrimdl/gui/modlist.py` (`_requirements_done`), `README.md`, `skyrimdl/__init__.py`, `pyproject.toml`
 - Test: `tests/test_setup_picks.py` (one more test), existing GUI drive scripts
 
 **Interfaces:**
-- Consumes: `Setup.add_required`, `compat.optional_note`, `add_to_list`.
+- Consumes: `Setup.add_required`, `compat.optional_note`, `add_to_list`. (Build this task's helper before Task 7, which uses it. In Manual nothing is added automatically.)
 - Produces: in `_requirements_done`, when `setup.add_required` is on, missing requirements that are on Nexus, not external, not DLC and not `optional_note` are added with `add_to_list(..., "# Added requirements")` without the Missing requirements window, the status line names how many were added, and the lookup runs again (the existing `lookup_if_added`). Optional ones, outside ones and DLC still show the window, and only when there is at least one of them that wasn't declined before. With `add_required` off: today's behaviour.
 
 - [ ] **Step 1: Write the failing test** for a pure helper `engine.requirements_to_add(missing, add_required: bool) -> tuple[list, list]` (auto-added, still-to-show): a required Nexus mod goes to the first list; one whose notes say "Optional compatibility patch", an external one and a DLC go to the second; with `add_required=False` everything goes to the second.
@@ -390,7 +415,7 @@ def test_three_thousand_mods_are_quick(self):                    # Review Focus 
 
 - [ ] **Step 3: Implement** the helper and use it in `_requirements_done`.
 
-- [ ] **Step 4: Update `README.md`**: replace the Auto-pick paragraphs under "Choose options" with a "My setup" section (the questions table from the spec, "No preference", detection, Check these, Looks right, what counts as a hand pick, the keep-or-decide-again question, sharing); update the Choose options step (only mods that need you, Show all mods); add "Check these" to the Show filter list. Set version `1.18.0`.
+- [ ] **Step 4: Update `README.md`**: add a "Three ways to mod" section (the table from spec section 0) near the top of "Using the window"; replace the Auto-pick paragraphs under "Choose options" with a "My setup" section (the questions table from the spec, "No preference", detection, Check these, Looks right, what counts as a hand pick, the keep-or-decide-again question, sharing); update the Choose options step (only mods that need you, Show all mods); add "Check these" to the Show filter list. Set version `1.18.0`.
 
 - [ ] **Step 5: Run** the whole suite and every GUI drive script used in this plan. Expected: all pass.
 

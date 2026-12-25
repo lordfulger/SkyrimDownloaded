@@ -38,7 +38,8 @@ class SetupPickTests(unittest.TestCase):
         files = [opt(1, "Fences Version 1"), opt(2, "Fences Version 2", primary=True)]
         c = choose(entry(), files, target=target(female_body="cbbe"))
         self.assertEqual((c.selected, c.needs_choice), ([2], False))
-        self.assertIn("Fences Version 1", c.check)
+        self.assertEqual(c.check, "couldn't tell Fences Version 2 from Fences Version 1")
+        self.assertEqual(c.reason, "author's default")
 
     def test_assisted_asks_when_unsure(self):
         files = [opt(1, "Fences Version 1", primary=True), opt(2, "Fences Version 2")]

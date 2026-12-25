@@ -37,7 +37,7 @@ from ..selection import (TEXTURE_SIZES, annotate, for_other_versions, human_size
 
 
 NO_TEXTURE_PREF = "Any size"
-SHOW_FILTERS = ["Show: all mods", "Still to choose", "Problems (errors, warnings)", "New files on Nexus",
+SHOW_FILTERS = ["Show: all mods", "Still to choose", "Check these", "Problems (errors, warnings)", "New files on Nexus",
                 "Left out", "Patches ticked by the app"]
 API_KEY_PAGE = "https://www.nexusmods.com/settings/api-keys"
 ON, OFF = "\u2611", "\u2610"  # ☑ ☐
@@ -49,10 +49,9 @@ CLIPBOARD_WAIT_MS = 5 * 60 * 1000
 #: The three ways to mod (README: Three ways to mod).
 METHODS = [("manual", "Manual"), ("assisted", "Assisted"), ("automatic", "Automatic")]
 METHOD_NOTES = {
-    "manual": "You pick everything yourself: Choose options walks every mod with more than one file.",
-    "assisted": "Files are picked from My setup. You're asked only where it can't tell.",
-    "automatic": "Everything is done from My setup without stopping. What it couldn't tell is listed "
-                 "under Check these.",
+    "manual": "You pick everything yourself, mod by mod.",
+    "assisted": "Picked from My setup. You're asked only where it can't tell.",
+    "automatic": "One Run does it all from My setup. Unsure picks go under Check these.",
 }
 
 

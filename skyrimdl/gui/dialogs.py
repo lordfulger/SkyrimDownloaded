@@ -1133,59 +1133,6 @@ class ListCheckDialog(tk.Toplevel):
             master._theme.paint(self)
 
 
-class AutoPickDialog(tk.Toplevel):
-    """How files are picked without asking you."""
-
-    def __init__(self, master, settings):
-        super().__init__(master)
-        self.settings = settings
-        self.changed = False
-        self.title("Auto-pick")
-        self.geometry("640x430")
-        self.transient(master)
-        self.grab_set()
-        pad = {"padx": 14, "anchor": "w"}
-        ttk.Label(self, text="Pick files by myself when I can", style="Title.TLabel").pack(pady=(12, 0), **pad)
-        ttk.Label(self, text="Mods these rules decide aren't asked about in Choose options (you can still "
-                             "change them there, or in the list). Mods you picked by hand aren't changed.",
-                  style="Muted.TLabel", wraplength=600).pack(**pad)
-        self.on = tk.BooleanVar(value=settings.auto_pick)
-        self.extras = tk.BooleanVar(value=settings.skip_extras)
-        self.real = tk.BooleanVar(value=settings.only_real_choices)
-        self.prefer = tk.StringVar(value=settings.prefer_words)
-        self.avoid = tk.StringVar(value=settings.avoid_words)
-        ttk.Checkbutton(self, text="Use these rules", variable=self.on).pack(pady=(10, 4), **pad)
-        ttk.Checkbutton(self, text="Leave extras unticked: translations (Russian, Chinese, PT-BR…), readmes, "
-                                   "source files, old / beta / test files", variable=self.extras).pack(**pad)
-        ttk.Checkbutton(self, text="Only ask when there's a real choice: one main file plus optional files = "
-                                   "take the main file, leave the optional ones off", variable=self.real).pack(**pad)
-        ttk.Label(self, text="Words to go for, separated by commas (e.g. ESL, BSA, Desaturated, Performance):"
-                  ).pack(pady=(12, 0), **pad)
-        ttk.Entry(self, textvariable=self.prefer).pack(fill="x", padx=14)
-        ttk.Label(self, text="Words to stay away from (e.g. Loose, Lite, No Snow):").pack(pady=(8, 0), **pad)
-        ttk.Entry(self, textvariable=self.avoid).pack(fill="x", padx=14)
-        ttk.Label(self, text="When a mod has several different main files, the one whose name has the most of "
-                             "your words (and none to avoid) is picked. A tie is asked about.",
-                  style="Muted.TLabel", wraplength=600).pack(pady=(4, 0), **pad)
-        ttk.Label(self, text="Patches for mods in your list are still ticked, and your texture size still "
-                             "applies.", style="Muted.TLabel", wraplength=600).pack(**pad)
-        btns = ttk.Frame(self)
-        btns.pack(fill="x", side="bottom", padx=14, pady=12)
-        ttk.Button(btns, text="Cancel", command=self.destroy).pack(side="right")
-        ttk.Button(btns, text="Save and re-pick", style="Accent.TButton", command=self.save).pack(side="right", padx=6)
-        if getattr(master, "_theme", None):
-            master._theme.paint(self)
-
-    def save(self) -> None:
-        s = self.settings
-        new = (self.on.get(), self.extras.get(), self.real.get(), self.prefer.get().strip(), self.avoid.get().strip())
-        old = (s.auto_pick, s.skip_extras, s.only_real_choices, s.prefer_words, s.avoid_words)
-        if new != old:
-            s.auto_pick, s.skip_extras, s.only_real_choices, s.prefer_words, s.avoid_words = new
-            self.changed = True
-        self.destroy()
-
-
 class CrashDialog(tk.Toplevel):
     """What a crash log names, matched to the mods they come from."""
 

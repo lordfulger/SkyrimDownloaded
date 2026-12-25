@@ -194,6 +194,19 @@ class App(AccountMixin, ManagerMixin, PersistMixin, ListMixin, PlanMixin, ToolsM
         self.game_note_var = tk.StringVar(value="Files for other versions are left out.")
         ttk.Label(game, textvariable=self.game_note_var, style="Muted.TLabel").pack(side="left", padx=8)
 
+        # The three ways to mod: by hand, helped by My setup, or all of it from one button.
+        how = ttk.Frame(mgr)
+        how.pack(fill="x", padx=6, pady=(0, 6))
+        ttk.Label(how, text="How do you want to do this?").pack(side="left")
+        self.method_var = tk.StringVar(value=self.settings.method)
+        for value, text in METHODS:
+            ttk.Radiobutton(how, text=text, value=value, variable=self.method_var,
+                            command=self._method_changed).pack(side="left", padx=(10, 0))
+        self.setup_btn = ttk.Button(how, text="My setup\u2026", command=self.open_setup)
+        self.setup_btn.pack(side="left", padx=12)
+        self.method_note_var = tk.StringVar()
+        ttk.Label(how, textvariable=self.method_note_var, style="Muted.TLabel").pack(side="left", padx=4)
+
         # Sections 3 and 4 share the space; drag the bar between them to resize.
         # ...and the Discover panel can open on their right.
         self.hsplit = ttk.PanedWindow(outer, orient="horizontal")
@@ -284,7 +297,6 @@ class App(AccountMixin, ManagerMixin, PersistMixin, ListMixin, PlanMixin, ToolsM
         self.compat_btn.pack(side="left", padx=4)
         self.updates_btn = ttk.Button(tools, text="Check for updates", command=self.check_for_updates)
         self.updates_btn.pack(side="left")
-        ttk.Button(tools, text="Auto-pick\u2026", command=self.auto_pick_settings).pack(side="left", padx=4)
         ttk.Button(tools, text="Discover \u25b8", command=self.toggle_discover).pack(side="right", padx=4)
         self.listcheck_btn = ttk.Button(tools, text="Check list", command=self.check_list)
         self.listcheck_btn.pack(side="left", padx=4)

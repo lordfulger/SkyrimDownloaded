@@ -14,6 +14,8 @@ class PersistMixin:
         self.store_var.set(s.game_store if s.game_store in gameversion.STORES else "Steam")
         WINDOW_SIZES.update({k: v for k, v in (s.window_sizes or {}).items() if isinstance(v, str)})
         self.texture_var.set(s.texture_size if s.texture_size in TEXTURE_SIZES else NO_TEXTURE_PREF)
+        self.method_var.set(s.method)
+        self._show_method()
         self._last_target = self._target_key(self._target_game())
         self.key_var.set(s.get_api_key())
         self.manager_var.set(s.manager if s.manager in ("mo2", "vortex") else "mo2")

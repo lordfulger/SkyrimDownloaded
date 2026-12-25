@@ -43,14 +43,19 @@ class ManagerMixin:
         if version is None:
             version = text if gameversion.parse_version(text) else ""
         texture = self.texture_var.get() if hasattr(self, "texture_var") else ""
+        texture = "" if texture == NO_TEXTURE_PREF else texture
         from dataclasses import replace
-        return replace(gameversion.GameTarget.from_settings(version, self.store_var.get(),
-                                                            "" if texture == NO_TEXTURE_PREF else texture),
-                       **self.settings.pick_rules())
+        target = gameversion.GameTarget.from_settings(version, self.store_var.get(), texture)
+        method = self.settings.method
+        if method == "manual":          # the original way: nothing is picked for you
+            return replace(target, smart=False)
+        setup = replace(self.settings.get_setup(), texture=target.texture,
+                        when_unsure="default" if method == "automatic" else "ask")
+        return replace(target, setup=setup)
 
     def _target_key(self, target) -> str:
-        return (f"{target.describe()} / textures {target.texture or 'any'} / {target.smart} {target.skip_extras} "
-                f"{target.only_real_choices} {target.prefer} {target.avoid}")
+        setup = json.dumps(target.setup.to_dict(), sort_keys=True) if target.setup is not None else "manual"
+        return f"{target.describe()} / textures {target.texture or 'any'} / {setup}"
 
     def _version_changed(self) -> None:
         target = self._target_game()
@@ -72,8 +77,11 @@ class ManagerMixin:
                 if not any(o.fit.hidden for o in plan.selected_options()):
                     continue  # still fine for the new version: keep it
                 rechoose(plan, None, target)
-                plan.needs_choice = True
-                plan.reason = "your pick was for another game version - check it"
+                if self.settings.method == "automatic":     # never waits: decided again, and listed
+                    plan.check = plan.check or "your pick was for another game version - decided again"
+                else:
+                    plan.needs_choice = True
+                    plan.reason = "your pick was for another game version - check it"
             else:
                 rechoose(plan, None, target)
         if self.plans and self.compat is not None:
@@ -104,6 +112,7 @@ class ManagerMixin:
                             with_version, lambda g: g.describe()) or game
         self.version_var.set(gameversion.preset_label(gameversion.version_text(game.version)))
         self.store_var.set(game.store)
+        self._game_dir = Path(game.exe).parent      # My setup looks in its Data folder
         self._version_changed()
         self.game_note_var.set(f"Detected from {game.exe} (via {game.found_by})")
 

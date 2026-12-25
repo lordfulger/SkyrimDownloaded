@@ -50,8 +50,16 @@ class SetupPickTests(unittest.TestCase):
         files = [opt(1, "Rocks 1K - Loose", primary=True), opt(2, "Rocks 2K - BSA"), opt(3, "Rocks 2K - Loose")]
         c = choose(entry(), files, target=target(texture="2K"))
         self.assertEqual((c.selected, c.check), ([2], ""))
+        self.assertIn("2K (your texture size)", c.reason)
         loose = choose(entry(), files, target=target(texture="2K", archive="loose"))
         self.assertEqual(loose.selected, [3])
+
+    def test_sizes_of_one_file_say_your_texture_size(self):
+        files = [opt(1, "Pretty Textures 1K", primary=True), opt(2, "Pretty Textures 2K")]
+        c = choose(entry(), files, target=target(texture="2K"))
+        self.assertEqual((c.selected, c.check), ([2], ""))
+        self.assertIn("2K (your texture size)", c.reason)
+        self.assertNotIn("texture size", choose(entry(), files, target=target()).reason)
 
     def test_optional_files(self):
         files = [opt(1, "Main", primary=True), opt(2, "ENB Light patch", 3), opt(3, "Non-ENB patch", 3),

@@ -43,6 +43,7 @@ class Settings:
     method: str = "assisted"        # "manual", "assisted" or "automatic": see README, Three ways to mod
     setup: dict = field(default_factory=dict)   # the My setup answers (setup.Setup.to_dict())
     setup_done: bool = False        # the first-run "answer a few questions?" was shown
+    kept_picks: str = ""            # picks from before My setup: "keep", "redo", or "" (not asked yet)
     auto_pick: bool = True          # (before 1.18) pick files by the rules below instead of asking
     skip_extras: bool = True        # translations, readmes, sources, old/beta files stay unticked
     only_real_choices: bool = True  # ask only when there are several different main files
@@ -262,6 +263,18 @@ def load_choice_owners(path: Path | None) -> dict[str, str]:
     mods = data.get("mods", {}) if isinstance(data, dict) else {}
     return {key: (str(value.get("by")) if isinstance(value, dict) and "by" in value else "kept")
             for key, value in mods.items()}
+
+
+def remembered_picks(path: Path | None, with_setup: bool) -> tuple[dict[str, list[int]], set[str]]:
+    """(the saved picks to bring back on a lookup, which of them were made by hand).
+
+    With My setup in use, picks it made are not brought back: they're decided again from the
+    answers as they are now."""
+    remembered = load_choices(path)
+    owners = load_choice_owners(path)
+    if with_setup:
+        remembered = {key: files for key, files in remembered.items() if owners.get(key, "kept") in ("hand", "kept")}
+    return remembered, {key for key in remembered if owners.get(key) == "hand"}
 
 
 def save_choices(path: Path, plans) -> None:

@@ -553,6 +553,10 @@ class PlanMixin:
         method = self.method_var.get()
         self.method_note_var.set(METHOD_NOTES.get(method, ""))
         self.setup_btn.configure(state="disabled" if method == "manual" else "normal")
+        if method == "automatic":
+            self.run_btn.pack(side="right", padx=(0, 6), after=self.lookup_btn)
+        else:
+            self.run_btn.pack_forget()
 
     def _method_changed(self) -> None:
         if self.settings.method == self.method_var.get():

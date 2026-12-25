@@ -193,5 +193,24 @@ class OwnershipTests(unittest.TestCase):
         self.assertEqual(plans[0].selected, [11])
 
 
+class RequirementsTests(unittest.TestCase):
+    def missing(self, name, **kw):
+        from skyrimdl.engine import MissingRequirement
+        from skyrimdl.nexus import Requirement
+        url = "" if kw.get("dlc") else kw.pop("url", f"https://www.nexusmods.com/skyrimspecialedition/mods/{len(name)}")
+        kw.setdefault("mod_id", None)
+        return MissingRequirement(["Some Mod"], Requirement(name=name, url=url, **kw))
+
+    def test_required_nexus_mods_are_added_by_themselves(self):
+        from skyrimdl.engine import requirements_to_add
+        needed = self.missing("Address Library", mod_id=32444)
+        optional = self.missing("Lux patch", mod_id=1, notes="Optional compatibility patch")
+        outside = self.missing("SKSE", external=True, url="https://skse.silverlock.org")
+        dlc = self.missing("Dawnguard", dlc=True)
+        auto, show = requirements_to_add([needed, optional, outside, dlc], add_required=True)
+        self.assertEqual((auto, show), ([needed], [optional, outside, dlc]))
+        self.assertEqual(requirements_to_add([needed, optional], add_required=False), ([], [needed, optional]))
+
+
 if __name__ == "__main__":
     unittest.main()

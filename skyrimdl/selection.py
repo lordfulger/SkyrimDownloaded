@@ -661,8 +661,9 @@ def _setup_pick(files: list[FileOption], current: list[FileOption], setup, note:
         if left_off and len(alternatives) == 1 and not reasons:
             why += f" - {len(left_off)} optional file(s) left off"
         return Choice(selected, False, why + note, by="setup")
-    check = decision.reason
-    if decision.passed_over:
+    # The Status column reads "? <what to check> · author's default".
+    check = decision.reason.removeprefix("author's default - ")
+    if len(decision.passed_over) > 1 and "more)" not in check:
         check += " - not taken: " + ", ".join(decision.passed_over[:3]) + \
             (f" and {len(decision.passed_over) - 3} more" if len(decision.passed_over) > 3 else "")
     return Choice(selected, setup.when_unsure == "ask", "author's default" + note, check=check, by="setup")

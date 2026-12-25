@@ -21,9 +21,12 @@ class ChoiceDialog(tk.Toplevel):
                  suggestions: dict | None = None, warnings: dict | None = None,
                  title: str = "Choose options", start: int = 0,
                  requirement_rows=None, add_requirement=None, texture: str = "", settings=None,
-                 start_from=None, start_key: str = ""):
+                 start_from=None, start_key: str = "", show_all: bool | None = None):
         super().__init__(master)
         self.texture = texture
+        # None: this walk has its own list of mods (a review, "from here"): no Show all tick.
+        self.show_all = show_all
+        self.reopen = None       # (show all?, the mod on screen) when the tick was changed
         self.plans = list(plans)
         self.include_old = include_old
         self.include_other = include_other
@@ -113,6 +116,10 @@ class ChoiceDialog(tk.Toplevel):
         ttk.Button(btns, text="Go", width=4, command=lambda: self.go_to(self.goto_var.get())).pack(side="left", padx=(2, 0))
         if self.start_from:
             ttk.Button(btns, text="Start from", command=self.start_from_here).pack(side="left", padx=(4, 0))
+        if self.show_all is not None and getattr(settings, "method", "manual") != "manual":
+            self.show_all_var = tk.BooleanVar(value=bool(self.show_all))
+            ttk.Checkbutton(btns, text="Show all mods", variable=self.show_all_var,
+                            command=self._show_all_changed).pack(side="left", padx=(10, 0))
         acts = ttk.Frame(self)  # deciding
         acts.pack(fill="x", padx=12, pady=(0, 12))
         ttk.Button(acts, text="Done", command=self.finish).pack(side="right")
@@ -141,6 +148,8 @@ class ChoiceDialog(tk.Toplevel):
         author = f" by {plan.mod.author}" if plan.mod and plan.mod.author else ""
         self.head.set(plan.title + author)
         sub = plan.reason
+        if plan.check:      # what My setup couldn't tell; its best guess is what's ticked
+            sub = f"The app {plan.check}. Ticked: the {plan.reason}."
         if self.resumed:
             sub = "Picking up where you left off. " + sub
             self.resumed = False
@@ -158,7 +167,7 @@ class ChoiceDialog(tk.Toplevel):
         skipped = f"   \u2022   {len(self.later)} skipped for later" if self.later else ""
         starts = next((i for i, p in enumerate(self.plans) if p.entry.key == self.start_key), None)
         mark = f"   \u2022   continues at mod {starts + 1}" if starts is not None else ""
-        self.count.set(f"Mod {self.index + 1} of {len(self.plans)}{skipped}{mark}")
+        self.count.set(f"Mod {self.index + 1} of {len(self.plans)}{self._to_choose()}{skipped}{mark}")
         self.vars = []
         self._photos = []
         self._file_rows = []
@@ -522,6 +531,19 @@ class ChoiceDialog(tk.Toplevel):
         if r.get("notes"):
             ttk.Label(self.inner, text=r["notes"], style="Muted.TLabel", wraplength=680).pack(anchor="w", padx=34)
 
+    def _to_choose(self) -> str:
+        return " to choose" if self.show_all is False else ""
+
+    def _show_all_changed(self) -> None:
+        """Walk every mod with options, or only the ones that need you: reopens at this mod."""
+        plan = self.plan
+        if set(self._ticked()) != set(plan.selected):
+            self.commit()
+        self.reopen = (bool(self.show_all_var.get()), plan)
+        self.autoscroll.stop()
+        self.grab_release()
+        self.destroy()
+
     def _ticked(self) -> list[int]:
         return [fid for var, fid in self.vars if var.get()]
 
@@ -668,7 +690,8 @@ class ChoiceDialog(tk.Toplevel):
         if self.index == len(self.plans) - 1:
             self.sub.set("This is the last mod in the list. Choose its files, leave it out, or press "
                          "Done to come back to it later (it stays highlighted).")
-            self.count.set(f"Mod {self.index + 1} of {len(self.plans)}   \u2022   {len(self.later)} skipped for later")
+            self.count.set(f"Mod {self.index + 1} of {len(self.plans)}{self._to_choose()}   \u2022   "
+                           f"{len(self.later)} skipped for later")
             return
         self.plans.pop(self.index)
         self.plans.append(plan)

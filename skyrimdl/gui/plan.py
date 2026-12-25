@@ -12,6 +12,7 @@ class PlanMixin:
         if show != SHOW_FILTERS[0]:
             keep = {
                 "Still to choose": plan.needs_choice and not plan.error,
+                "Check these": bool(plan.check) and not plan.error,
                 "Problems (errors, warnings)": bool(plan.error) or id(plan) in getattr(self, "_warned", ()),
                 "New files on Nexus": plan.newer_files,
                 "Left out": not plan.error and (plan.skipped or not plan.selected),
@@ -25,6 +26,64 @@ class PlanMixin:
         text = " ".join([plan.title, plan.mod.author if plan.mod else "", plan.entry.note,
                          str(plan.entry.mod_id)] + [o.name for o in plan.options]).lower()
         return all(word in text for word in query.lower().split())
+
+    def plan_status(self, plan: ModPlan) -> str:
+        """The Status column for a mod: a problem, what's waiting for you, or why it was picked.
+        A pick the app wasn't sure of starts with "?" and says what to check."""
+        if plan.error:
+            return plan.error
+        if plan.skipped:
+            return "skipped in the list"
+        if plan.needs_choice:
+            return "Choose files: " + plan.reason
+        if plan.check:
+            return f"? {plan.check} \u00b7 {plan.reason}"
+        return plan.reason
+
+    def setup_summary(self) -> str:
+        """"12 decided by your setup, 3 to check" (nothing in Manual)."""
+        if self.settings.method == "manual":
+            return ""
+        decided = [p for p in self.plans if p.picked_by == "setup" and not p.needs_choice and not p.error]
+        return f"{len(decided)} decided by your setup, {sum(1 for p in decided if p.check)} to check"
+
+    def looks_right(self, plan: ModPlan) -> None:
+        """You looked at a pick the app wasn't sure of and it's fine: it's yours now."""
+        reason = plan.reason
+        plan.chosen_by_user = True       # by hand from here on; clears what was to check
+        plan.needs_choice = False
+        plan.reason = reason + " - you said it looks right"
+        self._refresh_row(plan)
+        self.save_session()
+
+    def _refresh_row(self, plan: ModPlan) -> None:
+        if hasattr(self, "show_var") and self.show_var.get() == "Check these":
+            self._fill_tree()            # it leaves the Check these list
+            return
+        for row, p in self._row_plan.items():
+            if p is plan:
+                self.tree.item(row, tags=())
+                self.tree.set(row, "status", self.plan_status(plan))
+        self._update_plan_summary()
+
+    def choices_to_walk(self, show_all: bool | None = None) -> tuple[list, int]:
+        """(the mods Choose options steps through, where it starts).
+
+        Only the mods that need you - or, with ``show_all`` (and always in Manual), every mod
+        with more than one file. Mods skipped for now come last."""
+        if show_all is None:
+            show_all = self.settings.method == "manual"
+        pool = [p for p in self.plans if not p.error and not p.skipped and
+                (p.needs_choice or (show_all and len(visible_options(p.options)) > 1))]
+        later = [p for p in pool if p.reason.startswith("skipped for now")]
+        plans = [p for p in pool if p not in later] + later
+        waiting = [i for i, p in enumerate(plans) if p.needs_choice]
+        start = waiting[0] if waiting else 0
+        key = getattr(self, "choose_start", "")  # "Start from" in Choose options
+        marked = [i for i, p in enumerate(plans) if p.entry.key == key]
+        if marked:
+            start = marked[0]
+        return plans, start
 
     # -- Ctrl+F ------------------------------------------------------------------
 
@@ -129,7 +188,7 @@ class PlanMixin:
             return
         query = self.filter_var.get().strip()
         targets = [p for p in self.plans if not p.error and not p.skipped and self._matches(p, query)]
-        before_all = [(p, list(p.selected), p.needs_choice, p.reason, p.chosen_by_user) for p in targets]
+        before_all = [(p, list(p.selected), p.needs_choice, p.reason, (p.picked_by, p.check)) for p in targets]
         suggestions = self.compat.suggestions() if self.compat else {}
         if action == "patches" and not suggestions:
             messagebox.showinfo("Bulk actions", "No suggested patches yet - press Check compatibility first.",
@@ -176,8 +235,9 @@ class PlanMixin:
         if not undo or self.busy:
             self.status_var.set("Nothing to undo." if not undo else "Wait for the current job to finish first.")
             return "break"
-        for plan, selected, needs_choice, reason, chosen in undo:
-            plan.selected, plan.needs_choice, plan.reason, plan.chosen_by_user = selected, needs_choice, reason, chosen
+        for plan, selected, needs_choice, reason, (picked_by, check) in undo:
+            plan.selected, plan.needs_choice, plan.reason = selected, needs_choice, reason
+            plan.picked_by, plan.check = picked_by, check
         self._undo = None
         self._fill_tree()
         self.status_var.set(f"Undid the last bulk action ({len(undo)} mods back as they were).")
@@ -211,15 +271,9 @@ class PlanMixin:
             if plan.entry.section and plan.entry.section != section:
                 section = plan.entry.section  # the list's "## ..." heading = an MO2 separator
                 self.tree.insert("", "end", text=f"\u2500\u2500 {section} \u2500\u2500", tags=("section",))
-            tags = ("error",) if plan.error else ("choose",) if plan.needs_choice else ()
-            if plan.error:
-                status = plan.error
-            elif plan.skipped:
-                status, tags = "skipped in the list", ("off",)
-            elif plan.needs_choice:
-                status = "Choose files: " + plan.reason
-            else:
-                status = plan.reason
+            tags = ("error",) if plan.error else ("choose",) if plan.needs_choice else \
+                ("off",) if plan.skipped else ()
+            status = self.plan_status(plan)
             if plan.newer_files and not plan.error:
                 status = "\u2b06 new files on Nexus \u00b7 " + status
             warns = all_warns.get(id(plan))
@@ -602,31 +656,36 @@ class PlanMixin:
         menu = tk.Menu(self.tree, tearoff=False)
         menu.add_command(label=f"Choose options from here ({plan.title[:40]})",
                          command=lambda: self._later(self.choose_from_here, plan))
+        if plan.check and not plan.error:
+            menu.add_command(label="Looks right (keep this pick)", command=lambda: self.looks_right(plan))
         menu.add_command(label="Open mod page", command=lambda: webbrowser.open(plan.entry.page_url))
         try:
             menu.tk_popup(event.x_root, event.y_root)
         finally:
             menu.grab_release()
 
-    def walk_choices(self, plans: list | None = None, review: bool = False, start: int = 0) -> None:
-        """Step through the mods with options, one at a time, like a collection install.
+    def walk_choices(self, plans: list | None = None, review: bool = False, start: int = 0,
+                     show_all: bool | None = None) -> None:
+        """Step through the mods that need you, one at a time, like a collection install.
 
-        Opens at the first mod still waiting for a choice (where you left off), with the
-        ones before it reachable with Back; mods skipped for now come last. Once every
-        mod has been chosen, the mods are checked for links with each other."""
-        if plans is None:
-            with_options = [p for p in self.plans if not p.error and not p.skipped and
-                            (p.needs_choice or len(visible_options(p.options)) > 1)]
-            later = [p for p in with_options if p.reason.startswith("skipped for now")]
-            plans = [p for p in with_options if p not in later] + later
-            waiting = [i for i, p in enumerate(plans) if p.needs_choice]
-            start = waiting[0] if waiting else 0
-            key = getattr(self, "choose_start", "")  # "Start from" in Choose options
-            marked = [i for i, p in enumerate(plans) if p.entry.key == key]
-            if marked:
-                start = marked[0]
+        Opens at the first mod still waiting for a choice (where you left off); mods skipped
+        for now come last. "Show all mods" in the window walks every mod with options instead.
+        Once every mod has been chosen, the mods are checked for links with each other."""
+        own_list = plans is None
+        if own_list:
+            if show_all is None:
+                show_all = self.settings.method == "manual"
+            plans, start = self.choices_to_walk(show_all)
         if not plans:
             if review:
+                return
+            if own_list and self.settings.method != "manual" and not show_all:
+                self.status_var.set("Nothing needs you: every mod was decided by your setup or by you.")
+                if any(len(visible_options(p.options)) > 1 for p in self.plans if not p.error and not p.skipped) \
+                        and messagebox.askyesno(
+                            "Choose options", "Nothing needs you: every mod was decided by your setup or by you."
+                            "\n\nGo through every mod with options anyway?", parent=self._parent()):
+                    self.walk_choices(show_all=True)
                 return
             messagebox.showinfo("SkyrimDownloaded", "No mods with options to choose.", parent=self._parent())
             return
@@ -638,8 +697,21 @@ class PlanMixin:
                            requirement_rows=self.requirement_rows,
                            add_requirement=self.add_requirement_to_list,
                            texture=self._target_game().texture, settings=self.settings,
-                           start_from=self._set_choose_start, start_key=getattr(self, "choose_start", ""))
+                           start_from=self._set_choose_start, start_key=getattr(self, "choose_start", ""),
+                           show_all=show_all)   # None (a review, "from here"): no Show all tick
         dlg.wait_window()
+        if dlg.reopen is not None:      # "Show all mods" was ticked or unticked: same mod, other list
+            wanted, at = dlg.reopen
+            again, first = self.choices_to_walk(wanted)
+            if at in again:
+                first = again.index(at)
+            elif again:                  # not in the shorter list: the next one that is
+                after = [i for i, p in enumerate(again) if self.plans.index(p) > self.plans.index(at)]
+                first = after[0] if after else first
+            if again:
+                self._fill_tree()
+                self.walk_choices(plans=again, start=first, show_all=wanted)
+                return
         if report:  # suggested patches unticked in the window stay unticked
             declined = self.__dict__.setdefault("patch_declined", set())
             suggested = report.suggestions()

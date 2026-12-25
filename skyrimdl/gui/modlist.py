@@ -344,7 +344,8 @@ class ListMixin:
         self.status_var.set(f"{len(self.plans)} mods looked up"
                             + (f", {waiting} have options to choose" if waiting else "")
                             + ("" if checked else " (couldn't check requirements)")
-                            + (f" \u00b7 ticked {ticked} patch file(s) for mods in your list (\u2605)" if ticked else ""))
+                            + (f" \u00b7 ticked {ticked} patch file(s) for mods in your list (\u2605)" if ticked else "")
+                            + (f" \u00b7 {self.setup_summary()}" if self.setup_summary() else ""))
         new = [m for m in missing if m.link not in self.declined]
         if new:
             dlg = RequirementsDialog(self.root, new)

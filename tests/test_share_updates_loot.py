@@ -1,6 +1,7 @@
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from skyrimdl import loot, sharing, updates
 from skyrimdl.engine import resolve
@@ -92,6 +93,9 @@ class LootTests(unittest.TestCase):
         self.inst.mkdir()
         self.exe = self.inst / "ModOrganizer.exe"
         self.exe.write_text("")
+        nothing = mock.patch.object(loot, "_installed", return_value=[])  # not this PC's own LOOT
+        nothing.start()
+        self.addCleanup(nothing.stop)
 
     def ini(self, executables: str) -> None:
         (self.inst / "ModOrganizer.ini").write_text(

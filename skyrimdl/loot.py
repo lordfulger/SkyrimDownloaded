@@ -53,11 +53,8 @@ def loot_in_mo2(instance_dir) -> tuple[str, str] | None:
     return None
 
 
-def find_loot(instance_dir=None) -> Path | None:
-    """LOOT.exe: from the MO2 instance's executables, the registry, or the usual places."""
-    found = loot_in_mo2(instance_dir)
-    if found and Path(found[1]).is_file():
-        return Path(found[1])
+def _installed() -> list[Path]:
+    """Where LOOT may be installed on this PC: the registry and the usual folders."""
     candidates: list[Path] = []
     if sys.platform == "win32":
         import winreg
@@ -89,6 +86,15 @@ def find_loot(instance_dir=None) -> Path | None:
         base = os.environ.get(var)
         if base:
             candidates.append(Path(base, *parts))
+    return candidates
+
+
+def find_loot(instance_dir=None) -> Path | None:
+    """LOOT.exe: from the MO2 instance's executables, the registry, or the usual places."""
+    found = loot_in_mo2(instance_dir)
+    if found and Path(found[1]).is_file():
+        return Path(found[1])
+    candidates = _installed()
     if instance_dir:  # Wabbajack lists often ship LOOT in a tools folder
         for sub in ("tools/LOOT/LOOT.exe", "Tools/LOOT/LOOT.exe", "LOOT/LOOT.exe"):
             candidates.append(Path(instance_dir) / sub)

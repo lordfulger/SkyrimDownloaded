@@ -1,6 +1,7 @@
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from skyrimdl.gameversion import (GameTarget, family, find_games, fit, mo2_game_path,
                                   parse_version, read_hints, store_of)
@@ -135,6 +136,11 @@ class ResolveTests(unittest.TestCase):
 class DetectTests(unittest.TestCase):
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp())
+        for where, name in (("skyrimdl.gameversion", "_steam_libraries"), ("skyrimdl.gameversion", "_gog_folders"),
+                            ("skyrimdl.finder", "fixed_drives")):  # not this PC's own games
+            nothing = mock.patch(f"{where}.{name}", return_value=[])
+            nothing.start()
+            self.addCleanup(nothing.stop)
 
     def game(self, name, *extra):
         folder = self.tmp / name

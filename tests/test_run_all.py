@@ -31,7 +31,9 @@ class RunAllTests(unittest.TestCase):
         self.tmp = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, self.tmp, ignore_errors=True)
         env = mock.patch.dict(os.environ, {"XDG_CONFIG_HOME": str(self.tmp / "cfg"),
-                                           "XDG_CACHE_HOME": str(self.tmp / "cache")})
+                                           "XDG_CACHE_HOME": str(self.tmp / "cache"),
+                                           "APPDATA": str(self.tmp / "cfg"),  # the same, on Windows
+                                           "LOCALAPPDATA": str(self.tmp / "cache")})
         env.start()
         self.addCleanup(env.stop)
         self.fake = FakeNexus().__enter__()

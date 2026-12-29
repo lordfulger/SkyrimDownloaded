@@ -155,9 +155,15 @@ class Mo2LinkTests(unittest.TestCase):
 
 @unittest.skipUnless(os.name == "nt", "Windows named pipes")
 class Mo2PipeTests(unittest.TestCase):
-    """send_to_running against a real named pipe that behaves like MO2's."""
+    """send_to_running against a real named pipe that behaves like MO2's.
 
-    def serve(self, read_after=0.0, read=True):
+    MO2 (Qt) takes what is already in the pipe when it picks the connection up, and then
+    waits up to 5 seconds for *more* to arrive before it reads the link. So a link that got
+    there first holds MO2 for the whole 5 seconds, unless something else arrives."""
+
+    LINK = b"nxm://skyrimspecialedition/mods/1/files/2"
+
+    def serve(self, busy=0.0, read=True):
         import _winapi
         name = rf"\\.\pipe\skyrimdl-test-{os.getpid()}-{time.monotonic_ns()}"
         handle = _winapi.CreateNamedPipe(name, _winapi.PIPE_ACCESS_DUPLEX, _winapi.PIPE_WAIT, 1, 65536, 65536,
@@ -166,32 +172,49 @@ class Mo2PipeTests(unittest.TestCase):
 
         def work():
             _winapi.ConnectNamedPipe(handle)
-            time.sleep(read_after)                # MO2 is busy for a while
-            if read:
-                data, _ = _winapi.ReadFile(handle, 65536)
-                got.append(data)
-                _winapi.CloseHandle(handle)       # what MO2 does once it has the link
-            else:
+            time.sleep(busy)                               # MO2 is busy before it picks the connection up
+            if not read:
                 time.sleep(3)
                 _winapi.CloseHandle(handle)
+                return
+            there = _winapi.PeekNamedPipe(handle, 0)[0]    # taken as it picks the connection up
+            end = time.monotonic() + 5.0                   # ... then it waits for more
+            while time.monotonic() < end and _winapi.PeekNamedPipe(handle, 0)[0] <= there:
+                time.sleep(0.002)
+            data, _ = _winapi.ReadFile(handle, 65536)
+            got.append(data)
+            _winapi.CloseHandle(handle)                    # what MO2 does once it has the link
         thread = threading.Thread(target=work, daemon=True)
         thread.start()
         return name, got, thread
 
     def test_mo2_gets_the_link_and_we_know_it(self):
         name, got, thread = self.serve()
-        self.assertIs(mo2.send_to_running("nxm://skyrimspecialedition/mods/1/files/2?key=k", pipe=name), True)
+        start = time.monotonic()
+        self.assertIs(mo2.send_to_running(self.LINK.decode(), pipe=name), True)
+        self.assertLess(time.monotonic() - start, 2.0, "MO2 was held for its whole 5 second wait")
         thread.join(5)
-        self.assertEqual(got, [b"nxm://skyrimspecialedition/mods/1/files/2?key=k"])
+        self.assertEqual(got, [self.LINK])                 # and nothing but the link
 
     def test_a_busy_mo2_still_gets_the_link(self):
         # The error in MO2 comes from the sender leaving before a busy MO2 reads: we stay.
-        name, got, thread = self.serve(read_after=1.5)
+        name, got, thread = self.serve(busy=1.5)
         start = time.monotonic()
-        self.assertIs(mo2.send_to_running("nxm://a/mods/1/files/2", pipe=name), True)
+        self.assertIs(mo2.send_to_running(self.LINK.decode(), pipe=name), True)
         self.assertGreaterEqual(time.monotonic() - start, 1.0)
         thread.join(5)
-        self.assertEqual(got, [b"nxm://a/mods/1/files/2"])
+        self.assertTrue(got and got[0].startswith(self.LINK), got)
+
+    def test_a_busy_mo2_isnt_held_for_five_seconds(self):
+        # The link was there before MO2 looked: a little more is sent after it, which is what
+        # ends MO2's wait. It goes after a "#", where MO2's link reader ignores it.
+        name, got, thread = self.serve(busy=1.0)
+        start = time.monotonic()
+        self.assertIs(mo2.send_to_running(self.LINK.decode(), pipe=name), True)
+        took = time.monotonic() - start
+        thread.join(5)
+        self.assertLess(took, 3.0, f"MO2 was held for {took:.1f} s")
+        self.assertRegex(got[0].decode(), r"^nxm://skyrimspecialedition/mods/1/files/2#\.*$")
 
     def test_no_mo2_running(self):
         self.assertIsNone(mo2.send_to_running("nxm://a", pipe=r"\\.\pipe\skyrimdl-test-nobody-there"))

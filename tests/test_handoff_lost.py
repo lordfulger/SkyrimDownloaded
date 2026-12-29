@@ -1,0 +1,205 @@
+"""Links a mod manager never took (MO2: "failed to receive data from secondary process").
+
+MO2 shows that error and drops the link when it is busy as the link arrives. Two fixes:
+the link is given straight to the running MO2 and held until MO2 has read it, and a link
+whose download never starts is sent again."""
+import os
+import tempfile
+import threading
+import time
+import unittest
+from pathlib import Path
+from unittest import mock
+
+from skyrimdl import engine
+from skyrimdl.engine import DONE, FAILED, SENT, jobs_for
+from skyrimdl.links import ListEntry
+from skyrimdl.managers import mo2
+from skyrimdl.managers.base import Target
+from skyrimdl.nexus import ModInfo, NexusClient
+from skyrimdl.selection import FileOption
+
+
+class FakeManager(Target):
+    """Starts a download for each link it takes (an .unfinished file, then the file)."""
+    name = "Fake MO2"
+    in_flight = 4
+    handoff_gap = 0
+
+    def __init__(self, folder, drop=(), acks=False, visible=True):
+        super().__init__("skyrimspecialedition")
+        self.folder, self.acks, self.visible = folder, acks, visible
+        self.drop = list(drop)          # file ids whose next link is lost, once per entry
+        self.links = []
+
+    def downloads_dir(self):
+        return self.folder
+
+    def handoff(self, url, install=True):
+        fid = int(url.rsplit("/", 1)[-1])
+        self.links.append(fid)
+        if fid in self.drop:
+            self.drop.remove(fid)
+            return False
+        if self.visible:
+            part = self.folder / f"file{fid}.7z.unfinished"
+            part.write_text("")
+            threading.Timer(0.15, lambda: part.rename(self.folder / f"file{fid}.7z")).start()
+        return self.acks
+
+
+def run(manager, count=6, **limits):
+    opts = [FileOption(i, f"F{i}", f"file{i}.7z", "1", 1, 10) for i in range(1, count + 1)]
+    plan = engine.ModPlan(ListEntry("skyrimspecialedition", 1), ModInfo("skyrimspecialedition", 1, "M"),
+                          options=opts, selected=[o.file_id for o in opts])
+    jobs = jobs_for([plan])
+    runner = engine.Runner(NexusClient("test-key"), manager, mode="handoff")
+    runner.NEVER_STARTED, runner.START_GRACE = limits.get("never_started", 0.6), 0.3
+    start = time.monotonic()
+    runner.run(jobs)
+    return jobs, time.monotonic() - start
+
+
+class LostLinkTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+
+    def test_a_link_the_manager_never_started_is_sent_again(self):
+        manager = FakeManager(self.tmp, drop=[2, 5])
+        jobs, _ = run(manager)
+        self.assertEqual(sorted(manager.links), [1, 2, 2, 3, 4, 5, 5, 6])
+        self.assertEqual({j.state for j in jobs} - {SENT, DONE}, set(), [(j.option.file_id, j.note) for j in jobs])
+        time.sleep(0.3)
+        self.assertTrue(all((self.tmp / f"file{i}.7z").exists() for i in range(1, 7)))
+
+    def test_the_last_links_are_watched_too(self):
+        manager = FakeManager(self.tmp, drop=[6])
+        jobs, _ = run(manager)
+        self.assertEqual(manager.links.count(6), 2)
+
+    def test_a_link_never_taken_ends_as_failed_and_says_so(self):
+        manager = FakeManager(self.tmp, drop=[3, 3, 3, 3, 3])
+        jobs, _ = run(manager)
+        lost = next(j for j in jobs if j.option.file_id == 3)
+        self.assertEqual(lost.state, FAILED)
+        self.assertIn("didn't start", lost.note)
+        self.assertEqual(manager.links.count(3), 3)         # sent, then twice more
+        self.assertTrue(all(j.state != FAILED for j in jobs if j is not lost))
+
+    def test_nothing_is_sent_twice_when_all_goes_well(self):
+        manager = FakeManager(self.tmp)
+        jobs, took = run(manager)
+        self.assertEqual(sorted(manager.links), [1, 2, 3, 4, 5, 6])
+        self.assertLess(took, 5)
+
+    def test_nothing_is_sent_twice_when_the_downloads_cant_be_seen(self):
+        # (Another downloads folder, or other file names: no way to tell what started.)
+        manager = FakeManager(self.tmp, visible=False)
+        jobs, took = run(manager)
+        self.assertEqual(sorted(manager.links), [1, 2, 3, 4, 5, 6])
+        self.assertEqual({j.state for j in jobs}, {SENT})
+        self.assertLess(took, 6)
+
+    def test_a_link_the_manager_said_it_took_is_not_sent_again(self):
+        # MO2 read the link itself; the download just hasn't shown up (MO2 asks Nexus first).
+        manager = FakeManager(self.tmp, acks=True)
+        real = manager.handoff
+
+        def slow_to_show(url, install=True):
+            if url.endswith("/4"):
+                manager.links.append(4)
+                return True                     # taken, but no file for a long time
+            return real(url, install)
+        manager.handoff = slow_to_show
+        jobs, _ = run(manager)
+        self.assertEqual(manager.links.count(4), 1)
+        self.assertEqual(next(j for j in jobs if j.option.file_id == 4).state, SENT)
+
+
+class Mo2LinkTests(unittest.TestCase):
+    def target(self):
+        tmp = Path(tempfile.mkdtemp())
+        (tmp / "ModOrganizer.exe").write_text("")
+        (tmp / "ModOrganizer.ini").write_text("[General]\ngameName=Skyrim Special Edition\n", encoding="utf-8")
+        target = mo2.MO2Target("skyrimspecialedition", instance=tmp)
+        target.handoff_gap = 0
+        launched = []
+        target._launch = lambda args: launched.append(args)
+        return target, launched
+
+    def test_the_link_goes_straight_to_the_running_mo2(self):
+        target, launched = self.target()
+        with mock.patch.object(mo2, "send_to_running", return_value=True) as send:
+            self.assertTrue(target.handoff("nxm://skyrimspecialedition/mods/1/files/2"))
+        send.assert_called_once()
+        self.assertEqual(send.call_args[0][0], "nxm://skyrimspecialedition/mods/1/files/2")
+        self.assertEqual(launched, [])
+
+    def test_mo2_is_started_the_usual_way_when_none_is_running(self):
+        target, launched = self.target()
+        with mock.patch.object(mo2, "send_to_running", return_value=None):
+            self.assertFalse(target.handoff("nxm://skyrimspecialedition/mods/1/files/2"))
+        self.assertEqual(len(launched), 1)
+        self.assertEqual(launched[0][-1], "nxm://skyrimspecialedition/mods/1/files/2")
+
+    def test_a_link_mo2_didnt_answer_isnt_also_sent_the_other_way(self):
+        target, launched = self.target()
+        with mock.patch.object(mo2, "send_to_running", return_value=False):
+            self.assertFalse(target.handoff("nxm://skyrimspecialedition/mods/1/files/2"))
+        self.assertEqual(launched, [])
+
+    @unittest.skipIf(os.name == "nt", "the other way round on Windows")
+    def test_there_is_no_pipe_off_windows(self):
+        self.assertIsNone(mo2.send_to_running("nxm://x"))
+
+
+@unittest.skipUnless(os.name == "nt", "Windows named pipes")
+class Mo2PipeTests(unittest.TestCase):
+    """send_to_running against a real named pipe that behaves like MO2's."""
+
+    def serve(self, read_after=0.0, read=True):
+        import _winapi
+        name = rf"\\.\pipe\skyrimdl-test-{os.getpid()}-{time.monotonic_ns()}"
+        handle = _winapi.CreateNamedPipe(name, _winapi.PIPE_ACCESS_DUPLEX, _winapi.PIPE_WAIT, 1, 65536, 65536,
+                                         0, _winapi.NULL)
+        got = []
+
+        def work():
+            _winapi.ConnectNamedPipe(handle)
+            time.sleep(read_after)                # MO2 is busy for a while
+            if read:
+                data, _ = _winapi.ReadFile(handle, 65536)
+                got.append(data)
+                _winapi.CloseHandle(handle)       # what MO2 does once it has the link
+            else:
+                time.sleep(3)
+                _winapi.CloseHandle(handle)
+        thread = threading.Thread(target=work, daemon=True)
+        thread.start()
+        return name, got, thread
+
+    def test_mo2_gets_the_link_and_we_know_it(self):
+        name, got, thread = self.serve()
+        self.assertIs(mo2.send_to_running("nxm://skyrimspecialedition/mods/1/files/2?key=k", pipe=name), True)
+        thread.join(5)
+        self.assertEqual(got, [b"nxm://skyrimspecialedition/mods/1/files/2?key=k"])
+
+    def test_a_busy_mo2_still_gets_the_link(self):
+        # The error in MO2 comes from the sender leaving before a busy MO2 reads: we stay.
+        name, got, thread = self.serve(read_after=1.5)
+        start = time.monotonic()
+        self.assertIs(mo2.send_to_running("nxm://a/mods/1/files/2", pipe=name), True)
+        self.assertGreaterEqual(time.monotonic() - start, 1.0)
+        thread.join(5)
+        self.assertEqual(got, [b"nxm://a/mods/1/files/2"])
+
+    def test_no_mo2_running(self):
+        self.assertIsNone(mo2.send_to_running("nxm://a", pipe=r"\\.\pipe\skyrimdl-test-nobody-there"))
+
+    def test_an_mo2_that_never_reads(self):
+        name, got, thread = self.serve(read=False)
+        self.assertIs(mo2.send_to_running("nxm://a", pipe=name, timeout=0.5), False)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -89,12 +89,20 @@ def read_instance_ini(path: Path) -> dict[str, str]:
 MO2_PIPE = r"\\.\pipe\mo-43d1a3ad-eeb0-4818-97c9-eda5216c29b5"
 
 
-def send_to_running(message: str, pipe: str = MO2_PIPE, timeout: float = 15.0) -> bool | None:
+def send_to_running(message: str, pipe: str = MO2_PIPE, timeout: float = 15.0,
+                    lead: float = 0.1, nudge: float = 0.3) -> bool | None:
     """Give a link straight to the MO2 that is running, the way ``ModOrganizer.exe nxm://...``
     does - but stay connected until MO2 has read it.
 
     MO2's own second copy writes the link and leaves at once. A busy MO2 then finds nothing
     to read, shows "failed to receive data from secondary process" and drops the link.
+
+    Timing matters as well. MO2 takes what is already in the pipe when it picks the
+    connection up, then waits up to 5 seconds for *more* before it reads the link - frozen
+    all that time. So the link is written a moment after connecting (``lead``), when an idle
+    MO2 is already waiting for it. If MO2 was busy and the link got there first, a little
+    more is sent every so often (after ``nudge`` seconds) to end its wait: a "#" and dots,
+    which MO2's link reader ignores.
 
     True: MO2 read the link. False: it was written, but MO2 didn't answer in time.
     None: no MO2 is listening (not running, or not Windows) - start it the usual way."""
@@ -102,7 +110,7 @@ def send_to_running(message: str, pipe: str = MO2_PIPE, timeout: float = 15.0) -
         import _winapi
     except ImportError:
         return None
-    data = message.encode("utf-8")
+    log = logging.getLogger("skyrimdl")
     deadline = time.monotonic() + 5.0
     handle = None
     while handle is None:
@@ -116,22 +124,27 @@ def send_to_running(message: str, pipe: str = MO2_PIPE, timeout: float = 15.0) -
             # Busy with another link: try again for a few seconds.
             if getattr(err, "winerror", None) not in (_winapi.ERROR_PIPE_BUSY, _winapi.ERROR_SEM_TIMEOUT) \
                     or time.monotonic() > deadline:
-                logging.getLogger("skyrimdl").info("MO2's link pipe couldn't be opened: %s", err)
+                log.info("MO2's link pipe couldn't be opened: %s", err)
                 return None
     try:
+        time.sleep(lead)
         try:
-            _winapi.WriteFile(handle, data)
+            _winapi.WriteFile(handle, message.encode("utf-8"))
         except OSError as err:
-            logging.getLogger("skyrimdl").info("writing a link to MO2 failed: %s", err)
+            log.info("writing a link to MO2 failed: %s", err)
             return None
         # MO2 closes its end once it has read the link.
-        end = time.monotonic() + timeout
-        while time.monotonic() < end:
+        start = time.monotonic()
+        more, again = b"#", start + nudge
+        while time.monotonic() - start < timeout:
             try:
                 _winapi.PeekNamedPipe(handle, 0)
+                if time.monotonic() >= again:
+                    _winapi.WriteFile(handle, more)
+                    more, again = b".", time.monotonic() + 0.1
             except OSError:
                 return True
-            time.sleep(0.05)
+            time.sleep(0.01)
         return False
     finally:
         _winapi.CloseHandle(handle)

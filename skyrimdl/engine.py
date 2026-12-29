@@ -284,6 +284,22 @@ RETRIES = 3
 RETRY_WAIT = (5, 20, 60)
 
 
+@dataclass
+class _Sent:
+    """A link given to the mod manager, and what became of it."""
+    job: "Job"
+    at: float               # when it was (last) sent
+    tries: int = 1
+    seen: bool = False      # its download showed up in the manager (or it ended some other way)
+    taken: bool = False     # the manager confirmed it took the link
+
+    def __iter__(self):     # (job, when) - how the pacing code reads it
+        return iter((self.job, self.at))
+
+    def __getitem__(self, index):
+        return (self.job, self.at)[index]
+
+
 class Runner:
     def __init__(self, client: NexusClient, target: Target, *, mode: str = "handoff",
                  install: bool = True, parallel: int = 3, redownload: bool = False,
@@ -351,16 +367,17 @@ class Runner:
             else:
                 todo.append(job)
         if self.mode == "handoff":
-            sent: list[tuple[Job, float]] = []
+            sent: list[_Sent] = []
             for job in todo:
                 if not self.cancel.is_set():
                     self._wait_for_room(sent)
                 if self.cancel.is_set():
                     self._emit(job, STOPPED, "")
                     continue
-                self._handoff(job)
+                taken = self._handoff(job)
                 if job.state == SENT:
-                    sent.append((job, time.monotonic()))
+                    sent.append(_Sent(job, time.monotonic(), taken=taken))
+            self._settle(sent)
             self._arrived(sent)
         else:
             with ThreadPoolExecutor(max_workers=self.parallel) as pool:
@@ -378,12 +395,54 @@ class Runner:
     START_GRACE = 20.0
     #: Give up waiting for room after this long without any change (a stuck download).
     STUCK_AFTER = 15 * 60.0
+    #: A link whose download hasn't shown up in the manager after this long was lost: send it
+    #: again (MO2 drops a link that arrives while it is busy, with an error window).
+    NEVER_STARTED = 90.0
+    #: How many more times a lost link is sent before the file counts as failed.
+    RESENDS = 2
 
     def _arrived(self, sent) -> None:
         """Files the manager has finished downloading: shown as done."""
-        for job, _ in sent:
+        for item in sent:
+            job = item[0]
             if job.state == SENT and self.target.download_state(job.option) == "done":
                 self._emit(job, DONE, f"downloaded in {self.target.name}")
+
+    def _resend_lost(self, sent: "list[_Sent]") -> None:
+        """Send again the links whose downloads never started in the manager."""
+        for item in sent:
+            if not item.seen and (item.job.state != SENT or self.target.download_state(item.job.option)):
+                item.seen = True
+        if not any(item.seen for item in sent):
+            return          # the manager's downloads can't be seen from here: no way to tell
+        log = logging.getLogger("skyrimdl")
+        for item in sent:
+            job = item.job
+            if item.seen or item.taken or job.state != SENT or self.cancel.is_set() \
+                    or time.monotonic() - item.at < self.NEVER_STARTED:
+                continue
+            if item.tries > self.RESENDS:
+                log.warning("%s never started %s (sent %d times)", self.target.name, job.label, item.tries)
+                self._emit(job, FAILED, f"{self.target.name} didn't start this download (the link was sent "
+                                        f"{item.tries} times) - try it again")
+                item.seen = True
+                continue
+            item.tries += 1
+            log.info("%s didn't start %s: sending the link again (try %d)", self.target.name, job.label, item.tries)
+            item.taken = self._handoff(job, again=True)
+            item.at = time.monotonic()
+            if job.state != SENT:
+                item.seen = True
+
+    def _settle(self, sent: "list[_Sent]") -> None:
+        """After the last link: wait until every download has started (or been sent again)."""
+        while not self.cancel.is_set():
+            self._arrived(sent)
+            self._resend_lost(sent)
+            if not any(item.seen for item in sent) or all(item.seen or item.taken or item.job.state != SENT
+                                                          for item in sent):
+                return
+            self.cancel.wait(0.2 if self.NEVER_STARTED < 5 else 1.0)
 
     def _in_progress(self, sent) -> int:
         try:
@@ -404,6 +463,7 @@ class Runner:
         last_change, last = time.monotonic(), None
         while not self.cancel.is_set():
             self._arrived(sent)
+            self._resend_lost(sent)
             busy = self._in_progress(sent)
             if busy < limit:
                 return
@@ -416,16 +476,20 @@ class Runner:
                 return
             self.cancel.wait(1.0)
 
-    def _handoff(self, job: Job) -> None:
+    def _handoff(self, job: Job, again: bool = False) -> bool:
+        """Send the file's link to the manager. True when the manager confirmed it took it."""
         key, expires = self._key_for(job)
         account = self.client._account
         url = nxm_url(job.plan.entry.game, job.plan.entry.mod_id, job.option.file_id,
                       key=key, expires=expires, user_id=account.user_id if account else None)
         try:
-            self.target.handoff(url, install=self.install)
-            self._emit(job, SENT, f"sent to {self.target.name}")
+            taken = bool(self.target.handoff(url, install=self.install))
+            self._emit(job, SENT, f"sent to {self.target.name}"
+                       + (" again (it didn't start the first time)" if again else ""))
+            return taken
         except ManagerError as err:
             self._emit(job, FAILED, str(err))
+            return False
 
     def _direct(self, job: Job) -> None:
         if self.cancel.is_set():

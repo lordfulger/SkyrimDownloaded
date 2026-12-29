@@ -99,9 +99,11 @@ class Target:
     def handoff_args(self, url: str, install: bool) -> list[str]:
         raise NotImplementedError
 
-    def handoff(self, url: str, install: bool = True) -> None:
-        """Ask the mod manager to download (and maybe install) an nxm:// link itself."""
+    def handoff(self, url: str, install: bool = True) -> bool:
+        """Ask the mod manager to download (and maybe install) an nxm:// link itself.
+        True when the manager confirmed it took the link; False when that isn't known."""
         self._launch(self.handoff_args(url, install))
+        return False
 
     def prepare(self, jobs, install: bool = False) -> None:
         """Called before downloads start (MO2 writes its install plan here)."""

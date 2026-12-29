@@ -14,8 +14,10 @@ Two ways in:
 from __future__ import annotations
 
 import configparser
+import logging
 import os
 import re
+import time
 from pathlib import Path
 
 from ..nexus import ModInfo
@@ -81,6 +83,58 @@ def read_instance_ini(path: Path) -> dict[str, str]:
             if value is not None:
                 out[f"{section}/{key}"] = value
     return out
+
+
+#: Where a running MO2 listens for links from a second copy of itself (its multiprocess.cpp).
+MO2_PIPE = r"\\.\pipe\mo-43d1a3ad-eeb0-4818-97c9-eda5216c29b5"
+
+
+def send_to_running(message: str, pipe: str = MO2_PIPE, timeout: float = 15.0) -> bool | None:
+    """Give a link straight to the MO2 that is running, the way ``ModOrganizer.exe nxm://...``
+    does - but stay connected until MO2 has read it.
+
+    MO2's own second copy writes the link and leaves at once. A busy MO2 then finds nothing
+    to read, shows "failed to receive data from secondary process" and drops the link.
+
+    True: MO2 read the link. False: it was written, but MO2 didn't answer in time.
+    None: no MO2 is listening (not running, or not Windows) - start it the usual way."""
+    try:
+        import _winapi
+    except ImportError:
+        return None
+    data = message.encode("utf-8")
+    deadline = time.monotonic() + 5.0
+    handle = None
+    while handle is None:
+        try:
+            _winapi.WaitNamedPipe(pipe, 1000)
+            handle = _winapi.CreateFile(pipe, _winapi.GENERIC_READ | _winapi.GENERIC_WRITE, 0, _winapi.NULL,
+                                        _winapi.OPEN_EXISTING, 0, _winapi.NULL)
+        except FileNotFoundError:
+            return None
+        except OSError as err:
+            # Busy with another link: try again for a few seconds.
+            if getattr(err, "winerror", None) not in (_winapi.ERROR_PIPE_BUSY, _winapi.ERROR_SEM_TIMEOUT) \
+                    or time.monotonic() > deadline:
+                logging.getLogger("skyrimdl").info("MO2's link pipe couldn't be opened: %s", err)
+                return None
+    try:
+        try:
+            _winapi.WriteFile(handle, data)
+        except OSError as err:
+            logging.getLogger("skyrimdl").info("writing a link to MO2 failed: %s", err)
+            return None
+        # MO2 closes its end once it has read the link.
+        end = time.monotonic() + timeout
+        while time.monotonic() < end:
+            try:
+                _winapi.PeekNamedPipe(handle, 0)
+            except OSError:
+                return True
+            time.sleep(0.05)
+        return False
+    finally:
+        _winapi.CloseHandle(handle)
 
 
 class MO2Target(Target):
@@ -173,6 +227,21 @@ class MO2Target(Target):
     def handoff_args(self, url: str, install: bool) -> list[str]:
         # MO2 passes the link to the copy that's already running.
         return [str(self.exe()), url]
+
+    def handoff(self, url: str, install: bool = True) -> bool:
+        """The link goes straight to the running MO2 and we wait until it has read it. When no
+        MO2 is running, ModOrganizer.exe is started with the link as before."""
+        wait = self.handoff_gap - (time.monotonic() - self._last_handoff)
+        if wait > 0:
+            time.sleep(wait)
+        taken = send_to_running(url)
+        if taken is None:
+            self._launch(self.handoff_args(url, install))
+            return False
+        self._last_handoff = time.monotonic()
+        if not taken:
+            logging.getLogger("skyrimdl").warning("MO2 didn't answer for a link (is a window open in MO2?)")
+        return taken
 
     def prepare(self, jobs, install: bool = False) -> None:
         """Leave an install plan for the SkyrimDownloaded add-on in MO2 (list order).

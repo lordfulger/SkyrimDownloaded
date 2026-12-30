@@ -537,6 +537,31 @@ class AddonTests(unittest.TestCase):
     def meta(self, archive):
         return (self.downloads / (archive + ".meta")).read_text()
 
+    # -- the app's "Install mods" button: install what's downloaded, now ------------------------
+
+    def install_now(self, **settings):
+        p, org = self.auto(**settings)
+        mo2addon.write_plan(self.downloads, self.jobs, auto_install=True, install_now=True)
+        return p, org
+
+    def test_install_mods_installs_what_is_there_without_waiting_for_the_rest(self):
+        p, org = self.install_now()
+        self.plugin.ROUND = 1
+        self.still_downloading(self.SKYUI)
+        for _ in range(5):
+            p._poll()
+        self.assertEqual(org.installed, [self.PT2K, self.PATCH, self.USSEP])    # list order, a round at a time
+        self.assertEqual(self.asked, [])
+        self.assertEqual(len(self.reports), 1)
+        self.assertEqual(self.reports[0]["missing"], ["SkyUI_5_2_SE"])
+        self.assertIn(self.status()[1]["id"], self.done())
+        self.assertEqual(self.status()[0]["state"], "done")
+
+    def test_install_mods_works_with_automatic_installing_switched_off_in_mo2(self):
+        p, org = self.install_now(auto_install=False)       # you pressed the button: that's asking
+        p._poll()
+        self.assertEqual(len(org.installed), 4)
+
     # -- MO2's "Quick Install" window (name + OK) for mods without installer options -----------
 
     def test_quick_install_s_window_is_skipped_and_the_list_s_name_is_used(self):

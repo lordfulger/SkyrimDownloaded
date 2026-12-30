@@ -409,6 +409,8 @@ class App(AccountMixin, ManagerMixin, PersistMixin, ListMixin, PlanMixin, ToolsM
         self.stop_btn.pack(side="right")
         self.start_btn = ttk.Button(go, text="Start downloads ▶", command=self.start)
         self.start_btn.pack(side="right", padx=4)
+        self.install_btn = ttk.Button(go, text="Install mods", command=self.install_now)
+        self.install_btn.pack(side="right", padx=(0, 8))
         ttk.Button(go, text="Sort with LOOT", command=self.run_loot).pack(side="right", padx=(0, 8))
         self.update_btn = ttk.Button(go, text="", style="Accent.TButton")  # shown when there's a new version
         self.status_var = tk.StringVar(value="Ready")

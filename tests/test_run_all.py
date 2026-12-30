@@ -101,10 +101,50 @@ class RunAllTests(unittest.TestCase):
             app.show_mo2_installing(force=True)
         self.assertIn("1,200 of 3,751 installed", app.mo2_var.get())
         self.assertIn("waiting for SkyUI_5_2_SE", app.mo2_var.get())
-        app.install_var.set(False)
+        app.install_var.set(False)                          # (Install mods works with that box off)
+        app.show_mo2_installing(force=True)
+        root.update()
+        self.assertTrue(app.mo2_label.winfo_ismapped())
+        app.manager_var.set("vortex")
         app.show_mo2_installing(force=True)
         root.update()
         self.assertFalse(app.mo2_label.winfo_ismapped())
+
+    def test_install_mods_tells_mo2_to_install_what_is_downloaded(self):
+        import json
+        from skyrimdl import mo2addon
+        app, root, inst = self.app("automatic")
+        app.run_all()                                       # downloads the list (installing is off)
+        self.assertTrue(self.pump(root, lambda: app._run_stage == "" and app.run_report is not None))
+        downloads = inst / "dl"
+        plan = json.loads((downloads / mo2addon.PLAN_FILE).read_text())
+        self.assertFalse(plan.get("install_now"))
+        self.assertTrue(app.install_btn.winfo_ismapped())
+        (downloads / "FencesA-2000-1-0.7z").write_bytes(b"not the size Nexus gives for it")
+        app._mo2_addon_ready = lambda target: True
+        del self.boxes[:]
+        with mock.patch.object(messagebox, "askokcancel",
+                               side_effect=lambda *a, **k: self.boxes.append(("askokcancel", a[:2])) or True):
+            app.install_now()
+            self.assertTrue(self.pump(root, lambda: json.loads((downloads / mo2addon.PLAN_FILE).read_text())
+                                      .get("install_now") is True))
+        self.pump(root, lambda: "MO2" in app.status_var.get(), limit=5)
+        new = json.loads((downloads / mo2addon.PLAN_FILE).read_text())
+        self.assertNotEqual(new["id"], plan["id"])
+        self.assertTrue(new["auto_install"])
+        self.assertEqual(len(new["mods"]), len(app.jobs))
+        self.assertIn("in MO2's downloads folder", self.boxes[0][1][1])         # it says how many are there
+        fences = next(j for j in app.jobs if j.option.file_name == "FencesA-2000-1-0.7z")
+        skip = json.loads((downloads / mo2addon.SKIP_FILE).read_text())
+        self.assertEqual((skip["plan"], skip["damaged"]), (new["id"], [fences.option.file_id]))
+        self.assertIn("MO2", app.status_var.get())
+
+    def test_install_mods_explains_itself_for_vortex(self):
+        app, root, inst = self.app("assisted")
+        app.manager_var.set("vortex")
+        app.install_now()
+        self.assertEqual([b[0] for b in self.boxes], ["showinfo"])
+        self.assertIn("Vortex", self.boxes[0][1][1])
 
     def pump(self, root, until, limit=30.0):
         end = time.time() + limit

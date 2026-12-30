@@ -240,9 +240,23 @@ Tick **Install after download** in step 2 and press **Start downloads**. Then:
    - a download that isn't a mod archive (a tool's `.exe`, say) is left in the downloads folder for you to run yourself, and listed in the summary
    - **an installed mod's download is hidden in MO2's Downloads tab** (the file stays; right-click > *Un-Hide All* in that tab brings them back), which keeps MO2 quick with thousands of downloads. Switch: MO2's Settings > Plugins > SkyrimDownloaded Installer > `hide_installed`
    - a download that isn't the size Nexus gives for it is **not** installed by itself (it's probably damaged): delete it in MO2's Downloads tab and download it again
-   - **showing the options window for mods that have installer options (FOMOD)**, so you choose those as you go
+   - **choosing the installer options (FOMOD) for you** with the *Assisted* and *Automatic* methods (see *Installer options* below); with *The original way* each mod's options window appears and you choose as you go
    - **skipping mods that are already installed**, and installing a mod's extra files as separate mods (no merge or replace questions)
 3. The mods then go to the bottom of MO2's left pane **in your list's order, under your list's separators**, and are switched on.
+
+#### Installer options (FOMOD) chosen for you
+
+Many mods come with an installer window: tick the patches for the mods you have, pick a texture size, and so on. With the **Assisted** and **Automatic** methods the add-on fills that window in itself, without showing it:
+
+- **what goes with a mod in your list is ticked, even if that mod isn't installed yet.** An installer normally looks at what is installed right now, so a patch for a mod further down your list would be missed; here the whole list counts: each mod's name, and the plugin, DLL and BSA files its downloads bring (read from Nexus's file lists, which aren't API requests and are kept for a year; the first time takes a few minutes for a long list, shown above the progress bar).
+- where an installer asks for one of several (a texture size, loose files or a BSA, an ESL-flagged plugin), **My setup** decides, the same answers that pick your Nexus files.
+- everything else stays **as the mod's author ticked it**.
+- **Automatic** never shows a window. **Assisted** shows the mod's own window whenever a choice wasn't clear, and you choose there as usual.
+- Anything it can't work out (an installer file it can't read, files the archive doesn't have, an installer that says it isn't for your setup) is left to **MO2's own window**, exactly as before. It never guesses its way past that.
+- The summary at the end says how many were chosen this way, and a file lists **every tick, mod by mod, with the reason**: `%LOCALAPPDATA%\SkyrimDownloaded\mo2-options.txt`. Choices left at the author's default without knowing better are marked `(?)`.
+- It only acts while this add-on installs your list. Mods you install yourself in MO2 show their window as always. Switch: MO2's Settings > Plugins > SkyrimDownloaded Installer > `pick_options`. Turning off *Tick patch files for other mods in my list* in My setup keeps the list out of it.
+
+MO2 has to be restarted once after SkyrimDownloaded updates its add-on (it loads add-ons only when it starts).
 
 **Install mods** (the button next to Start downloads) is for when the files are already downloaded: MO2 installs the ones of your list that are in its downloads folder, now, in your list's order, and skips the ones already installed. Nothing is downloaded, and it doesn't wait for files that aren't there (the summary lists them).
 
@@ -380,7 +394,7 @@ After **Look up mods**, any file on a mod's Files tab that's meant for another m
 - Only one per mod it's for: when the same patch comes in several texture sizes (1K / 2K), only one is ticked - your texture size, else the size of the mod's file you picked.
 - When it's another version of the main file (e.g. "DynDOLOD version" next to "Standard version"), it replaces the main file instead of being ticked as well.
 - A file that only says it's "compatible with" another mod isn't treated as a patch for it.
-- This covers patches that are separate files on Nexus. Options inside a mod's installer window (FOMOD) are chosen when it installs.
+- This covers patches that are separate files on Nexus. Options inside a mod's installer window (FOMOD) are chosen when it installs: in MO2 the add-on ticks the ones for mods in your list (see *Installer options (FOMOD) chosen for you*).
 - Command line: on by default; `--no-auto-patches` turns it off.
 
 ## Compatibility check

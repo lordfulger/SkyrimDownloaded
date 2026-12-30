@@ -1,0 +1,157 @@
+"""The install plan tells the MO2 add-on what the list has, so it can tick installer options."""
+
+import json
+import tempfile
+import threading
+import unittest
+from pathlib import Path
+from types import SimpleNamespace
+
+from skyrimdl import engine, mo2addon
+from skyrimdl.setup import Setup
+
+
+def job(mod_id, title, file_id, preview="", name="Main"):
+    plan = SimpleNamespace(title=title, entry=SimpleNamespace(mod_id=mod_id, section=""))
+    option = SimpleNamespace(file_id=file_id, name=name, file_name=f"{title}-{mod_id}-{file_id}.7z",
+                             raw={"content_preview_link": preview})
+    return SimpleNamespace(plan=plan, option=option)
+
+
+def tree(*paths):
+    root = {"children": []}
+    for path in paths:
+        node = root
+        *folders, name = path.split("/")
+        for folder in folders:
+            child = next((c for c in node["children"] if c["name"] == folder), None)
+            if child is None:
+                child = {"name": folder, "type": "directory", "children": []}
+                node["children"].append(child)
+            node = child
+        node["children"].append({"name": name, "type": "file"})
+    return root
+
+
+PREVIEWS = {
+    "ia": tree("Hothtrooper44_ArmorCompilation.esp", "Hothtrooper44_Armor_Ecksstra.esp",
+               "Hothtrooper44_ArmorCompilation.bsa", "textures/a.dds"),
+    "cs": tree("SKSE/Plugins/CommunityShaders.dll", "SKSE/Plugins/CommunityShaders.ini", "readme.txt"),
+    "patch": tree("fomod/ModuleConfig.xml", "01 Main/IA - Patch.esp"),
+}
+
+
+class KnownTests(unittest.TestCase):
+    def known(self, jobs, **more):
+        self.asked = []
+
+        def fetch(url, cache=None):
+            self.asked.append(url)
+            return PREVIEWS.get(url)
+        return mo2addon.known_mods(jobs, fetch=fetch, **more)
+
+    def test_each_mod_of_the_list_with_the_files_it_brings(self):
+        known = self.known([job(100, "Immersive Armors", 1, "ia"), job(200, "Community Shaders", 2, "cs"),
+                            job(100, "Immersive Armors", 3, "patch", name="Patch")])
+        self.assertEqual(known, [
+            {"id": 100, "name": "Immersive Armors",
+             "files": ["Hothtrooper44_ArmorCompilation.bsa", "Hothtrooper44_ArmorCompilation.esp",
+                       "Hothtrooper44_Armor_Ecksstra.esp", "IA - Patch.esp"]},
+            {"id": 200, "name": "Community Shaders", "files": ["CommunityShaders.dll"]}])
+
+    def test_a_file_nexus_shows_nothing_of_still_counts_by_name(self):
+        known = self.known([job(300, "SkyUI", 5, ""), job(400, "Other", 6, "gone")])
+        self.assertEqual(known, [{"id": 300, "name": "SkyUI", "files": []},
+                                 {"id": 400, "name": "Other", "files": []}])
+        self.assertEqual(self.asked, ["gone"])
+
+    def test_stopping_or_running_out_of_time_leaves_the_names(self):
+        stop = threading.Event()
+        stop.set()
+        jobs = [job(100, "Immersive Armors", 1, "ia")]
+        self.assertEqual(self.known(jobs, cancel=stop), [{"id": 100, "name": "Immersive Armors", "files": []}])
+        self.assertEqual(self.known(jobs, budget=0), [{"id": 100, "name": "Immersive Armors", "files": []}])
+
+    def test_it_says_how_far_it_is(self):
+        seen = []
+        self.known([job(100, "A mod", 1, "ia"), job(200, "B mod", 2, "cs")],
+                   on_progress=lambda done, total: seen.append((done, total)))
+        self.assertEqual(seen[-1], (2, 2))
+
+
+class PlanTests(unittest.TestCase):
+    def setUp(self):
+        self.downloads = Path(tempfile.mkdtemp())
+        self.jobs = [job(100, "Immersive Armors", 1), job(200, "Community Shaders", 2)]
+
+    def plan(self):
+        return json.loads((self.downloads / mo2addon.PLAN_FILE).read_text())
+
+    def test_the_plan_carries_the_setup_and_what_the_list_has(self):
+        known = [{"id": 100, "name": "Immersive Armors", "files": ["x.esp"]}]
+        mo2addon.write_plan(self.downloads, self.jobs, options={"setup": {"when_unsure": "ask"}, "known": known})
+        plan = self.plan()
+        self.assertIs(plan["options"], True)
+        self.assertEqual((plan["setup"], plan["known"]), ({"when_unsure": "ask"}, known))
+
+    def test_without_them_mo2_s_own_windows_stay(self):
+        mo2addon.write_plan(self.downloads, self.jobs)
+        self.assertFalse(self.plan().get("options"))
+        self.assertNotIn("known", self.plan())
+
+    def test_installer_options_for_a_method(self):
+        setup = Setup()
+        self.assertIsNone(mo2addon.installer_options("manual", setup, self.jobs))
+        fetch = lambda url, cache=None: None   # noqa: E731
+        auto = mo2addon.installer_options("automatic", setup, self.jobs, fetch=fetch)
+        self.assertEqual(auto["setup"]["when_unsure"], "default")
+        self.assertEqual([m["name"] for m in auto["known"]], ["Immersive Armors", "Community Shaders"])
+        self.assertEqual(mo2addon.installer_options("assisted", setup, self.jobs, fetch=fetch)["setup"]["when_unsure"],
+                         "ask")
+
+
+class Manager:
+    name = "Mod Organizer 2"
+
+    def __init__(self):
+        self.prepared = []
+
+    def prepare(self, jobs, install=False, now=False, options=None):
+        self.prepared.append(options)
+        return list(jobs)
+
+    def wrong_size(self, option):
+        return None
+
+    def existing(self, option):
+        return Path("there.7z")
+
+    def gave_up(self, job):
+        pass
+
+
+class RunnerTests(unittest.TestCase):
+    def jobs(self):
+        return [engine.Job(plan=j.plan, option=j.option) for j in [job(100, "Immersive Armors", 1)]]
+
+    def runner(self, options):
+        self.manager = Manager()
+        runner = engine.Runner(None, self.manager, mode="handoff", options=options)
+        runner._set_separators = lambda jobs: None
+        return runner
+
+    def test_the_run_hands_them_to_the_manager(self):
+        asked = []
+        runner = self.runner(lambda jobs: asked.append(len(jobs)) or {"setup": {}, "known": []})
+        runner.install_only(self.jobs())
+        self.assertEqual((asked, self.manager.prepared), ([1], [{"setup": {}, "known": []}]))
+
+    def test_trouble_with_them_doesnt_stop_the_run(self):
+        runner = self.runner(lambda jobs: 1 / 0)
+        with self.assertLogs("skyrimdl", "ERROR"):
+            runner.install_only(self.jobs())
+        self.assertEqual(self.manager.prepared, [None])
+
+
+if __name__ == "__main__":
+    unittest.main()

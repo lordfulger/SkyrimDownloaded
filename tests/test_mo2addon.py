@@ -34,8 +34,28 @@ def fake_mobase():
     class PluginSetting:
         def __init__(self, *a):
             self.args = a
+    class IPluginInstallerSimple:
+        def __init__(self):
+            self.manager = None
+
+        def _manager(self):
+            return self.manager
+
+    class InstallResult:
+        SUCCESS, FAILED, CANCELED, MANUAL_REQUESTED, NOT_ATTEMPTED = range(5)
+
+    class PluginState:
+        MISSING, INACTIVE, ACTIVE = range(3)
+
+    class IFileTree:
+        CONTINUE, STOP, SKIP = range(3)
+
+        class InsertPolicy:
+            FAIL_IF_EXISTS, REPLACE, MERGE = range(3)
     m.IPluginTool, m.ReleaseType, m.VersionInfo = IPluginTool, ReleaseType, VersionInfo
     m.GuessedString, m.PluginSetting = GuessedString, PluginSetting
+    m.IPluginInstallerSimple, m.InstallResult, m.PluginState, m.IFileTree = (
+        IPluginInstallerSimple, InstallResult, PluginState, IFileTree)
     return m
 
 
@@ -211,7 +231,7 @@ class AddonTests(unittest.TestCase):
         self.assertEqual(plan["mods"][0]["separator"], "01 - TEXTURES")
         org = FakeOrganizer(self.downloads)
         org.settings["while_downloading"] = False           # install at the end, as before 1.19
-        p = self.plugin.createPlugin()
+        p = self.plugin.createPlugins()[0]
         p.init(org)
         reports = []
         p._report = reports.append
@@ -242,7 +262,7 @@ class AddonTests(unittest.TestCase):
         self.jobs = self.download_list(auto=True)
         org = FakeOrganizer(self.downloads, cancel=cancel)
         org.settings.update(settings)
-        p = self.plugin.createPlugin()
+        p = self.plugin.createPlugins()[0]
         p.init(org)
         self.reports, self.asked = [], []
         p._report = self.reports.append
@@ -723,7 +743,7 @@ class AddonTests(unittest.TestCase):
         self.assertEqual(org.installed, [self.PT2K, self.PATCH, self.SKYUI, self.USSEP])
 
     def test_plugin_metadata_and_install_into_mo2(self):
-        p = self.plugin.createPlugin()
+        p = self.plugin.createPlugins()[0]
         self.assertEqual(p.displayName(), "SkyrimDownloaded: install downloaded mods")
         self.assertTrue(p.init(object()))
         mo2 = self.tmp / "MO2"
@@ -740,6 +760,54 @@ class AddonTests(unittest.TestCase):
         self.assertTrue(mo2addon.addon_out_of_date(mo2 / "ModOrganizer.exe"))
         where.unlink()
         self.assertFalse(mo2addon.addon_out_of_date(mo2 / "ModOrganizer.exe"))
+
+    # -- installer options: the options installer is on only during this add-on's own run --
+
+    def test_options_are_picked_only_while_the_add_on_installs(self):
+        p, org = self.auto()
+        path = self.downloads / mo2addon.PLAN_FILE
+        plan = json.loads(path.read_text())
+        plan.update(options=True, setup={}, known=[{"id": 1, "name": "Immersive Armors", "files": []}],
+                    status=str(self.tmp / "mo2-installing.json"))
+        path.write_text(json.dumps(plan))
+        during = []
+        install = org.installMod
+        org.installMod = lambda path, name: during.append(self.plugin.PICKING["on"]) or install(path, name)
+        p._poll()
+        self.assertEqual(during, [True, True, True, True])
+        self.assertFalse(self.plugin.PICKING["on"])
+
+    def test_the_report_says_what_was_picked(self):
+        p, org = self.auto()
+        path = self.downloads / mo2addon.PLAN_FILE
+        plan = json.loads(path.read_text())
+        plan.update(options=True, setup={}, known=[], status=str(self.tmp / "mo2-installing.json"))
+        path.write_text(json.dumps(plan))
+        install = org.installMod
+
+        def with_options(path, name):
+            self.plugin._note(name, "picked", patches=2, unsure=["Look: couldn't tell"])
+            self.plugin._note(name + " B", "window", why="its installer file can't be read")
+            return install(path, name)
+        org.installMod = with_options
+        del p._report                       # the real one, with its message box caught
+        said = []
+        self.plugin.QMessageBox = types.SimpleNamespace(information=lambda parent, title, text: said.append(text))
+        p._poll()
+        self.assertEqual(len(said), 1)
+        self.assertIn("Installer options chosen without a window for 4 mod(s): 8 ticked because they go with mods "
+                      "in your list, 4 choice(s) left as the author set them.", said[0])
+        self.assertIn("MO2's own installer window was used for 4", said[0])
+        self.assertIn("mo2-options.txt", said[0])
+        self.assertEqual(self.plugin.PICKING["notes"], [])
+
+    def test_a_plan_without_options_leaves_installers_to_mo2(self):
+        p, org = self.auto()
+        during = []
+        install = org.installMod
+        org.installMod = lambda path, name: during.append(self.plugin.PICKING["on"]) or install(path, name)
+        p._poll()
+        self.assertEqual(during, [False, False, False, False])
 
 
 if __name__ == "__main__":

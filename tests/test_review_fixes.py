@@ -126,12 +126,13 @@ class ReviewFixTests(unittest.TestCase):
 
 class AddonFixTests(unittest.TestCase):
     def test_unfinished_downloads_dont_count(self):
-        ns = {}
+        import sys
         from skyrimdl import mo2addon
-        src = mo2addon.PLUGIN_SOURCE
-        start = src.index("def meta_index(downloads):")
-        end = src.index("\ndef ", start + 10)
-        exec("import os, configparser\n" + src[start:end], ns)
+        from tests.test_mo2addon import fake_mobase
+        sys.modules["mobase"] = fake_mobase()
+        self.addCleanup(sys.modules.pop, "mobase", None)
+        ns = {}
+        exec(compile(mo2addon.PLUGIN_SOURCE, "SkyrimDownloaded.py", "exec"), ns)
         with tempfile.TemporaryDirectory() as tmp:
             d = Path(tmp)
             for name, extra in (("a.7z", ""), ("b.7z.unfinished", ""), ("c.7z", "paused=true\n")):

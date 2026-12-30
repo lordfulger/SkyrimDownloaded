@@ -232,8 +232,9 @@ Many mods offer separate files for different versions of the game. SSE Engine Fi
 Tick **Install after download** in step 2 and press **Start downloads**. Then:
 
 1. Each file is sent to MO2 in your list's order, and MO2 downloads it with your Nexus login. (Or SkyrimDownloaded downloads it, in "Download here" mode.)
-2. Once everything has arrived, the **SkyrimDownloaded add-on** inside MO2 installs it all by itself:
-   - **in your list's order**, even if MO2 finished the downloads in a different order
+2. The **SkyrimDownloaded add-on** inside MO2 installs them by itself **while the rest still downloads**:
+   - **in your list's order**: a mod is installed as soon as it and everything above it in the list has arrived, even if MO2 finished the downloads in a different order. One big download near the top holds up the mods below it until it's in.
+   - a download that failed doesn't hold up the rest: SkyrimDownloaded tells the add-on it isn't coming
    - **showing the options window for mods that have installer options (FOMOD)**, so you choose those as you go
    - **skipping mods that are already installed**, and installing a mod's extra files as separate mods (no merge or replace questions)
 3. The mods then go to the bottom of MO2's left pane **in your list's order, under your list's separators**, and are switched on.
@@ -254,7 +255,11 @@ Missing separators are created. Stage 4 shows the same headings, and **Share…*
 **The first time:** MO2 needs the add-on. **Start downloads** offers to add it (or use **Add installer to MO2**), and MO2 has to be restarted once after that. Keep MO2 open while it downloads and installs.
 
 **Good to know:**
-- If some downloads haven't arrived after 10 minutes, the add-on asks whether to install the ones that have.
+- When the last download is in, MO2 shows a summary (installed, already installed, not installed).
+- If nothing new has arrived for 10 minutes and some downloads are still missing, the add-on asks whether to install the ones that have arrived.
+- An install you cancel isn't tried again by itself; **Tools → SkyrimDownloaded: install downloaded mods** tries it again.
+- To install only once everything has arrived, as before 1.19: in MO2, **Settings → Plugins → SkyrimDownloaded Installer → while_downloading** = false.
+- **MO2 needs the new add-on for this:** after updating SkyrimDownloaded, **Start downloads** offers to update the add-on in MO2, and MO2 has to be restarted once.
 - You can switch automatic installing off in MO2: **Settings → Plugins → SkyrimDownloaded Installer → auto_install**.
 - In MO2, **Tools** (the puzzle-piece button) → **SkyrimDownloaded: install downloaded mods** runs it by hand.
 - To skip the name question for mods without an installer, set **Settings → Plugins → Simple Installer → silent** to true in MO2.

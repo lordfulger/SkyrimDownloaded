@@ -1,4 +1,5 @@
 import json
+import os
 import sys
 import tempfile
 import types
@@ -133,7 +134,7 @@ class AddonTests(unittest.TestCase):
         inst = self.tmp / "inst"
         inst.mkdir()
         (inst / "ModOrganizer.ini").write_text("[Settings]\ndownload_directory=%BASE_DIR%/downloads\n")
-        target = MO2Target("skyrimspecialedition", instance=inst)
+        target = self.target = MO2Target("skyrimspecialedition", instance=inst)
         with FakeNexus() as fake:
             client = NexusClient(GOOD_KEY, base_url=fake.base)
             client.validate()
@@ -199,6 +200,7 @@ class AddonTests(unittest.TestCase):
         self.assertTrue(plan["auto_install"])
         self.assertEqual(plan["mods"][0]["separator"], "01 - TEXTURES")
         org = FakeOrganizer(self.downloads)
+        org.settings["while_downloading"] = False           # install at the end, as before 1.19
         p = self.plugin.createPlugin()
         p.init(org)
         reports = []
@@ -220,6 +222,191 @@ class AddonTests(unittest.TestCase):
         self.download_list_again = None
         self.assertIsNone(p.check_auto(now=3000))
 
+    # -- installing while the rest downloads, in list order ---------------------------
+
+    PT2K, PATCH = "Pretty Textures 2K-1000-2-0.7z", "Patch-1000-1-1.zip"
+    SKYUI, USSEP = "SkyUI_5_2_SE-12604-5-2SE.7z", "USSEP-266-4-3-2.7z"
+
+    def auto(self, cancel=(), say=True, **settings):
+        """The add-on in an MO2 where the list has just been downloaded with installing on."""
+        self.jobs = self.download_list(auto=True)
+        org = FakeOrganizer(self.downloads, cancel=cancel)
+        org.settings.update(settings)
+        p = self.plugin.createPlugin()
+        p.init(org)
+        self.reports, self.asked = [], []
+        p._report = self.reports.append
+        p._ask = lambda text: self.asked.append(text) or say
+        return p, org
+
+    def still_downloading(self, archive):
+        path = self.downloads / archive
+        path.rename(path.with_name(archive + ".unfinished"))
+        meta = path.with_name(archive + ".meta")
+        meta.rename(path.with_name(archive + ".unfinished.meta"))
+
+    def arrives(self, archive):
+        path = self.downloads / archive
+        path.with_name(archive + ".unfinished").rename(path)
+        path.with_name(archive + ".unfinished.meta").rename(path.with_name(archive + ".meta"))
+
+    def done(self):
+        return self.plugin.done_plans(str(self.downloads))
+
+    def test_installs_in_list_order_while_the_rest_downloads(self):
+        p, org = self.auto()
+        self.still_downloading(self.SKYUI)                  # the third of four
+        self.assertEqual(p.check_auto(), "some")
+        p._poll()
+        self.assertEqual(org.installed, [self.PT2K, self.PATCH])        # what's above it, in order
+        pt2k, patch = "Pretty Textures - Pretty Textures 2K", "Pretty Textures - USSEP Patch, for real"
+        self.assertEqual(org.list.order, ["01 - TEXTURES_separator", pt2k, patch])
+        self.assertEqual(org.list.active, {pt2k, patch})
+        self.assertEqual((self.reports, self.done()), ([], set()))      # not finished: no summary yet
+        self.assertIsNone(p.check_auto())                       # nothing new to do
+        p._poll()
+        self.assertEqual(len(org.installed), 2)
+        # The slow one arrives: the rest is installed, the summary counts all four, and it's done.
+        self.arrives(self.SKYUI)
+        self.assertEqual(p.check_auto(), "install")
+        p._poll()
+        self.assertEqual(org.installed, [self.PT2K, self.PATCH, self.SKYUI, self.USSEP])
+        self.assertEqual(org.list.order, ["01 - TEXTURES_separator", pt2k, patch, "02 - INTERFACE_separator",
+                                          "SkyUI", "Unofficial Skyrim Special Edition Patch"])
+        self.assertEqual(len(self.reports), 1)
+        self.assertEqual(sorted(self.reports[0]["installed"]), sorted([self.PT2K, self.PATCH, self.SKYUI, self.USSEP]))
+        self.assertEqual(self.reports[0]["skipped"], [])
+        self.assertEqual(len(self.done()), 1)
+        self.assertIsNone(p.check_auto())
+
+    def test_a_download_on_its_way_holds_up_everything_below_it(self):
+        p, org = self.auto()
+        self.still_downloading(self.PT2K)                   # the first in the list
+        self.assertIsNone(p.check_auto())
+        p._poll()
+        self.assertEqual(org.installed, [])
+
+    def test_a_download_the_app_gave_up_on_doesnt_hold_up_the_rest(self):
+        p, org = self.auto()
+        (self.downloads / self.PT2K).unlink()               # Nexus never served it
+        (self.downloads / (self.PT2K + ".meta")).unlink()
+        self.still_downloading(self.SKYUI)
+        self.assertIsNone(p.check_auto())
+        self.target.gave_up(self.jobs[0])                   # ... and SkyrimDownloaded marked it failed
+        self.assertEqual(p.check_auto(), "some")
+        p._poll()
+        self.assertEqual(org.installed, [self.PATCH])
+        self.arrives(self.SKYUI)
+        self.assertEqual(p.check_auto(), "install")  # nothing else is coming
+        p._poll()
+        self.assertEqual(org.installed, [self.PATCH, self.SKYUI, self.USSEP])
+        self.assertEqual(self.reports[0]["missing"], ["Pretty Textures 2K"])
+        self.assertEqual(len(self.done()), 1)
+
+    def test_what_another_run_gave_up_on_is_ignored(self):
+        p, org = self.auto()
+        (self.downloads / self.plugin.SKIP_FILE).write_text(json.dumps({"plan": "an older run", "files": [202]}))
+        self.still_downloading(self.PT2K)
+        self.assertIsNone(p.check_auto())
+
+    def test_a_cancelled_install_isnt_tried_again(self):
+        p, org = self.auto(cancel={self.PT2K})
+        self.still_downloading(self.SKYUI)
+        p._poll()
+        self.assertEqual(org.installed, [self.PT2K, self.PATCH])        # asked, carried on
+        self.assertEqual(len(self.asked), 1)
+        self.assertIsNone(p.check_auto())
+        p._poll()
+        self.arrives(self.SKYUI)
+        p._poll()
+        self.assertEqual(org.installed.count(self.PT2K), 1)             # also not at the end
+        self.assertEqual(len(self.asked), 1)
+        self.assertEqual(self.reports[0]["failed"], [self.PT2K])
+        self.assertEqual(sorted(self.reports[0]["installed"]), sorted([self.PATCH, self.SKYUI, self.USSEP]))
+
+    def test_saying_no_after_a_cancelled_install_stops_it(self):
+        p, org = self.auto(cancel={self.PT2K}, say=False)
+        self.still_downloading(self.SKYUI)
+        p._poll()
+        self.assertEqual(org.installed, [self.PT2K])
+        self.assertEqual(len(self.reports), 1)
+        self.assertEqual(len(self.done()), 1)
+        self.arrives(self.SKYUI)
+        self.assertIsNone(p.check_auto())
+
+    def test_an_install_that_errors_counts_as_failed_and_the_rest_goes_on(self):
+        p, org = self.auto()
+        real = org.installMod
+
+        def install(path, name):
+            if Path(path).name == self.PT2K:
+                org.installed.append(self.PT2K)
+                raise RuntimeError("the archive is broken")
+            return real(path, name)
+        org.installMod = install
+        p._poll()
+        self.assertEqual(org.installed, [self.PT2K, self.PATCH, self.SKYUI, self.USSEP])
+        self.assertEqual(self.reports[0]["failed"], [self.PT2K])
+
+    def test_a_round_that_breaks_isnt_repeated_every_few_seconds(self):
+        p, org = self.auto()
+        self.still_downloading(self.SKYUI)
+        calls = []
+        self.plugin.run = lambda *a, **k: calls.append(1) and {}["broken"]
+        p._poll()
+        p._poll()
+        self.assertEqual(len(calls), 1)
+        self.assertIsNone(p.check_auto())
+
+    def test_the_tools_menu_tries_a_cancelled_install_again(self):
+        p, org = self.auto(cancel={self.PT2K})
+        self.still_downloading(self.SKYUI)
+        p._poll()
+        org.cancel.clear()
+        p.display()
+        self.assertEqual(org.installed.count(self.PT2K), 2)
+
+    def test_a_download_mo2_hid_after_installing_it_doesnt_hold_up_the_rest(self):
+        # MO2's "hide downloads after installation" marks the download's .meta removed=true.
+        p, org = self.auto()
+        plan_file = self.downloads / mo2addon.PLAN_FILE     # MO2 saved them under other names than
+        plan = json.loads(plan_file.read_text())            # Nexus gave: only the .meta says what's what
+        for mod in plan["mods"]:
+            mod["archive"] = "as Nexus named it " + mod["archive"]
+        plan_file.write_text(json.dumps(plan))
+        self.still_downloading(self.SKYUI)
+        p._poll()
+        for archive in (self.PT2K, self.PATCH):
+            meta = self.downloads / (archive + ".meta")
+            meta.write_text(meta.read_text() + "\nremoved=true\n")
+        self.assertIsNone(p.check_auto())                   # still waiting for SkyUI, nothing else
+        self.arrives(self.SKYUI)
+        self.assertEqual(p.check_auto(), "install")
+        p._poll()
+        self.assertEqual(org.installed, [self.PT2K, self.PATCH, self.SKYUI, self.USSEP])
+        self.assertEqual(self.reports[0]["missing"], [])
+        # A download you hid yourself (never installed) is left alone, as before.
+        steps = self.plugin.make_steps(FakeOrganizer(self.downloads), str(self.downloads),
+                                       self.plugin.read_plan(str(self.downloads)))
+        self.assertEqual([s[1] for s in steps[:2]], [None, None])
+
+    def test_downloads_that_didnt_change_arent_read_again(self):
+        self.download_list()
+        opened = []
+
+        def counting(path, *args, **kwargs):
+            opened.append(os.path.basename(str(path)))
+            return open(path, *args, **kwargs)
+        self.plugin.open = counting
+        first = self.plugin.meta_index(str(self.downloads))
+        self.assertEqual(len(opened), 4)
+        self.assertEqual(self.plugin.meta_index(str(self.downloads)), first)
+        self.assertEqual(len(opened), 4)                    # 3,000 downloads, looked at every few seconds
+        meta = self.downloads / (self.SKYUI + ".meta")
+        meta.write_text(meta.read_text() + "\npaused=true\n")
+        self.assertNotIn((12604, 101), self.plugin.meta_index(str(self.downloads)))
+        self.assertEqual(opened[4:], [self.SKYUI + ".meta"])
+
     def test_plugin_metadata_and_install_into_mo2(self):
         p = self.plugin.createPlugin()
         self.assertEqual(p.displayName(), "SkyrimDownloaded: install downloaded mods")
@@ -231,6 +418,13 @@ class AddonTests(unittest.TestCase):
         where = mo2addon.install_addon(mo2 / "ModOrganizer.exe")
         self.assertEqual(where, mo2 / "plugins" / "SkyrimDownloaded.py")
         self.assertTrue(mo2addon.addon_installed(mo2 / "ModOrganizer.exe"))
+        # An add-on from an older SkyrimDownloaded: there, but to be updated.
+        self.assertFalse(mo2addon.addon_out_of_date(mo2 / "ModOrganizer.exe"))
+        where.write_text("# the add-on of an older version", encoding="utf-8")
+        self.assertFalse(mo2addon.addon_installed(mo2 / "ModOrganizer.exe"))
+        self.assertTrue(mo2addon.addon_out_of_date(mo2 / "ModOrganizer.exe"))
+        where.unlink()
+        self.assertFalse(mo2addon.addon_out_of_date(mo2 / "ModOrganizer.exe"))
 
 
 if __name__ == "__main__":

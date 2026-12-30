@@ -41,9 +41,10 @@ class DownloadMixin:
             if target.name == "Vortex":
                 how = " and installs it (you'll see installer options there)." if self.install_var.get() else "."
             elif mo2_auto:
-                how = (". Once they've all arrived, the SkyrimDownloaded add-on in MO2 installs them in your "
-                       "list's order, puts them under the list's separators and switches them on. Mods with "
-                       "installer options show their options window as they install.")
+                how = (". The SkyrimDownloaded add-on in MO2 installs them while the rest still downloads, in "
+                       "your list's order: each mod as soon as it and everything above it has arrived. It puts "
+                       "them under the list's separators and switches them on. Mods with installer options "
+                       "show their options window as they install.")
             else:
                 how = "."
             if not self._ask(
@@ -148,9 +149,13 @@ class DownloadMixin:
             return False
         if mo2addon.addon_installed(exe):
             return True
-        if not messagebox.askyesno(
-                "Install in MO2", "Installing in MO2 is done by the SkyrimDownloaded add-on, which isn't in "
-                "MO2 yet. Add it now?\n\n(MO2 has to be restarted once after adding it.)", parent=self._parent()):
+        if mo2addon.addon_out_of_date(exe):
+            question = ("The SkyrimDownloaded add-on in MO2 is from another version of SkyrimDownloaded. "
+                        "Update it now?\n\n(MO2 has to be restarted once after updating it.)")
+        else:
+            question = ("Installing in MO2 is done by the SkyrimDownloaded add-on, which isn't in "
+                        "MO2 yet. Add it now?\n\n(MO2 has to be restarted once after adding it.)")
+        if not messagebox.askyesno("Install in MO2", question, parent=self._parent()):
             return False
         try:
             mo2addon.install_addon(exe)
@@ -206,8 +211,8 @@ class DownloadMixin:
         if failed:
             msg += "\n\nThese didn't work:\n" + "\n".join(f"• {j.label}: {j.note}" for j in failed[:15])
         if self.manager_var.get() == "mo2" and self.install_var.get() and (counts.get(DONE) or counts.get(SENT)):
-            msg += ("\n\nMO2 installs them by itself once they've all downloaded, in your list's order "
-                    "with its separators. Keep MO2 open.")
+            msg += ("\n\nMO2 installs them by itself as they arrive, in your list's order with its "
+                    "separators, and shows a summary when the last one is in. Keep MO2 open.")
         elif self.manager_var.get() == "mo2" and (counts.get(DONE) or counts.get(SENT)):
             msg += ("\n\nTo install them all in your list's order: in MO2, Tools (puzzle piece) > "
                     "\"SkyrimDownloaded: install downloaded mods\"" + ("" if self.addon_btn.cget("text").endswith("\u2713")

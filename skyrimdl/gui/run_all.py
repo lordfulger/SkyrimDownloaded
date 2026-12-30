@@ -157,7 +157,7 @@ class RunMixin:
             lines.append(self._run_info)
         if jobs and self.install_var.get() and (counts.get(DONE) or counts.get(SENT)):
             if self.manager_var.get() == "mo2":
-                lines.append("MO2 installs them by itself once they've all arrived, in your list's order. Keep MO2 "
+                lines.append("MO2 installs them by itself as they arrive, in your list's order. Keep MO2 "
                              "open. MO2 will still show its own windows for mods with installer options.")
             else:
                 lines.append("Vortex installs them as they arrive (you'll see installer options there).")

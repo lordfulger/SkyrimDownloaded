@@ -134,11 +134,18 @@ def write_plan(downloads: Path, jobs, auto_install: bool = False) -> Path:
     per_mod: dict[int, int] = {}
     for job in jobs:
         per_mod[id(job.plan)] = per_mod.get(id(job.plan), 0) + 1
-    mods = []
+    mods, taken = [], set()
     for job in plan_order(list(jobs)):
         # A mod with several files (e.g. main file + patch) becomes one MO2 mod per file,
         # so installing the second doesn't ask to merge/replace the first.
         name = job.plan.title if per_mod[id(job.plan)] == 1 else f"{job.plan.title} - {job.option.name}"
+        # Each gets a name of its own: MO2 installs under it without asking (two mods with one
+        # name would make it ask whether to merge or replace).
+        for more in (f" ({job.plan.entry.mod_id})", f" ({job.plan.entry.mod_id}-{job.option.file_id})"):
+            if name.lower() not in taken:
+                break
+            name += more
+        taken.add(name.lower())
         mods.append({
             "name": name,
             "mod_id": job.plan.entry.mod_id,
@@ -240,6 +247,7 @@ STATE_FILE = "SkyrimDownloaded-install.state.json"
 SEPARATOR = "_separator"
 WAIT_BEFORE_ASKING = 10 * 60  # seconds without a new download before asking about missing ones
 ARCHIVES = (".7z", ".zip", ".rar", ".fomod", ".001", ".omod")   # what MO2's installers take
+QUICK_INSTALL = ("Simple Installer", "silent")   # MO2's own installer for mods without options
 ROUND = 25          # mods installed in one go while downloading; then the downloads are looked at again
 LOOK_AGAIN = 15     # with nothing new in the folder, still work it all out every this many looks
 
@@ -671,6 +679,21 @@ class SkyrimDownloadedInstaller(mobase.IPluginTool):
         tried = self._tried.get(plan_id) or ()
         return [s for s in steps if not (s[1] and (s[1].lower() in tried or not installable(s[1])))]
 
+    def _skip_quick_install(self):
+        """Turn off MO2's Quick Install window (a name and OK) for these installs: the name in
+        its box is the one from the list anyway. True when it was switched and has to be put back."""
+        try:
+            wanted = self._organizer.pluginSetting(self.name(), "quick_install")
+            if not (wanted is None or bool(wanted)):
+                return False
+            was = self._organizer.pluginSetting(*QUICK_INSTALL)
+            if was is None or str(was).lower() not in ("false", "0"):
+                return False            # already off, or this MO2 has no such setting
+            self._organizer.setPluginSetting(QUICK_INSTALL[0], QUICK_INSTALL[1], True)
+            return True
+        except Exception:
+            return False
+
     def _hide_installed(self):
         try:
             value = self._organizer.pluginSetting(self.name(), "hide_installed")
@@ -805,8 +828,16 @@ class SkyrimDownloadedInstaller(mobase.IPluginTool):
                           **dict(counts, installed=done[0]))
                 done[0] += 1
 
-            result = run(self._organizer, downloads, steps, ask_continue=self._ask, finish=finish,
-                         on_install=on_install, hide=self._hide_installed())
+            switched = self._skip_quick_install()
+            try:
+                result = run(self._organizer, downloads, steps, ask_continue=self._ask, finish=finish,
+                             on_install=on_install, hide=self._hide_installed())
+            finally:
+                if switched:            # installs you start yourself in MO2 show it as before
+                    try:
+                        self._organizer.setPluginSetting(QUICK_INSTALL[0], QUICK_INSTALL[1], False)
+                    except Exception:
+                        pass
             self._looked = None
             self._tried.setdefault(plan_id, set()).update(a.lower() for a in result["failed"])
             tally = self._tally.setdefault(plan_id, {"installed": [], "failed": []})
@@ -863,6 +894,9 @@ class SkyrimDownloadedInstaller(mobase.IPluginTool):
                     mobase.PluginSetting("while_downloading", "Install while the rest still downloads: each mod "
                                          "as soon as it and everything above it in your list has arrived "
                                          "(off: once they've all arrived)", True),
+                    mobase.PluginSetting("quick_install", "Skip MO2's Quick Install window (a name and OK) for "
+                                         "mods without installer options: the name from your list is used",
+                                         True),
                     mobase.PluginSetting("hide_installed", "Hide a download in the Downloads tab once its mod "
                                          "is installed (the file stays; Un-Hide All brings it back)", True)]
         except Exception:

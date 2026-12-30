@@ -36,7 +36,7 @@ Download `SkyrimDownloadedSetup.exe` from the [latest release](https://github.co
 - It installs for your Windows user only (in `%LOCALAPPDATA%\Programs\SkyrimDownloaded`), so **no admin rights** are needed. To install for everyone on the PC, pick that when the installer asks.
 - You get a **Start menu** entry, and a desktop shortcut if you tick it.
 - It **starts faster** than the single .exe (nothing to unpack each time).
-- **Updates install themselves:** when there's a new version, the app downloads the new installer, closes, updates and opens again.
+- **Updates install themselves:** when there's a new version, the app downloads the new installer, closes, updates and opens again. The update goes over the folder the app is running from, so it keeps working after you move that folder somewhere else (the Start menu shortcut is pointed at the new place by the next update).
 - Uninstall it from **Windows Settings → Apps → Installed apps** like any other program. Your settings, lists and login (in `%APPDATA%\SkyrimDownloaded`) are kept.
 
 Already using the single .exe? **Help ▾ → Install on this PC** does it for you.

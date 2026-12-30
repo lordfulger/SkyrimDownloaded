@@ -164,6 +164,9 @@ rem SkyrimDownloaded updater: wait for the app to close, then run the new instal
 set "SETUP=%~1"
 set "PID=%~2"
 set "APP=%~4"
+rem The folder the app runs from now. Without it the installer goes where it installed last
+rem time, which is the wrong place once the folder has been moved.
+set "DIR=%~5"
 set /a TRIES=0
 :wait
 tasklist /FI "PID eq %PID%" 2>nul | find "%PID%" >nul
@@ -174,7 +177,7 @@ ping -n 2 127.0.0.1 >nul
 goto wait
 :run
 if "%~3"=="silent" (
-  "%SETUP%" /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /NOCANCEL
+  "%SETUP%" /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /NOCANCEL /DIR="%DIR%"
   if not "%APP%"=="" start "" "%APP%"
 ) else (
   "%SETUP%"
@@ -185,13 +188,15 @@ del "%~f0" >nul 2>&1
 
 
 def start_install(setup: Path, pid: int, *, silent: bool = True):
-    """Run the installer once this app has closed. Silent for updates (the installer
-    reopens the app when it's done); with its windows for a first install."""
+    """Run the installer once this app has closed. Silent for updates: it installs over the
+    folder this app runs from (not where it was installed first - the folder may have been
+    moved) and the app is reopened when it's done. With its windows for a first install."""
     script = Path(tempfile.gettempdir()) / f"skyrimdl-install-{pid}.cmd"
     script.write_text(INSTALL_SCRIPT.replace("\n", "\r\n"), encoding="ascii")
     flags = 0x08000000 | 0x00000200  # CREATE_NO_WINDOW | CREATE_NEW_PROCESS_GROUP
     app = running_exe() if silent else None  # reopened once the silent update is done
-    inner = f'"{script}" "{setup}" {int(pid)} ' + ("silent" if silent else "manual") + (f' "{app}"' if app else "")
+    inner = f'"{script}" "{setup}" {int(pid)} ' + ("silent" if silent else "manual") \
+        + (f' "{app}" "{app.parent}"' if app else "")
     return subprocess.Popen(f'cmd.exe /d /s /c "{inner}"', close_fds=True, env=clean_env(),
                             creationflags=flags if sys.platform == "win32" else 0)
 

@@ -60,30 +60,34 @@ class Target:
     def partial_dir(self) -> Path:
         return self.downloads_dir() / PARTIAL_DIR_NAME
 
-    def existing(self, option: FileOption) -> Path | None:
-        """The archive if it's already in the downloads folder (same size)."""
+    def find_download(self, option: FileOption) -> tuple[Path | None, Path | None]:
+        """This file in the downloads folder: (the finished archive, the part still downloading)."""
         try:
             folder = self.downloads_dir()
         except ManagerError:
-            return None
+            return None, None
         from ..downloader import safe_file_name
-        path = folder / safe_file_name(option.file_name)
-        if path.is_file() and option.size_matches(path.stat().st_size):
-            return path
-        return None
+        name = safe_file_name(option.file_name)
+        done, part = folder / name, folder / (name + ".unfinished")
+        return (done if done.is_file() else None), (part if part.is_file() else None)
+
+    def _sized(self, option: FileOption) -> tuple[Path | None, bool]:
+        done = self.find_download(option)[0]
+        try:
+            return done, bool(done) and option.size_matches(done.stat().st_size)
+        except OSError:
+            return None, False
+
+    def existing(self, option: FileOption) -> Path | None:
+        """The archive if it's already in the downloads folder (same size)."""
+        done, right = self._sized(option)
+        return done if right else None
 
     def wrong_size(self, option: FileOption) -> Path | None:
         """The archive if it's in the downloads folder but isn't the size Nexus gives for it
         (a download that went wrong: the manager would only ask whether to download it again)."""
-        try:
-            folder = self.downloads_dir()
-        except ManagerError:
-            return None
-        from ..downloader import safe_file_name
-        path = folder / safe_file_name(option.file_name)
-        if path.is_file() and not option.size_matches(path.stat().st_size):
-            return path
-        return None
+        done, right = self._sized(option)
+        return done if done and not right else None
 
     def problems(self, mode: str) -> list[str]:
         """Things to fix before starting (missing folders, missing exe...)."""
@@ -118,8 +122,9 @@ class Target:
         self._launch(self.handoff_args(url, install))
         return False
 
-    def prepare(self, jobs, install: bool = False) -> None:
-        """Called before downloads start (MO2 writes its install plan here)."""
+    def prepare(self, jobs, install: bool = False):
+        """Called before downloads start (MO2 writes its install plan here). May return the
+        jobs in the order the manager will install them in."""
 
     def gave_up(self, job) -> None:
         """Called when a file's download failed for good (MO2's installer stops waiting for it)."""
@@ -153,17 +158,12 @@ class Target:
     def download_state(self, option: FileOption) -> str:
         """Where the manager is with a file it was sent: "done" (in the downloads folder),
         "downloading" (an .unfinished file is there) or "" (not started yet / not seen)."""
-        try:
-            folder = self.downloads_dir()
-        except ManagerError:
-            return ""
-        from ..downloader import safe_file_name
-        name = safe_file_name(option.file_name)
-        if (folder / (name + ".unfinished")).exists():
+        done, right = self._sized(option)
+        if right:
+            return "done"       # whatever else is next to it (a second copy that got stuck, say)
+        if self.find_download(option)[1]:
             return "downloading"
-        if (folder / name).is_file():
-            return "done"
-        return ""
+        return "done" if done else ""
 
 
 def process_running(image: str) -> bool | None:

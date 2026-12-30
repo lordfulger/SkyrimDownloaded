@@ -235,9 +235,15 @@ Tick **Install after download** in step 2 and press **Start downloads**. Then:
 2. The **SkyrimDownloaded add-on** inside MO2 installs them by itself **while the rest still downloads**:
    - **in your list's order**: a mod is installed as soon as it and everything above it in the list has arrived, even if MO2 finished the downloads in a different order. One big download near the top holds up the mods below it until it's in.
    - a download that failed doesn't hold up the rest: SkyrimDownloaded tells the add-on it isn't coming
+   - a few at a time (25), so MO2 stays usable, and the links go out in the order MO2 installs in
+   - a download that isn't the size Nexus gives for it is **not** installed by itself (it's probably damaged): delete it in MO2's Downloads tab and download it again
    - **showing the options window for mods that have installer options (FOMOD)**, so you choose those as you go
    - **skipping mods that are already installed**, and installing a mod's extra files as separate mods (no merge or replace questions)
 3. The mods then go to the bottom of MO2's left pane **in your list's order, under your list's separators**, and are switched on.
+
+**What MO2 is doing shows in SkyrimDownloaded**, in a line above the progress bar: `MO2: 1,200 of 3,751 installed, waiting for <file> to download`. If the add-on in MO2 doesn't answer, the line (and one message) says so: **restart Mod Organizer 2**. MO2 only loads its add-ons when it starts, so it has to be restarted once after SkyrimDownloaded added or updated the add-on. Trying the failed downloads again keeps the whole install list.
+
+**A download stuck at 0 B/s in MO2** no longer holds up the others: after 5 minutes without a byte it stops counting as one in progress and is listed as failed, with what to do (right-click it in MO2's Downloads tab > Cancel, then try it again). A file MO2 saved under a slightly different name than Nexus gives for it is recognised by its Nexus file id, so it isn't downloaded again.
 
 **Separators by Nexus category** (step 2): mods that aren't under a `##` heading in your list go under a separator named after their Nexus category (Textures, User Interface, Animation…), grouped together. Your own headings always come first.
 

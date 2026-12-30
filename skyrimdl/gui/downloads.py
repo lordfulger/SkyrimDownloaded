@@ -139,6 +139,36 @@ class DownloadMixin:
                 if job.plan is plan and job.option.file_id == fid:
                     self._job_rows[id(job)] = row
 
+    def show_mo2_installing(self, force: bool = False) -> None:
+        """How far MO2 is with installing, above the progress bar (its add-on reports it) - and
+        when the add-on doesn't answer, what to do about it."""
+        now = time.monotonic()
+        if not force and now - getattr(self, "_mo2_looked", 0.0) < 3.0:
+            return
+        self._mo2_looked = now
+        text, plan_id = "", None
+        if self.manager_var.get() == "mo2" and self.install_var.get():
+            paths = (self.manager_var.get(),) + tuple(sorted((k, v.get().strip()) for k, v in self.path_vars.items()))
+            if getattr(self, "_mo2_folder", (None, None))[0] != paths:
+                try:
+                    self._mo2_folder = (paths, self._target().downloads_dir())
+                except (ManagerError, OSError):
+                    self._mo2_folder = (paths, None)
+            folder = self._mo2_folder[1]
+            if folder:
+                text = mo2addon.installing_line(folder)
+                plan_id = (mo2addon.plan_head(folder) or {}).get("id")
+        if text != self.mo2_var.get():
+            self.mo2_var.set(text)
+            if text:
+                self.mo2_label.pack(side="bottom", fill="x", after=self.go_row, padx=10, pady=(0, 2))
+            else:
+                self.mo2_label.pack_forget()
+        if text.startswith("MO2 isn't installing") and getattr(self, "_mo2_warned", None) != plan_id:
+            self._mo2_warned = plan_id      # once for each download run
+            messagebox.showwarning("Install in MO2", text + ".\n\nThe downloads carry on meanwhile; "
+                                   "MO2 installs what has arrived once it's back.", parent=self._parent())
+
     def _mo2_addon_ready(self, target) -> bool:
         """Installing in MO2 needs the SkyrimDownloaded add-on: offer to add it."""
         try:
@@ -212,7 +242,8 @@ class DownloadMixin:
             msg += "\n\nThese didn't work:\n" + "\n".join(f"• {j.label}: {j.note}" for j in failed[:15])
         if self.manager_var.get() == "mo2" and self.install_var.get() and (counts.get(DONE) or counts.get(SENT)):
             msg += ("\n\nMO2 installs them by itself as they arrive, in your list's order with its "
-                    "separators, and shows a summary when the last one is in. Keep MO2 open.")
+                    "separators, and shows a summary when the last one is in. Keep MO2 open - how far "
+                    "it is shows above the progress bar.")
         elif self.manager_var.get() == "mo2" and (counts.get(DONE) or counts.get(SENT)):
             msg += ("\n\nTo install them all in your list's order: in MO2, Tools (puzzle piece) > "
                     "\"SkyrimDownloaded: install downloaded mods\"" + ("" if self.addon_btn.cget("text").endswith("\u2713")
@@ -243,7 +274,7 @@ class DownloadMixin:
                         category_separators=target.name == "Mod Organizer 2" and self.category_var.get())
 
         def work():
-            runner.run(failed)
+            runner.run(failed, plan=self.jobs)
             self.events.put(("finished", self.jobs))
         self._background(work)
 

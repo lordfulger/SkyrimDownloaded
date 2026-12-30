@@ -292,6 +292,8 @@ class _Sent:
     tries: int = 1
     seen: bool = False      # its download showed up in the manager (or it ended some other way)
     taken: bool = False     # the manager confirmed it took the link
+    size: int = -1          # how much of it had arrived when last looked
+    moved: float = 0.0      # when that last grew
 
     def __iter__(self):     # (job, when) - how the pacing code reads it
         return iter((self.job, self.at))
@@ -356,14 +358,24 @@ class Runner:
             job.separator = entry.section or category or ""
             job.by_category = bool(category) and not entry.section
 
-    def run(self, jobs: list[Job]) -> list[Job]:
-        self._set_separators(jobs)
+    def run(self, jobs: list[Job], plan: list[Job] | None = None) -> list[Job]:
+        """Download / send ``jobs``. ``plan``: everything the list installs, when ``jobs`` is only
+        part of it (trying the failed ones again) - the manager's install plan stays whole."""
+        whole = plan if plan is not None else jobs
+        self._set_separators(whole)
+        order = None
         try:
-            self.target.prepare(jobs, install=self.install)
+            order = self.target.prepare(whole, install=self.install)
         except Exception:
             logging.getLogger("skyrimdl").exception("preparing the mod manager")
+        if order:
+            # Send them in the order the manager installs in, so it can install as they arrive.
+            place = {id(job): i for i, job in enumerate(order)}
+            ordered = sorted(jobs, key=lambda job: place.get(id(job), len(place)))
+        else:
+            ordered = jobs
         todo = []
-        for job in jobs:
+        for job in ordered:
             existing = None if self.redownload else self.target.existing(job.option)
             if existing:
                 job.path = existing
@@ -374,10 +386,11 @@ class Runner:
             if damaged:
                 # Sending the link would only make the manager ask "Download again?" and keep
                 # a second copy under another name.
+                job.damaged = True
                 self._emit(job, FAILED, f"already in the downloads folder, but it is "
                            f"{human_size(damaged.stat().st_size)} and Nexus says {job.option.size_text}: "
-                           f"it may be damaged. Delete it in {self.target.name}'s downloads and try again "
-                           f"(or leave it, if it installs fine)")
+                           f"it may be damaged, so it isn't installed by itself. Delete it in "
+                           f"{self.target.name}'s downloads and try again")
             else:
                 todo.append(job)
         if self.mode == "handoff":
@@ -414,6 +427,9 @@ class Runner:
     NEVER_STARTED = 90.0
     #: How many more times a lost link is sent before the file counts as failed.
     RESENDS = 2
+    #: A download that hasn't received a byte for this long is stuck (MO2 leaves it at 0 B/s
+    #: for good): it stops counting as one in progress, and the file counts as failed.
+    STALLED = 5 * 60.0
 
     def _arrived(self, sent) -> None:
         """Files the manager has finished downloading: shown as done."""
@@ -461,16 +477,66 @@ class Runner:
         while not self.cancel.is_set():
             self._arrived(sent)
             self._resend_lost(sent)
+            self._give_up_stalled(sent)
             if not any(item.seen for item in sent) or all(item.seen or item.job.state != SENT for item in sent):
                 return
             self.cancel.wait(0.2 if self.NEVER_STARTED < 5 else 1.0)
 
-    def _in_progress(self, sent) -> int:
+    def _moving(self) -> int:
+        """How many downloads in the manager's folder are getting data. One that has stopped
+        (also one left over from an earlier run) doesn't take up a place."""
+        parts = getattr(self, "_parts", None)
+        if parts is None:
+            parts = self._parts = {}
+        now, seen = time.monotonic(), set()
         try:
-            folder = self.target.downloads_dir()
-            downloading = sum(1 for e in os.scandir(folder) if e.name.lower().endswith(".unfinished"))
+            with os.scandir(self.target.downloads_dir()) as entries:
+                names = [e.path for e in entries if e.name.lower().endswith(".unfinished")]
         except (OSError, ManagerError):
-            downloading = 0
+            return 0
+        for path in names:
+            try:
+                st = os.stat(path)      # not the folder's own listing: that lags for a file being written
+            except OSError:
+                continue
+            seen.add(path)
+            old = parts.get(path)
+            if old is None:             # first look: go by when it was last written to
+                parts[path] = (st.st_size, now - max(0.0, time.time() - st.st_mtime))
+            elif old[0] != st.st_size:
+                parts[path] = (st.st_size, now)
+        for path in set(parts) - seen:
+            del parts[path]
+        return sum(1 for _, moved in parts.values() if now - moved < self.STALLED)
+
+    def _give_up_stalled(self, sent: "list[_Sent]") -> None:
+        """A sent file whose download has stopped getting data counts as failed (and says what
+        to do in the manager): nothing waits for it any more."""
+        now = time.monotonic()
+        for item in sent:
+            job = item.job
+            if job.state != SENT:
+                continue
+            done, part = self.target.find_download(job.option)
+            if done or not part:
+                continue
+            try:
+                size = part.stat().st_size
+            except OSError:
+                continue
+            if size != item.size:
+                item.size, item.moved = size, now
+            elif now - item.moved > self.STALLED:
+                minutes = max(1, round(self.STALLED / 60))
+                logging.getLogger("skyrimdl").warning("%s: stuck in %s at %s for %d min", job.label,
+                                                      self.target.name, human_size(size), minutes)
+                item.seen = True
+                self._emit(job, FAILED, f"stuck at 0 B/s in {self.target.name} ({human_size(size)} arrived, "
+                           f"nothing for {minutes} min). In its Downloads tab right-click it > Cancel "
+                           f"(or Pause, then Resume), then try it again")
+
+    def _in_progress(self, sent) -> int:
+        downloading = self._moving()
         now = time.monotonic()
         waiting = sum(1 for job, t in sent if job.state == SENT and now - t < self.START_GRACE
                       and not self.target.download_state(job.option))
@@ -485,6 +551,7 @@ class Runner:
         while not self.cancel.is_set():
             self._arrived(sent)
             self._resend_lost(sent)
+            self._give_up_stalled(sent)
             busy = self._in_progress(sent)
             if busy < limit:
                 return

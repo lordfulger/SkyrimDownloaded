@@ -26,11 +26,16 @@ class FakeManager(Target):
     in_flight = 4
     handoff_gap = 0
 
-    def __init__(self, folder, drop=(), acks=False, visible=True):
+    def __init__(self, folder, drop=(), acks=False, visible=True, stall=()):
         super().__init__("skyrimspecialedition")
         self.folder, self.acks, self.visible = folder, acks, visible
+        self.stall = set(stall)         # file ids whose download starts and never gets a byte
         self.drop = list(drop)          # file ids whose next link is lost, once per entry
-        self.links, self.given_up = [], []
+        self.links, self.given_up, self.planned, self.order = [], [], [], None
+
+    def prepare(self, jobs, install=False):
+        self.planned = [j.option.file_id for j in jobs]
+        return self.order(jobs) if self.order else None
 
     def gave_up(self, job):
         self.given_up.append(job.option.file_id)
@@ -47,20 +52,93 @@ class FakeManager(Target):
         if self.visible:
             part = self.folder / f"file{fid}.7z.unfinished"
             part.write_text("")
-            threading.Timer(0.15, lambda: part.rename(self.folder / f"file{fid}.7z")).start()
+            if fid not in self.stall:
+                threading.Timer(0.15, lambda: part.rename(self.folder / f"file{fid}.7z")).start()
         return self.acks
 
 
-def run(manager, count=6, **limits):
+def run(manager, count=6, only=None, **limits):
     opts = [FileOption(i, f"F{i}", f"file{i}.7z", "1", 1, 10) for i in range(1, count + 1)]
     plan = engine.ModPlan(ListEntry("skyrimspecialedition", 1), ModInfo("skyrimspecialedition", 1, "M"),
                           options=opts, selected=[o.file_id for o in opts])
     jobs = jobs_for([plan])
     runner = engine.Runner(NexusClient("test-key"), manager, mode="handoff")
     runner.NEVER_STARTED, runner.START_GRACE = limits.get("never_started", 0.6), 0.3
+    runner.STALLED, runner.STUCK_AFTER = limits.get("stalled", 300.0), limits.get("stuck_after", 900.0)
     start = time.monotonic()
-    runner.run(jobs)
+    if only:
+        runner.run([j for j in jobs if j.option.file_id in only], plan=jobs)
+    else:
+        runner.run(jobs)
     return jobs, time.monotonic() - start
+
+
+class StalledTests(unittest.TestCase):
+    """Seen in MO2: a download that starts and then sits at 0 B/s for hours."""
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+
+    def test_a_download_that_gets_no_data_stops_holding_up_the_rest(self):
+        manager = FakeManager(self.tmp, stall=[1])
+        manager.in_flight = 1
+        jobs, took = run(manager, count=4, stalled=0.5, stuck_after=30)
+        self.assertEqual(manager.links, [1, 2, 3, 4])
+        self.assertLess(took, 10)
+        self.assertEqual([j.state for j in jobs[:3]], [FAILED, DONE, DONE])
+        self.assertIn(jobs[3].state, (SENT, DONE))          # the last one may still be coming in
+        self.assertIn("0 B/s", jobs[0].note)
+        self.assertIn("Cancel", jobs[0].note)               # what to do about it, in MO2
+        self.assertEqual(manager.given_up, [1])             # installing doesn't wait for it either
+
+    def test_a_stuck_download_left_from_an_earlier_run_isnt_counted_as_busy(self):
+        old = self.tmp / "something else.7z.unfinished"
+        old.write_text("")
+        long_ago = time.time() - 7200
+        os.utime(old, (long_ago, long_ago))
+        manager = FakeManager(self.tmp)
+        manager.in_flight = 1
+        jobs, took = run(manager, count=3, stuck_after=30)
+        self.assertLess(took, 10)
+        self.assertEqual([j.state for j in jobs[:2]], [DONE, DONE])
+        self.assertIn(jobs[2].state, (SENT, DONE))
+
+    def test_a_download_that_keeps_getting_data_is_left_alone(self):
+        manager = FakeManager(self.tmp, stall=[1])
+        part = self.tmp / "file1.7z.unfinished"
+        stop = threading.Event()
+
+        def trickle():
+            while not stop.wait(0.1):
+                if part.exists():
+                    with open(part, "ab") as fh:
+                        fh.write(b"x")
+        threading.Thread(target=trickle, daemon=True).start()
+        self.addCleanup(stop.set)
+        manager.in_flight = 2
+        jobs, _ = run(manager, count=4, stalled=0.5)
+        self.assertEqual(jobs[0].state, SENT)
+
+
+class PlanTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+
+    def test_trying_the_failed_ones_again_keeps_the_whole_install_plan(self):
+        # The add-on in MO2 installs from the plan: a plan of just the two retried files would
+        # make it forget the thousands it hasn't installed yet.
+        manager = FakeManager(self.tmp)
+        run(manager, only=[2, 5])
+        self.assertEqual(sorted(manager.links), [2, 5])
+        self.assertEqual(manager.planned, [1, 2, 3, 4, 5, 6])
+
+    def test_links_go_out_in_the_order_the_manager_installs_in(self):
+        # (MO2 with category separators installs separator by separator, not in list order.)
+        manager = FakeManager(self.tmp)
+        manager.in_flight = 1
+        manager.order = lambda jobs: list(reversed(jobs))
+        run(manager)
+        self.assertEqual(manager.links, [6, 5, 4, 3, 2, 1])
 
 
 class LostLinkTests(unittest.TestCase):

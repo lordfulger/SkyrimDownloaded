@@ -67,3 +67,59 @@ class AlreadyThereTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class AnotherNameTests(unittest.TestCase):
+    """MO2 doesn't always save a file under the name Nexus gives for it. Seen with
+    "Journeyman - A Fast Travel Overhaul (1.2.2) 92220 ...7z", saved without the "(1.2.2)":
+    the app never saw it arrive and sent the link again and again."""
+
+    def setUp(self):
+        from skyrimdl.managers.mo2 import MO2Target
+        self.tmp = Path(tempfile.mkdtemp())
+        (self.tmp / "ModOrganizer.ini").write_text("[Settings]\ndownload_directory=%BASE_DIR%/downloads\n")
+        self.downloads = self.tmp / "downloads"
+        self.downloads.mkdir()
+        self.target = MO2Target("skyrimspecialedition", instance=self.tmp)
+        self.target.LOOK_EVERY = 0                          # (it looks at the folder once a second)
+        self.option = FileOption.from_api({
+            "file_id": 871019, "name": "Journeyman (1.2.2)", "version": "1.2.2", "category_id": 1,
+            "file_name": "Journeyman (1.2.2) 92220 1.2.2 oPpNfLhxF.7z", "size_in_bytes": 4000})
+
+    def saved(self, name, size=4000, file_id=871019):
+        (self.downloads / name).write_bytes(b"x" * size)
+        (self.downloads / (name + ".meta")).write_text(
+            f"[General]\ngameName=SkyrimSE\nmodID=92220\nfileID={file_id}\ninstalled=false\n")
+
+    def test_a_download_saved_under_another_name_is_found_by_its_file_id(self):
+        self.assertIsNone(self.target.existing(self.option))
+        self.assertEqual(self.target.download_state(self.option), "")
+        self.saved("Journeyman 92220 1.2.2 oPpNfLhxF.7z.unfinished", size=10)
+        self.assertEqual(self.target.download_state(self.option), "downloading")
+        (self.downloads / "Journeyman 92220 1.2.2 oPpNfLhxF.7z.unfinished").unlink()
+        (self.downloads / "Journeyman 92220 1.2.2 oPpNfLhxF.7z.unfinished.meta").unlink()
+        self.saved("Journeyman 92220 1.2.2 oPpNfLhxF.7z")
+        self.assertEqual(self.target.download_state(self.option), "done")
+        self.assertEqual(self.target.existing(self.option).name, "Journeyman 92220 1.2.2 oPpNfLhxF.7z")
+        self.assertIsNone(self.target.wrong_size(self.option))
+
+    def test_it_isnt_sent_again(self):
+        self.saved("Journeyman 92220 1.2.2 oPpNfLhxF.7z")
+        sent = []
+        self.target.handoff = lambda url, install=True: sent.append(url)
+        plan = engine.ModPlan(ListEntry("skyrimspecialedition", 92220), ModInfo("skyrimspecialedition", 92220, "J"),
+                              options=[self.option], selected=[871019])
+        jobs = jobs_for([plan])
+        engine.Runner(NexusClient("test-key"), self.target, mode="handoff").run(jobs)
+        self.assertEqual((jobs[0].state, sent), (SKIPPED, []))
+
+    def test_another_file_s_download_isnt_taken_for_it(self):
+        self.saved("Journeyman 92220 1.2.1 old.7z", file_id=555)
+        self.assertIsNone(self.target.existing(self.option))
+
+    def test_a_finished_copy_counts_even_with_a_stuck_second_download_next_to_it(self):
+        # (MO2 was sent the link again, started a second copy and that one hung.)
+        name = "Journeyman (1.2.2) 92220 1.2.2 oPpNfLhxF.7z"
+        self.saved(name)
+        (self.downloads / (name + ".unfinished")).write_bytes(b"x" * 10)
+        self.assertEqual(self.target.download_state(self.option), "done")

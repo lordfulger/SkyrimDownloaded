@@ -236,6 +236,8 @@ Tick **Install after download** in step 2 and press **Start downloads**. Then:
    - **in your list's order**: a mod is installed as soon as it and everything above it in the list has arrived, even if MO2 finished the downloads in a different order. One big download near the top holds up the mods below it until it's in.
    - a download that failed doesn't hold up the rest: SkyrimDownloaded tells the add-on it isn't coming
    - a few at a time (25), so MO2 stays usable, and the links go out in the order MO2 installs in
+   - a download that isn't a mod archive (a tool's `.exe`, say) is left in the downloads folder for you to run yourself, and listed in the summary
+   - **an installed mod's download is hidden in MO2's Downloads tab** (the file stays; right-click > *Un-Hide All* in that tab brings them back), which keeps MO2 quick with thousands of downloads. Switch: MO2's Settings > Plugins > SkyrimDownloaded Installer > `hide_installed`
    - a download that isn't the size Nexus gives for it is **not** installed by itself (it's probably damaged): delete it in MO2's Downloads tab and download it again
    - **showing the options window for mods that have installer options (FOMOD)**, so you choose those as you go
    - **skipping mods that are already installed**, and installing a mod's extra files as separate mods (no merge or replace questions)

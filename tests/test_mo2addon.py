@@ -389,10 +389,10 @@ class AddonTests(unittest.TestCase):
         p._poll()
         self.assertEqual(org.installed, [self.PT2K, self.PATCH, self.SKYUI, self.USSEP])
         self.assertEqual(self.reports[0]["missing"], [])
-        # A download you hid yourself (never installed) is left alone, as before.
+        # Hidden but not installed (its mod was removed, say): still a download of the list.
         steps = self.plugin.make_steps(FakeOrganizer(self.downloads), str(self.downloads),
                                        self.plugin.read_plan(str(self.downloads)))
-        self.assertEqual([s[1] for s in steps[:2]], [None, None])
+        self.assertEqual([s[1:] for s in steps[:2]], [(self.PT2K, False), (self.PATCH, False)])
 
     def test_downloads_that_didnt_change_arent_read_again(self):
         self.download_list()
@@ -523,6 +523,99 @@ class AddonTests(unittest.TestCase):
         self.target.gave_up(patch)                          # e.g. stuck at 0 B/s, then it came through
         p._poll()
         self.assertEqual(org.installed, [self.PT2K, self.PATCH, self.SKYUI, self.USSEP])
+
+    def meta(self, archive):
+        return (self.downloads / (archive + ".meta")).read_text()
+
+    def test_installed_downloads_are_hidden_in_mo2_s_downloads_tab(self):
+        # MO2 hides by itself only what is installed from its Downloads tab; with thousands of
+        # downloads in that tab MO2 gets slow. "removed=true" in the .meta is what its hide does.
+        p, org = self.auto()
+        before = self.meta(self.PT2K)
+        self.still_downloading(self.SKYUI)
+        p._poll()
+        after = self.meta(self.PT2K)
+        self.assertIn("removed=true", after)
+        self.assertNotIn("removed=false", after)
+        self.assertEqual(after.replace("removed=true", "removed=false"), before)    # nothing else touched
+        self.assertTrue((self.downloads / self.PT2K).exists())                      # the file stays
+        self.assertIn("removed=true", self.meta(self.PATCH))
+        self.assertNotIn("removed=true", self.meta(self.USSEP))                     # not installed yet
+        self.arrives(self.SKYUI)
+        p._poll()
+        self.assertEqual(org.installed, [self.PT2K, self.PATCH, self.SKYUI, self.USSEP])   # each once
+        self.assertIn("removed=true", self.meta(self.USSEP))
+
+    def test_a_hidden_download_whose_mod_was_removed_is_installed_again(self):
+        # (Not waited for as if it still had to download - it would hold up everything below it.)
+        p, org = self.auto()
+        saved = self.downloads / "SkyUI saved under another name.7z"
+        (self.downloads / self.SKYUI).rename(saved)
+        meta = self.downloads / (self.SKYUI + ".meta")
+        meta.write_text(meta.read_text().replace("removed=false", "removed=true"))
+        meta.rename(saved.with_name(saved.name + ".meta"))
+        p._poll()
+        self.assertEqual(org.installed, [self.PT2K, self.PATCH, saved.name, self.USSEP])
+
+    def test_a_download_whose_install_was_cancelled_stays_in_the_list(self):
+        p, org = self.auto(cancel=[self.PATCH])
+        p._poll()
+        self.assertNotIn("removed=true", self.meta(self.PATCH))
+        self.assertIn("removed=true", self.meta(self.PT2K))
+
+    def test_hiding_can_be_switched_off_in_mo2(self):
+        p, org = self.auto(hide_installed=False)
+        p._poll()
+        self.assertEqual(len(org.installed), 4)
+        self.assertNotIn("removed=true", self.meta(self.PT2K))
+
+    def test_a_meta_without_the_line_gets_it(self):
+        self.auto()
+        meta = self.downloads / (self.PT2K + ".meta")
+        meta.write_text("\r\n".join(l for l in meta.read_text().splitlines() if not l.startswith("removed=")) + "\r\n",
+                        newline="")
+        self.assertTrue(self.plugin.hide_download(str(self.downloads / self.PT2K)))
+        self.assertTrue(meta.read_bytes().endswith(b"\r\nremoved=true\r\n"))
+        self.assertFalse(self.plugin.hide_download(str(self.downloads / self.PT2K)))    # already hidden
+
+    def not_a_mod(self, archive):
+        """MO2 saved this download as a program, the way a tool's installer comes."""
+        path = self.downloads / archive
+        exe = path.with_suffix(".exe")
+        path.rename(exe)
+        path.with_name(archive + ".meta").rename(exe.with_name(exe.name + ".meta"))
+        return exe.name
+
+    def test_a_program_in_the_list_isnt_installed_as_a_mod(self):
+        # Seen: "Mod Organizer 2 wasn't installed (cancelled or failed)" for MO2's own installer,
+        # after MO2 said the file type exe isn't supported.
+        p, org = self.auto()
+        exe = self.not_a_mod(self.PATCH)
+        for _ in range(3):
+            p._poll()
+        self.assertEqual(org.installed, [self.PT2K, self.SKYUI, self.USSEP])
+        self.assertEqual(self.asked, [])                    # no question about it
+        self.assertEqual(len(self.reports), 1)
+        self.assertEqual(self.reports[0]["not_mods"], [exe])
+        self.assertEqual(self.reports[0]["failed"], [])
+
+    def test_a_program_in_the_list_doesnt_keep_the_rounds_going(self):
+        p, org = self.auto()
+        self.not_a_mod(self.PATCH)
+        self.still_downloading(self.SKYUI)
+        p._poll()
+        self.assertEqual(org.installed, [self.PT2K])
+        self.assertIsNone(p.check_auto())                   # nothing more until SkyUI arrives
+        self.arrives(self.SKYUI)
+        p._poll()
+        self.assertEqual(org.installed, [self.PT2K, self.SKYUI, self.USSEP])
+
+    def test_installing_by_hand_leaves_programs_alone_too(self):
+        p, org = self.auto(auto_install=False)
+        exe = self.not_a_mod(self.PATCH)
+        p.display()
+        self.assertEqual(org.installed, [self.PT2K, self.SKYUI, self.USSEP])
+        self.assertEqual(self.reports[0]["not_mods"], [exe])
 
     def test_nothing_is_worked_out_again_while_nothing_changed(self):
         p, org = self.auto()

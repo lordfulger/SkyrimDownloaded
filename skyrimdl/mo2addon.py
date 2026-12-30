@@ -239,6 +239,7 @@ import time
 STATE_FILE = "SkyrimDownloaded-install.state.json"
 SEPARATOR = "_separator"
 WAIT_BEFORE_ASKING = 10 * 60  # seconds without a new download before asking about missing ones
+ARCHIVES = (".7z", ".zip", ".rar", ".fomod", ".001", ".omod")   # what MO2's installers take
 ROUND = 25          # mods installed in one go while downloading; then the downloads are looked at again
 LOOK_AGAIN = 15     # with nothing new in the folder, still work it all out every this many looks
 
@@ -300,6 +301,41 @@ def ready_steps(steps, gone=()):
             break
         ready.append(step)
     return ready
+
+
+def installable(archive):
+    """Is this download something MO2 can install as a mod? A tool's .exe, a .pdf... isn't:
+    MO2 only says the file format isn't supported."""
+    return str(archive).lower().endswith(ARCHIVES)
+
+
+def hide_download(archive):
+    """Hide an installed download in MO2's Downloads tab: removed=true in its .meta, which is
+    what MO2's own "hide" does (MO2 hides by itself only what is installed from that tab).
+    The file stays where it is; "Un-Hide All" in that tab brings the entry back."""
+    meta = archive + ".meta"
+    info = _read_meta(meta)
+    if info is None or info[2]:
+        return False
+    try:
+        with open(meta, "rb") as fh:
+            data = fh.read()
+        end = b"\r\n" if b"\r\n" in data else b"\n"
+        lines = data.split(end)
+        for i, line in enumerate(lines):
+            if line.strip().lower().startswith(b"removed="):
+                lines[i] = b"removed=true"
+                break
+        else:
+            while lines and not lines[-1].strip():
+                lines.pop()
+            lines += [b"removed=true", b""]
+        with open(meta + ".new", "wb") as fh:
+            fh.write(end.join(lines))
+        os.replace(meta + ".new", meta)
+        return True
+    except Exception:
+        return False
 
 
 def one_round(steps, most):
@@ -498,9 +534,9 @@ def make_steps(organizer, downloads, plan):
     steps = []
     for entry in plan:
         key = (int(entry.get("mod_id") or 0), int(entry.get("file_id") or 0))
-        archive = index.get(key)
-        if archive is None and (hidden.get(key) or "").lower() in installed:
-            archive = hidden[key]       # MO2 hid it after installing it: installed, not missing
+        # A hidden download is still a download: hidden once installed, as a rule (by this
+        # add-on, or by MO2's own "hide downloads after installation").
+        archive = index.get(key) or hidden.get(key)
         if archive is None and os.path.isfile(os.path.join(downloads, entry.get("archive") or "")):
             archive = entry["archive"]
         steps.append((entry, archive, bool(archive) and archive.lower() in installed))
@@ -508,7 +544,7 @@ def make_steps(organizer, downloads, plan):
 
 
 def run(organizer, downloads, steps, ask_continue=lambda message: True, set_order=True, finish=True,
-        on_install=lambda entry: None):
+        on_install=lambda entry: None, hide=False):
     """Install the steps, then order and enable the mods. Returns a summary dict.
     ``finish=False`` is one round of installing while the rest downloads: only the mods
     just installed are switched on, and MO2 isn't asked to refresh."""
@@ -562,6 +598,9 @@ def run(organizer, downloads, steps, ask_continue=lambda message: True, set_orde
             mod_list.setActive(name, True)
         except Exception:
             pass
+    if hide:        # all at once: MO2 re-reads its whole downloads list when a .meta changes
+        for archive in installed + skipped:
+            hide_download(os.path.join(downloads, archive))
     if finish:
         try:
             organizer.refresh()
@@ -627,9 +666,17 @@ class SkyrimDownloadedInstaller(mobase.IPluginTool):
             return True
 
     def _todo(self, plan_id, steps):
-        """The steps left to try: not the installs that were cancelled or failed before."""
+        """The steps left to try: not the installs that were cancelled or failed before, and
+        not the downloads that aren't mods (a tool's .exe)."""
         tried = self._tried.get(plan_id) or ()
-        return [s for s in steps if not (s[1] and s[1].lower() in tried)]
+        return [s for s in steps if not (s[1] and (s[1].lower() in tried or not installable(s[1])))]
+
+    def _hide_installed(self):
+        try:
+            value = self._organizer.pluginSetting(self.name(), "hide_installed")
+            return value is None or bool(value)
+        except Exception:
+            return True
 
     def _say(self, plan, **what):
         """Report to SkyrimDownloaded: when something changed, and every half minute."""
@@ -739,6 +786,7 @@ class SkyrimDownloadedInstaller(mobase.IPluginTool):
             gone = given_up(downloads, plan_id)
             steps = make_steps(self._organizer, downloads, plan.get("mods") or [])
             counts = self._counts(steps, gone)
+            not_mods = [s[1] for s in steps if s[1] and not s[2] and not installable(s[1])]
             if not finish:
                 steps = ready_steps(steps, gone)
             steps = self._todo(plan_id, steps)
@@ -758,7 +806,7 @@ class SkyrimDownloadedInstaller(mobase.IPluginTool):
                 done[0] += 1
 
             result = run(self._organizer, downloads, steps, ask_continue=self._ask, finish=finish,
-                         on_install=on_install)
+                         on_install=on_install, hide=self._hide_installed())
             self._looked = None
             self._tried.setdefault(plan_id, set()).update(a.lower() for a in result["failed"])
             tally = self._tally.setdefault(plan_id, {"installed": [], "failed": []})
@@ -771,7 +819,7 @@ class SkyrimDownloadedInstaller(mobase.IPluginTool):
                 self._tally.pop(plan_id, None)
                 self._say(plan, state="done", **after)
                 self._report(dict(result, installed=tally["installed"], failed=tally["failed"],
-                                  left_out=left_out,
+                                  left_out=left_out, not_mods=not_mods,
                                   skipped=[a for a in result["skipped"] if a not in earlier]))
             else:
                 self._say(plan, state="waiting", mode="list order", **after)
@@ -784,6 +832,9 @@ class SkyrimDownloadedInstaller(mobase.IPluginTool):
             lines.append(f"Not installed: {', '.join(result['failed'][:10])}")
         if result["missing"]:
             lines.append(f"Not downloaded yet: {', '.join(str(m) for m in result['missing'][:10])}")
+        if result.get("not_mods"):
+            lines.append("Not mods, so left in the downloads folder for you to run or unpack yourself: "
+                         f"{', '.join(result['not_mods'][:10])}")
         if result.get("left_out"):
             lines.append("Left alone, the download isn't the size Nexus gives for it (delete it in the "
                          f"Downloads tab and download it again): {', '.join(result['left_out'][:10])}")
@@ -811,7 +862,9 @@ class SkyrimDownloadedInstaller(mobase.IPluginTool):
             return [mobase.PluginSetting("auto_install", "Install SkyrimDownloaded's downloads by themselves", True),
                     mobase.PluginSetting("while_downloading", "Install while the rest still downloads: each mod "
                                          "as soon as it and everything above it in your list has arrived "
-                                         "(off: once they've all arrived)", True)]
+                                         "(off: once they've all arrived)", True),
+                    mobase.PluginSetting("hide_installed", "Hide a download in the Downloads tab once its mod "
+                                         "is installed (the file stays; Un-Hide All brings it back)", True)]
         except Exception:
             return []
 
@@ -843,7 +896,7 @@ class SkyrimDownloadedInstaller(mobase.IPluginTool):
                                     "SkyrimDownloaded first (it leaves an install plan in the downloads folder).")
             return
         steps = make_steps(self._organizer, downloads, plan)
-        todo = [s for s in steps if s[1] and not s[2]]
+        todo = [s for s in steps if s[1] and not s[2] and installable(s[1])]
         missing = [s for s in steps if not s[1]]
         text = f"{len(todo)} mod(s) to install in your list's order"
         if len(steps) - len(todo) - len(missing):

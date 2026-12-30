@@ -81,6 +81,36 @@ class AppUpdateTests(unittest.TestCase):
                 self.assertTrue(found.exe_url.endswith("/download/v2.1.0/SkyrimDownloaded.exe"))
 
 
+class UpdateInPlaceTests(unittest.TestCase):
+    """An update goes over the folder the app runs from, not where it was first installed."""
+
+    def started(self, silent, exe):
+        import tempfile
+        from pathlib import Path
+        from unittest import mock
+        self.addCleanup(setattr, tempfile, "tempdir", tempfile.tempdir)
+        tempfile.tempdir = tempfile.mkdtemp()
+        with mock.patch.object(appupdate, "running_exe", return_value=exe), \
+                mock.patch.object(appupdate.subprocess, "Popen") as popen:
+            appupdate.start_install(Path("C:/Temp/SkyrimDownloadedSetup-1.2.3.exe"), 4242, silent=silent)
+        script = next(Path(tempfile.tempdir).glob("skyrimdl-install-*.cmd")).read_text()
+        return popen.call_args[0][0], script
+
+    def test_the_installer_is_given_the_folder_the_app_runs_from(self):
+        from pathlib import PureWindowsPath
+        exe = PureWindowsPath(r"D:\Games\Mod Tools\SkyrimDownloaded\SkyrimDownloaded.exe")
+        command, script = self.started(True, exe)
+        self.assertTrue(command.rstrip('"').endswith(r'"D:\Games\Mod Tools\SkyrimDownloaded'), command)
+        silent_line = next(line for line in script.splitlines() if "/VERYSILENT" in line)
+        self.assertIn('/DIR="%DIR%"', silent_line)
+
+    def test_a_first_install_still_asks_where(self):
+        command, script = self.started(False, None)
+        manual = script[script.index(") else ("):]
+        self.assertNotIn("/DIR", manual)
+        self.assertTrue(command.rstrip('"').endswith("manual"), command)
+
+
 @unittest.skipUnless(__import__("sys").platform == "win32", "Windows only")
 class WindowsSwapTests(unittest.TestCase):
     def test_swap_waits_for_the_app_then_replaces_it(self):
@@ -132,6 +162,9 @@ class WindowsSwapTests(unittest.TestCase):
             time.sleep(0.5)
         self.assertIn("/VERYSILENT", marker.read_text())
         self.assertTrue(reopened.exists())
+        # ... and told to install over the folder the app runs from now, wherever the last
+        # install went (the folder may have been moved since).
+        self.assertIn(f'/DIR="{folder}"', marker.read_text())
 
 
 if __name__ == "__main__":

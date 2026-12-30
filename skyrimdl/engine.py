@@ -18,7 +18,7 @@ from .downloader import Cancelled, download, safe_file_name
 from .links import ListEntry
 from .managers import ManagerError, Target, nxm_url
 from .nexus import ModInfo, NexusClient, NexusError, Requirement, StoppedError
-from .selection import FileOption, choose, sort_options
+from .selection import FileOption, choose, human_size, sort_options
 
 
 @dataclass
@@ -369,6 +369,15 @@ class Runner:
                 job.path = existing
                 job.done_bytes = job.total_bytes or 0
                 self._emit(job, SKIPPED, f"already in the downloads folder ({existing.name})")
+                continue
+            damaged = None if self.redownload or self.mode != "handoff" else self.target.wrong_size(job.option)
+            if damaged:
+                # Sending the link would only make the manager ask "Download again?" and keep
+                # a second copy under another name.
+                self._emit(job, FAILED, f"already in the downloads folder, but it is "
+                           f"{human_size(damaged.stat().st_size)} and Nexus says {job.option.size_text}: "
+                           f"it may be damaged. Delete it in {self.target.name}'s downloads and try again "
+                           f"(or leave it, if it installs fine)")
             else:
                 todo.append(job)
         if self.mode == "handoff":

@@ -49,8 +49,9 @@ class FileOption:
         cat = data.get("category_id")
         if not isinstance(cat, int):
             cat = _BY_NAME.get(str(data.get("category_name") or "").upper(), MISC)
-        # size_in_bytes is exact when present; size_kb / size are kilobytes.
-        size = data.get("size_in_bytes")
+        # size_in_bytes is exact when present; size_kb / size are kilobytes. Nexus gives some
+        # files a size_in_bytes of 0 (their size in KB is right): that's "not known", not empty.
+        size = data.get("size_in_bytes") or None
         kb = data.get("size_kb") if data.get("size_kb") is not None else data.get("size")
         fid = data.get("file_id")
         if fid is None and isinstance(data.get("id"), list) and data["id"]:
@@ -75,13 +76,13 @@ class FileOption:
 
     @property
     def approx_bytes(self) -> int | None:
-        if self.size_bytes is not None:
+        if self.size_bytes:
             return self.size_bytes
-        return self.size_kb * 1024 if self.size_kb is not None else None
+        return self.size_kb * 1024 if self.size_kb is not None else self.size_bytes
 
     def size_matches(self, actual: int) -> bool:
         """Does a file of ``actual`` bytes look like this one?"""
-        if self.size_bytes is not None:
+        if self.size_bytes:
             return actual == self.size_bytes
         if self.size_kb is not None:
             return abs(actual - self.size_kb * 1024) <= 1024

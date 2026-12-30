@@ -133,9 +133,10 @@ _TELLING = (".esp", ".esm", ".esl", ".dll", ".bsa")
 def known_mods(jobs, cache=None, fetch=None, on_progress=None, cancel=None, budget: float = 300.0,
                workers: int = 8) -> list:
     """What the list has, for the add-on's installer options: each mod's name and the plugin,
-    DLL and BSA files its downloads bring (from Nexus's file lists: not API requests, and
-    kept for a year). ``budget``: seconds this may take; past it, or when stopped, the rest
-    go by name alone."""
+    DLL and BSA files its downloads bring (from Nexus's file lists: not API requests).
+    Only those few names are kept on disk (for a year) - a whole file list can be thousands
+    of lines, and a long list has thousands of them. ``budget``: seconds this may take;
+    past it, or when stopped, the rest go by name alone."""
     import time
     from concurrent.futures import ThreadPoolExecutor, as_completed
     if fetch is None:
@@ -148,6 +149,8 @@ def known_mods(jobs, cache=None, fetch=None, on_progress=None, cancel=None, budg
         url = (getattr(job.option, "raw", None) or {}).get("content_preview_link") or ""
         if url:
             urls.setdefault(url, mod_id)
+
+    year = 365 * 86400
 
     def names(tree) -> set:
         out, stack = set(), [tree]
@@ -166,15 +169,28 @@ def known_mods(jobs, cache=None, fetch=None, on_progress=None, cancel=None, budg
         pool = ThreadPoolExecutor(max_workers=max(1, workers), thread_name_prefix="file-lists")
         try:
             def one(url):
-                return None if stopped() or time.monotonic() > deadline else fetch(url, cache)
+                kept = cache.get("preview:files:" + url, max_age=year) if cache is not None else None
+                if isinstance(kept, list):
+                    return kept
+                tree = cache.get("preview:" + url, max_age=year) if cache is not None else None   # Check list's
+                if not isinstance(tree, dict):
+                    if stopped() or time.monotonic() > deadline:
+                        return None
+                    tree = fetch(url, None)
+                if not isinstance(tree, dict):
+                    return None
+                found = sorted(names(tree))
+                if cache is not None:
+                    cache.put("preview:files:" + url, found)
+                return found
             waiting = {pool.submit(one, url): mod_id for url, mod_id in urls.items()}
             for done, future in enumerate(as_completed(waiting), 1):
                 try:
-                    tree = future.result()
+                    found = future.result()
                 except Exception:
-                    tree = None
-                if isinstance(tree, dict):
-                    mods[waiting[future]]["files"] |= names(tree)
+                    found = None
+                if found:
+                    mods[waiting[future]]["files"] |= set(found)
                 if on_progress:
                     on_progress(done, len(waiting))
         finally:
@@ -425,13 +441,16 @@ def _installer_file(tree):
         folder = tree.find("fomod")
         if folder is not None and folder.isDir():
             entry = folder.find("ModuleConfig.xml")
-            return (entry if entry is not None and entry.isFile() else None), "/".join(base)
+            if entry is not None and entry.isFile():
+                wizard = tree.find("wizard.txt")
+                return entry, "/".join(base), wizard is not None and wizard.isFile()
+            return None, "/".join(base), False
         if len(tree) == 1 and tree[0].isDir():
             base.append(tree[0].name())
             tree = tree[0]
         else:
             break
-    return None, ""
+    return None, "", False
 
 
 def read_plan_file(downloads):
@@ -1192,7 +1211,16 @@ class SkyrimDownloadedOptions(getattr(mobase, "IPluginInstallerSimple", object))
 
     def isArchiveSupported(self, tree):
         try:
-            return bool(PICKING.get("on")) and _installer_file(tree)[0] is not None
+            if not PICKING.get("on"):
+                return False
+            entry, _, wizard = _installer_file(tree)
+            if entry is None:
+                return False
+            if wizard:      # also a BAIN wizard: MO2's wizard installer goes first if you set it so
+                preferred = self._organizer.pluginSetting("BAIN Wizard Installer", "prefer_fomod")
+                if preferred is not None and not bool(preferred):
+                    return False
+            return True
         except Exception:
             return False
 
@@ -1225,7 +1253,10 @@ class SkyrimDownloadedOptions(getattr(mobase, "IPluginInstallerSimple", object))
             except Exception:
                 pass
             return "Missing"
-        try:    # any other file: is it in the game's Data folder as MO2 would show it to the game?
+        # Any other file (a DLL, say): is it in the game's Data folder as MO2 shows it to the game?
+        # MO2's own installer only looks if its "use_any_file" setting is on, and otherwise calls
+        # every such file missing; looking is what the installer's author meant.
+        try:
             if self._organizer.findFiles("/".join(where[:-1]), lambda f: re.split(r"[\\/]", f)[-1].lower()
                                          == base.lower()):
                 return "Active"
@@ -1252,7 +1283,7 @@ class SkyrimDownloadedOptions(getattr(mobase, "IPluginInstallerSimple", object))
 
     def _pick(self, tree, nexus_id):
         fomod = parts.fomod
-        entry, base = _installer_file(tree)
+        entry, base, _ = _installer_file(tree)
         if entry is None:
             raise fomod.Unsure("it has no installer file")
         path = self._manager().extractFile(entry, True)

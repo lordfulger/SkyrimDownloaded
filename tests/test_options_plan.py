@@ -72,6 +72,27 @@ class KnownTests(unittest.TestCase):
         self.assertEqual(self.known(jobs, cancel=stop), [{"id": 100, "name": "Immersive Armors", "files": []}])
         self.assertEqual(self.known(jobs, budget=0), [{"id": 100, "name": "Immersive Armors", "files": []}])
 
+    def test_only_the_telling_names_are_kept_not_whole_file_lists(self):
+        class Cache(dict):
+            def get(self, key, max_age=None):
+                return dict.get(self, key)
+
+            def put(self, key, data):
+                self[key] = data
+        cache = Cache()
+        jobs = [job(100, "Immersive Armors", 1, "ia"), job(400, "Other", 6, "gone")]
+        first = self.known(jobs, cache=cache)
+        self.assertEqual(cache, {"preview:files:ia": ["Hothtrooper44_ArmorCompilation.bsa",
+                                                      "Hothtrooper44_ArmorCompilation.esp",
+                                                      "Hothtrooper44_Armor_Ecksstra.esp"]})
+        self.assertEqual(self.known(jobs, cache=cache), first)
+        self.assertEqual(self.asked, ["gone"])              # the other one came from what was kept
+        # a whole file list Check list already saved is used, not fetched again
+        cache.clear()
+        cache["preview:cs"] = PREVIEWS["cs"]
+        known = self.known([job(200, "Community Shaders", 2, "cs")], cache=cache)
+        self.assertEqual((known[0]["files"], self.asked), (["CommunityShaders.dll"], []))
+
     def test_it_says_how_far_it_is(self):
         seen = []
         self.known([job(100, "A mod", 1, "ia"), job(200, "B mod", 2, "cs")],

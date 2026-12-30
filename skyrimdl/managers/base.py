@@ -72,6 +72,19 @@ class Target:
             return path
         return None
 
+    def wrong_size(self, option: FileOption) -> Path | None:
+        """The archive if it's in the downloads folder but isn't the size Nexus gives for it
+        (a download that went wrong: the manager would only ask whether to download it again)."""
+        try:
+            folder = self.downloads_dir()
+        except ManagerError:
+            return None
+        from ..downloader import safe_file_name
+        path = folder / safe_file_name(option.file_name)
+        if path.is_file() and not option.size_matches(path.stat().st_size):
+            return path
+        return None
+
     def problems(self, mode: str) -> list[str]:
         """Things to fix before starting (missing folders, missing exe...)."""
         issues = []

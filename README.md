@@ -256,6 +256,7 @@ Missing separators are created. Stage 4 shows the same headings, and **Share…*
 
 **Good to know:**
 - When the last download is in, MO2 shows a summary (installed, already installed, not installed).
+- A file that's already in the downloads folder isn't sent to MO2 again. If it's there with another size than Nexus gives for it (a download that went wrong), it's listed as failed with both sizes instead of being sent again, because MO2 would only ask "Download again?" and keep a second copy: delete it in MO2's Downloads tab and press Start downloads again.
 - If nothing new has arrived for 10 minutes and some downloads are still missing, the add-on asks whether to install the ones that have arrived.
 - An install you cancel isn't tried again by itself; **Tools → SkyrimDownloaded: install downloaded mods** tries it again.
 - To install only once everything has arrived, as before 1.19: in MO2, **Settings → Plugins → SkyrimDownloaded Installer → while_downloading** = false.

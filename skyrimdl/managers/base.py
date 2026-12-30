@@ -108,6 +108,9 @@ class Target:
     def prepare(self, jobs, install: bool = False) -> None:
         """Called before downloads start (MO2 writes its install plan here)."""
 
+    def gave_up(self, job) -> None:
+        """Called when a file's download failed for good (MO2's installer stops waiting for it)."""
+
     def after_download(self, path: Path, mod: ModInfo, option: FileOption,
                        install: bool) -> str:
         """Called when this tool finished downloading a file. Returns a status note."""

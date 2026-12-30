@@ -322,6 +322,11 @@ class Runner:
         if state is not None and state != job.state and state in (FAILED, DONE, SENT):
             log = logging.getLogger("skyrimdl")
             (log.warning if state == FAILED else log.info)("%s: %s %s", job.label, state, note or "")
+        if state == FAILED and state != job.state:
+            try:
+                self.target.gave_up(job)        # MO2's installer needn't wait for this one
+            except Exception:
+                logging.getLogger("skyrimdl").exception("telling the mod manager about a failed download")
         if state is not None:
             job.state = state
         if note is not None:

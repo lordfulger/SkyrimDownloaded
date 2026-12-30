@@ -30,7 +30,10 @@ class FakeManager(Target):
         super().__init__("skyrimspecialedition")
         self.folder, self.acks, self.visible = folder, acks, visible
         self.drop = list(drop)          # file ids whose next link is lost, once per entry
-        self.links = []
+        self.links, self.given_up = [], []
+
+    def gave_up(self, job):
+        self.given_up.append(job.option.file_id)
 
     def downloads_dir(self):
         return self.folder
@@ -85,6 +88,7 @@ class LostLinkTests(unittest.TestCase):
         self.assertIn("didn't start", lost.note)
         self.assertEqual(manager.links.count(3), 3)         # sent, then twice more
         self.assertTrue(all(j.state != FAILED for j in jobs if j is not lost))
+        self.assertEqual(manager.given_up, [3])             # the installer needn't wait for it
 
     def test_nothing_is_sent_twice_when_all_goes_well(self):
         manager = FakeManager(self.tmp)

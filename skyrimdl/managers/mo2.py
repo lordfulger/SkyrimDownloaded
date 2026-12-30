@@ -258,11 +258,18 @@ class MO2Target(Target):
 
     def prepare(self, jobs, install: bool = False) -> None:
         """Leave an install plan for the SkyrimDownloaded add-on in MO2 (list order).
-        With ``install`` the add-on installs everything by itself once it has downloaded."""
+        With ``install`` the add-on installs them by itself, in that order, as they arrive."""
         from ..mo2addon import write_plan
         try:
             write_plan(self.downloads_dir(), [j for j in jobs], auto_install=install)
         except (OSError, ManagerError):
+            pass
+
+    def gave_up(self, job) -> None:
+        from ..mo2addon import write_given_up
+        try:
+            write_given_up(self.downloads_dir(), job.option.file_id)
+        except (OSError, ValueError, ManagerError):
             pass
 
     def after_download(self, path: Path, mod: ModInfo, option: FileOption, install: bool) -> str:

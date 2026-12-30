@@ -23,6 +23,107 @@ from pathlib import Path
 PLAN_FILE = "SkyrimDownloaded-install.json"
 SKIP_FILE = "SkyrimDownloaded-install.skip.json"
 PLUGIN_FILE = "SkyrimDownloaded.py"
+STATUS_FILE = "mo2-installing.json"
+#: An add-on that hasn't said anything about a plan after this long isn't looking at it.
+ADDON_SILENT = 30.0
+#: An add-on that stays on one install / stops reporting for this long: a window, or MO2 closed.
+ADDON_QUIET = 120.0
+
+
+def status_path() -> Path:
+    """Where the add-on in MO2 says what it's doing. Not in MO2's downloads folder: MO2
+    re-reads its whole downloads list whenever a file in there changes."""
+    from .nexuscache import cache_dir
+    return cache_dir() / STATUS_FILE
+
+
+def read_status(plan: dict):
+    """What the add-on last said about this plan, or None when it hasn't said anything."""
+    try:
+        status = json.loads(Path(plan.get("status") or "").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    return status if isinstance(status, dict) and status.get("plan") == plan.get("id") else None
+
+
+def status_text(status, plan: dict, now: float | None = None) -> str:
+    """One line for the app's window: how far MO2 is with installing, or why it isn't."""
+    import time
+    now = time.time() if now is None else now
+    if not plan.get("auto_install"):
+        return ""
+    if not status or status.get("plan") != plan.get("id"):
+        try:
+            age = now - float(plan.get("id") or 0)
+        except ValueError:
+            age = ADDON_SILENT + 1
+        if age < ADDON_SILENT:
+            return ""
+        return ("MO2 isn't installing: its add-on hasn't answered - restart Mod Organizer 2 "
+                "(close and open it) and keep it open")
+    state, total = status.get("state"), status.get("total") or 0
+    progress = f"MO2: {status.get('installed') or 0:,} of {total:,} installed"
+    quiet = now - float(status.get("at") or 0) > ADDON_QUIET
+    if state == "off":
+        return ("MO2 isn't installing: it is switched off in MO2 (Settings > Plugins > "
+                "SkyrimDownloaded Installer > auto_install)")
+    if state == "stopped":
+        return progress + " - it stopped with an error (MO2 shows it). Tools > \"SkyrimDownloaded: " \
+                          "install downloaded mods\" in MO2 installs the rest"
+    if state == "done":
+        return progress
+    if state == "installing":
+        text = f"{progress}, installing {status.get('now') or 'the next one'}"
+        return text + " - there may be a window in MO2 waiting for you" if quiet else text
+    if quiet:
+        return progress + " - MO2 has gone quiet: is it still open?"
+    if status.get("waiting_for"):
+        if status.get("mode") == "end":
+            return f"{progress} - MO2 installs once they've all arrived ({status.get('arrived') or 0:,} here)"
+        return f"{progress}, waiting for {status['waiting_for']} to download"
+    return progress
+
+
+_HEADS: dict = {}   # plan file -> ((size, changed), the plan without its mods)
+
+
+def plan_head(downloads: Path):
+    """The current install plan without its list of mods, or None. (The file is big and this
+    is asked every few seconds: it's read again only when it changed.)"""
+    path = downloads / PLAN_FILE
+    try:
+        st = path.stat()
+        stamp = (st.st_size, st.st_mtime_ns)
+        cached = _HEADS.get(str(path))
+        if cached and cached[0] == stamp:
+            return cached[1]
+        plan = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    head = {k: v for k, v in plan.items() if k != "mods"} if isinstance(plan, dict) else None
+    _HEADS[str(path)] = (stamp, head)
+    return head
+
+
+def installing_line(downloads: Path) -> str:
+    """One line on how far MO2 is with installing the current plan ("" when there's nothing to say)."""
+    head = plan_head(downloads)
+    return status_text(read_status(head), head) if head else ""
+
+
+def plan_order(jobs: list) -> list:
+    """The jobs in the order the plan installs them: list order, or with category separators
+    each separator's mods together (in list order), the separators as they first come up."""
+    if not any(getattr(j, "by_category", False) for j in jobs):
+        return list(jobs)
+    first: dict = {}
+    for i, job in enumerate(jobs):
+        first.setdefault(_separator(job), i)
+    return [job for _, job in sorted(enumerate(jobs), key=lambda t: (first[_separator(t[1])], t[0]))]
+
+
+def _separator(job) -> str:
+    return getattr(job, "separator", None) or getattr(job.plan.entry, "section", "") or ""
 
 
 def write_plan(downloads: Path, jobs, auto_install: bool = False) -> Path:
@@ -34,7 +135,7 @@ def write_plan(downloads: Path, jobs, auto_install: bool = False) -> Path:
     for job in jobs:
         per_mod[id(job.plan)] = per_mod.get(id(job.plan), 0) + 1
     mods = []
-    for job in jobs:
+    for job in plan_order(list(jobs)):
         # A mod with several files (e.g. main file + patch) becomes one MO2 mod per file,
         # so installing the second doesn't ask to merge/replace the first.
         name = job.plan.title if per_mod[id(job.plan)] == 1 else f"{job.plan.title} - {job.option.name}"
@@ -44,34 +145,38 @@ def write_plan(downloads: Path, jobs, auto_install: bool = False) -> Path:
             "file_id": job.option.file_id,
             "file": job.option.name,
             "archive": safe_file_name(job.option.file_name),
-            "separator": getattr(job, "separator", None) or getattr(job.plan.entry, "section", "") or "",
+            "separator": _separator(job),
         })
-    if any(getattr(j, "by_category", False) for j in jobs):
-        # Category separators: keep each separator's mods together (in list order), the
-        # separators in the order they first come up.
-        first: dict = {}
-        for i, m in enumerate(mods):
-            first.setdefault(m["separator"], i)
-        mods = [m for _, m in sorted(enumerate(mods), key=lambda t: (first[t[1]["separator"]], t[0]))]
     path = downloads / PLAN_FILE
     downloads.mkdir(parents=True, exist_ok=True)
-    plan = {"format": 1, "id": f"{time.time():.3f}", "auto_install": bool(auto_install), "mods": mods}
+    plan = {"format": 1, "id": f"{time.time():.3f}", "auto_install": bool(auto_install),
+            "status": str(status_path()), "mods": mods}
+    try:
+        status_path().parent.mkdir(parents=True, exist_ok=True)
+    except OSError:
+        pass
     path.write_text(json.dumps(plan, indent=1), encoding="utf-8")
     return path
 
 
-def write_given_up(downloads: Path, file_id: int) -> None:
+def write_given_up(downloads: Path, file_id: int, damaged: bool = False) -> None:
     """Tell the add-on that this file of the current plan isn't coming (its download failed),
-    so it doesn't hold up installing the mods below it."""
+    so it doesn't hold up installing the mods below it. ``damaged``: it is there, but not the
+    size Nexus gives for it - the add-on doesn't install that one by itself."""
     plan_id = json.loads((downloads / PLAN_FILE).read_text(encoding="utf-8")).get("id")
     path = downloads / SKIP_FILE
     try:
         known = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         known = {}
-    files = set(known.get("files") or []) if known.get("plan") == plan_id else set()
+    same = known.get("plan") == plan_id
+    files = set(known.get("files") or []) if same else set()
+    bad = set(known.get("damaged") or []) if same else set()
     files.add(int(file_id))
-    path.write_text(json.dumps({"plan": plan_id, "files": sorted(files)}), encoding="utf-8")
+    if damaged:
+        bad.add(int(file_id))
+    path.write_text(json.dumps({"plan": plan_id, "files": sorted(files), "damaged": sorted(bad)}),
+                    encoding="utf-8")
 
 
 def plugins_folder(mo2_exe: Path) -> Path:
@@ -134,6 +239,8 @@ import time
 STATE_FILE = "SkyrimDownloaded-install.state.json"
 SEPARATOR = "_separator"
 WAIT_BEFORE_ASKING = 10 * 60  # seconds without a new download before asking about missing ones
+ROUND = 25          # mods installed in one go while downloading; then the downloads are looked at again
+LOOK_AGAIN = 15     # with nothing new in the folder, still work it all out every this many looks
 
 PLAN_FILE = "SkyrimDownloaded-install.json"
 SKIP_FILE = "SkyrimDownloaded-install.skip.json"
@@ -167,6 +274,16 @@ def given_up(downloads, plan_id):
         return set()
 
 
+def damaged(downloads, plan_id):
+    """File ids of this plan whose download isn't the size Nexus gives: not installed by itself."""
+    try:
+        with open(os.path.join(downloads, SKIP_FILE), encoding="utf-8") as fh:
+            data = json.load(fh)
+        return set(int(f) for f in data.get("damaged") or []) if data.get("plan") == plan_id else set()
+    except Exception:
+        return set()
+
+
 def waiting_for(steps, gone=()):
     """The steps whose download is still expected."""
     return [s for s in steps if not s[1] and int(s[0].get("file_id") or 0) not in gone]
@@ -183,6 +300,31 @@ def ready_steps(steps, gone=()):
             break
         ready.append(step)
     return ready
+
+
+def one_round(steps, most):
+    """The steps up to the ``most``-th one that still has to be installed."""
+    left = most
+    for i, step in enumerate(steps):
+        if step[1] and not step[2]:
+            left -= 1
+            if left < 0:
+                return steps[:i]
+    return steps
+
+
+def write_status(plan, **what):
+    """Tell SkyrimDownloaded how far this is. The plan says where (never the downloads
+    folder: MO2 re-reads all its downloads when a file in there changes)."""
+    path = plan.get("status")
+    if not path:
+        return
+    try:
+        with open(path + ".new", "w", encoding="utf-8") as fh:
+            json.dump(dict(what, plan=plan.get("id"), at=time.time()), fh)
+        os.replace(path + ".new", path)
+    except Exception:
+        pass
 
 
 def mark_done(downloads, plan_id):
@@ -365,7 +507,8 @@ def make_steps(organizer, downloads, plan):
     return steps
 
 
-def run(organizer, downloads, steps, ask_continue=lambda message: True, set_order=True, finish=True):
+def run(organizer, downloads, steps, ask_continue=lambda message: True, set_order=True, finish=True,
+        on_install=lambda entry: None):
     """Install the steps, then order and enable the mods. Returns a summary dict.
     ``finish=False`` is one round of installing while the rest downloads: only the mods
     just installed are switched on, and MO2 isn't asked to refresh."""
@@ -392,6 +535,7 @@ def run(organizer, downloads, steps, ask_continue=lambda message: True, set_orde
             skipped.append(archive)
             step_names.append(by_archive.get(archive.lower()))
             continue
+        on_install(entry)
         try:
             mod = organizer.installMod(os.path.join(downloads, archive), entry.get("name") or "")
         except Exception:
@@ -449,6 +593,10 @@ class SkyrimDownloadedInstaller(mobase.IPluginTool):
         self._broken = set()           # plan ids whose automatic install stopped with an error
         self._tried = {}               # plan id -> archives whose install was cancelled or failed
         self._tally = {}               # plan id -> what the rounds so far installed / couldn't
+        self._looked = None            # (what the folder looked like, what that came to)
+        self._looks = 0
+        self._said = (None, 0.0)       # the last status written, and when
+        self._going = None             # plan id being installed to the end, a round at a time
         try:
             organizer.onUserInterfaceInitialized(lambda window: self._start_watching())
         except Exception:
@@ -483,12 +631,46 @@ class SkyrimDownloadedInstaller(mobase.IPluginTool):
         tried = self._tried.get(plan_id) or ()
         return [s for s in steps if not (s[1] and s[1].lower() in tried)]
 
+    def _say(self, plan, **what):
+        """Report to SkyrimDownloaded: when something changed, and every half minute."""
+        key = (plan.get("id"), sorted(what.items()))
+        if key != self._said[0] or time.time() - self._said[1] > 30:
+            self._said = (key, time.time())
+            write_status(plan, **what)
+
+    def _counts(self, steps, gone):
+        waiting = waiting_for(steps, gone)
+        first = waiting[0][0] if waiting else {}
+        return {"total": len(steps), "arrived": sum(1 for s in steps if s[1]),
+                "installed": sum(1 for s in steps if s[2]),
+                "waiting_for": first.get("file") or first.get("name") or ""}
+
+    def _look(self, downloads, plan):
+        """What there is to do. Worked out again only when the downloads folder changed
+        (thousands of downloads, looked at every few seconds)."""
+        plan_id = plan.get("id")
+        gone = given_up(downloads, plan_id)
+        try:
+            names = hash(frozenset(e.name for e in os.scandir(downloads)))
+        except OSError:
+            names = None
+        seen = (plan_id, names, frozenset(gone), len(self._tried.get(plan_id) or ()), self._while_downloading())
+        self._looks += 1
+        if self._looked and self._looked[0] == seen and self._looks % LOOK_AGAIN:
+            return self._looked[1]
+        steps = make_steps(self._organizer, downloads, plan.get("mods") or [])
+        counts = self._counts(steps, gone)
+        look = {"counts": counts, "waiting": bool(counts["waiting_for"]),
+                "ready": any(not s[2] for s in self._todo(plan_id, ready_steps(steps, gone)))}
+        self._looked = (seen, look)
+        return look
+
     def check_auto(self, now=None):
         """What automatic mode should do now: None, "install" (everything that's coming has
         arrived: install the rest and finish), "some" (install what's ready, the rest is
         still downloading) or "ask"."""
         now = time.time() if now is None else now
-        if self._busy or not self._auto_enabled():
+        if self._busy:
             return None
         downloads = self._organizer.downloadsPath()
         try:
@@ -499,15 +681,21 @@ class SkyrimDownloadedInstaller(mobase.IPluginTool):
         if not plan.get("auto_install") or not plan_id or plan_id in self._broken \
                 or plan_id in done_plans(downloads):
             return None
-        steps = make_steps(self._organizer, downloads, plan.get("mods") or [])
-        present = sum(1 for s in steps if s[1])
+        if self._going == plan_id:
+            return "install"
+        if not self._auto_enabled():
+            self._say(plan, state="off")
+            return None
+        look = self._look(downloads, plan)
+        present = look["counts"]["arrived"]
         if self._seen[0] != plan_id or self._seen[1] != present:
             self._seen = (plan_id, present, now)
-        gone = given_up(downloads, plan_id)
-        if not waiting_for(steps, gone):
+        if not look["waiting"]:
             return "install"
-        if self._while_downloading() and any(not s[2] for s in self._todo(plan_id, ready_steps(steps, gone))):
+        if self._while_downloading() and look["ready"]:
             return "some"
+        self._say(plan, state="waiting", mode="list order" if self._while_downloading() else "end",
+                  **look["counts"])
         if present and now - self._seen[2] > WAIT_BEFORE_ASKING and plan_id not in self._asked:
             return "ask"
         return None
@@ -525,36 +713,68 @@ class SkyrimDownloadedInstaller(mobase.IPluginTool):
                 if not self._ask("Some of SkyrimDownloaded's downloads haven't arrived for a while. "
                                  "Install the ones that have, now?"):
                     return
-            self._install(downloads, plan, finish=action != "some")
+            self._install(downloads, plan, finish=action != "some", rounds=True)
         except Exception as err:  # never let the timer die quietly - and say it once, not every 4 seconds
             self._broken.add(plan.get("id"))
+            self._going = None
+            try:
+                self._say(plan, state="stopped", **self._counts(
+                    make_steps(self._organizer, self._organizer.downloadsPath(), plan.get("mods") or []), ()))
+            except Exception:
+                pass
             try:
                 QMessageBox.warning(self._parent, TITLE, f"Automatic install stopped: {err}\n\nTools > "
                                     "\"SkyrimDownloaded: install downloaded mods\" installs the rest by hand.")
             except Exception:
                 pass
 
-    def _install(self, downloads, plan, finish=True):
+    def _install(self, downloads, plan, finish=True, rounds=False):
         """Install the plan's downloads. ``finish=False``: only what's ready while the rest
-        still downloads (list order is kept), with no summary until the last round."""
+        still downloads (list order is kept), with no summary until the last round.
+        A round installs ROUND mods at most, so MO2 isn't tied up for an hour: the timer
+        comes round again for the next ones."""
         self._busy = True
         try:
             plan_id = plan.get("id")
+            gone = given_up(downloads, plan_id)
             steps = make_steps(self._organizer, downloads, plan.get("mods") or [])
+            counts = self._counts(steps, gone)
             if not finish:
-                steps = ready_steps(steps, given_up(downloads, plan_id))
-            result = run(self._organizer, downloads, self._todo(plan_id, steps), ask_continue=self._ask,
-                         finish=finish)
+                steps = ready_steps(steps, gone)
+            steps = self._todo(plan_id, steps)
+            bad = damaged(downloads, plan_id) if rounds else ()
+            left_out = [s[1] for s in steps if s[1] and not s[2] and int(s[0].get("file_id") or 0) in bad]
+            steps = [s for s in steps if s[1] not in left_out]
+            self._going = None
+            if rounds and sum(1 for s in steps if s[1] and not s[2]) > ROUND:
+                if finish:
+                    self._going = plan_id       # the next rounds carry on to the end
+                steps, finish = one_round(steps, ROUND), False
+            done = [counts["installed"]]
+
+            def on_install(entry):
+                self._say(plan, state="installing", now=entry.get("name") or "",
+                          **dict(counts, installed=done[0]))
+                done[0] += 1
+
+            result = run(self._organizer, downloads, steps, ask_continue=self._ask, finish=finish,
+                         on_install=on_install)
+            self._looked = None
             self._tried.setdefault(plan_id, set()).update(a.lower() for a in result["failed"])
             tally = self._tally.setdefault(plan_id, {"installed": [], "failed": []})
             earlier = set(tally["installed"])
             tally["installed"] += result["installed"]
             tally["failed"] += result["failed"]
+            after = self._counts(make_steps(self._organizer, downloads, plan.get("mods") or []), gone)
             if finish or result["stopped"]:
                 mark_done(downloads, plan_id)
                 self._tally.pop(plan_id, None)
+                self._say(plan, state="done", **after)
                 self._report(dict(result, installed=tally["installed"], failed=tally["failed"],
+                                  left_out=left_out,
                                   skipped=[a for a in result["skipped"] if a not in earlier]))
+            else:
+                self._say(plan, state="waiting", mode="list order", **after)
         finally:
             self._busy = False
 
@@ -564,6 +784,9 @@ class SkyrimDownloadedInstaller(mobase.IPluginTool):
             lines.append(f"Not installed: {', '.join(result['failed'][:10])}")
         if result["missing"]:
             lines.append(f"Not downloaded yet: {', '.join(str(m) for m in result['missing'][:10])}")
+        if result.get("left_out"):
+            lines.append("Left alone, the download isn't the size Nexus gives for it (delete it in the "
+                         f"Downloads tab and download it again): {', '.join(result['left_out'][:10])}")
         lines.append("\nThe mods are in your list's order (with its separators) at the bottom of the left pane. "
                      "Run LOOT next to sort the plugins.")
         QMessageBox.information(self._parent, TITLE, "\n".join(lines))

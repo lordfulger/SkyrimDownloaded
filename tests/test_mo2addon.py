@@ -253,6 +253,10 @@ class AddonTests(unittest.TestCase):
     def done(self):
         return self.plugin.done_plans(str(self.downloads))
 
+    def job(self, archive):
+        from skyrimdl.downloader import safe_file_name
+        return next(j for j in self.jobs if safe_file_name(j.option.file_name) == archive)
+
     def test_installs_in_list_order_while_the_rest_downloads(self):
         p, org = self.auto()
         self.still_downloading(self.SKYUI)                  # the third of four
@@ -406,6 +410,135 @@ class AddonTests(unittest.TestCase):
         meta.write_text(meta.read_text() + "\npaused=true\n")
         self.assertNotIn((12604, 101), self.plugin.meta_index(str(self.downloads)))
         self.assertEqual(opened[4:], [self.SKYUI + ".meta"])
+
+    # -- the add-on says what it's doing, so the app can show why nothing is installing -----
+
+    def status(self):
+        plan = json.loads((self.downloads / mo2addon.PLAN_FILE).read_text())
+        return mo2addon.read_status(plan), plan
+
+    def test_the_addon_reports_what_it_is_waiting_for(self):
+        p, org = self.auto(install_while_downloading=None)
+        self.assertIsNone(self.status()[0])                 # MO2 hasn't looked at this plan yet
+        self.still_downloading(self.SKYUI)
+        p._poll()
+        status, plan = self.status()
+        self.assertEqual((status["plan"], status["state"]), (plan["id"], "waiting"))
+        self.assertEqual((status["total"], status["arrived"], status["installed"]), (4, 3, 2))
+        self.assertEqual(status["waiting_for"], "SkyUI_5_2_SE")
+        text = mo2addon.status_text(status, plan, now=status["at"] + 5)
+        self.assertIn("2 of 4 installed", text)
+        self.assertIn("waiting for SkyUI_5_2_SE", text)
+        self.arrives(self.SKYUI)
+        p._poll()
+        status, plan = self.status()
+        self.assertEqual((status["state"], status["installed"]), ("done", 4))
+        self.assertIn("4 of 4 installed", mo2addon.status_text(status, plan, now=status["at"] + 5))
+
+    def test_the_status_isnt_written_into_the_downloads_folder(self):
+        # MO2 watches that folder and re-reads its whole downloads list when a file in it changes.
+        p, org = self.auto()
+        self.still_downloading(self.SKYUI)
+        before = sorted(f.name for f in self.downloads.iterdir())
+        p._poll()
+        p._poll()
+        self.assertEqual(sorted(f.name for f in self.downloads.iterdir()), before)
+
+    def test_the_first_download_holding_everything_up_is_named(self):
+        p, org = self.auto()
+        self.still_downloading(self.PT2K)
+        p._poll()
+        status, plan = self.status()
+        self.assertEqual((status["state"], status["installed"], status["waiting_for"]),
+                         ("waiting", 0, "Pretty Textures 2K"))
+
+    def test_an_addon_that_never_reports_is_pointed_out(self):
+        self.download_list(auto=True)
+        plan = json.loads((self.downloads / mo2addon.PLAN_FILE).read_text())
+        made = float(plan["id"])
+        self.assertEqual(mo2addon.status_text(None, plan, now=made + 5), "")       # give MO2 a moment
+        text = mo2addon.status_text(None, plan, now=made + 60)
+        self.assertIn("restart Mod Organizer 2", text)
+        other = {"plan": "an older run", "state": "done", "at": made, "total": 1, "installed": 1}
+        self.assertIn("restart Mod Organizer 2", mo2addon.status_text(other, plan, now=made + 60))
+
+    def test_a_silent_addon_is_probably_showing_a_window(self):
+        p, org = self.auto()
+        self.still_downloading(self.SKYUI)
+        p._poll()
+        status, plan = self.status()
+        status = dict(status, state="installing", now="Pretty Textures")
+        text = mo2addon.status_text(status, plan, now=status["at"] + 300)
+        self.assertIn("Pretty Textures", text)
+        self.assertIn("window in MO2", text)
+
+    def test_switched_off_in_mo2_is_said(self):
+        p, org = self.auto(auto_install=False)
+        p._poll()
+        status, plan = self.status()
+        self.assertEqual(status["state"], "off")
+        self.assertIn("switched off in MO2", mo2addon.status_text(status, plan, now=status["at"] + 1))
+
+    def test_a_round_installs_a_few_and_looks_again(self):
+        p, org = self.auto()
+        self.plugin.ROUND = 1
+        self.still_downloading(self.SKYUI)
+        p._poll()
+        self.assertEqual(org.installed, [self.PT2K])        # then the timer comes round again
+        self.assertEqual(self.status()[0]["installed"], 1)
+        p._poll()
+        self.assertEqual(org.installed, [self.PT2K, self.PATCH])
+
+    def test_saying_yes_to_installing_what_is_here_goes_through_every_round(self):
+        p, org = self.auto(while_downloading=False)
+        self.plugin.ROUND = 1
+        self.plugin.WAIT_BEFORE_ASKING = -1                 # it has been quiet long enough
+        self.still_downloading(self.SKYUI)
+        for _ in range(5):
+            p._poll()
+        self.assertEqual(len(self.asked), 1)
+        self.assertEqual(org.installed, [self.PT2K, self.PATCH, self.USSEP])
+        self.assertEqual(len(self.reports), 1)              # one summary, at the end
+
+    def test_installing_by_hand_from_the_tools_menu_does_it_all_at_once(self):
+        p, org = self.auto(auto_install=False)
+        self.plugin.ROUND = 1
+        p.display()
+        self.assertEqual(org.installed, [self.PT2K, self.PATCH, self.SKYUI, self.USSEP])
+
+    def test_a_download_that_looks_damaged_isnt_installed_by_itself(self):
+        # Seen: an archive twice the size Nexus gives was installed as a mod with 1 file in it.
+        p, org = self.auto()
+        patch = self.job(self.PATCH)
+        patch.damaged = True
+        self.target.gave_up(patch)
+        p._poll()
+        self.assertEqual(org.installed, [self.PT2K, self.SKYUI, self.USSEP])
+        self.assertIn(self.status()[1]["id"], self.done())
+        self.assertIn(self.PATCH, "\n".join(str(r.get("left_out")) for r in self.reports))
+
+    def test_a_download_given_up_on_is_still_installed_if_it_turns_up(self):
+        p, org = self.auto()
+        patch = self.job(self.PATCH)
+        self.target.gave_up(patch)                          # e.g. stuck at 0 B/s, then it came through
+        p._poll()
+        self.assertEqual(org.installed, [self.PT2K, self.PATCH, self.SKYUI, self.USSEP])
+
+    def test_nothing_is_worked_out_again_while_nothing_changed(self):
+        p, org = self.auto()
+        self.still_downloading(self.SKYUI)
+        p._poll()                                           # installs the two above it
+        calls = []
+        real = self.plugin.make_steps
+        self.plugin.make_steps = lambda *a, **k: calls.append(1) or real(*a, **k)
+        p._poll()
+        first = len(calls)
+        p._poll()
+        p._poll()
+        self.assertEqual(len(calls), first)                 # 3,000 downloads, every 4 seconds
+        self.arrives(self.SKYUI)
+        p._poll()
+        self.assertEqual(org.installed, [self.PT2K, self.PATCH, self.SKYUI, self.USSEP])
 
     def test_plugin_metadata_and_install_into_mo2(self):
         p = self.plugin.createPlugin()

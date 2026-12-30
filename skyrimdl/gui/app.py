@@ -413,6 +413,10 @@ class App(AccountMixin, ManagerMixin, PersistMixin, ListMixin, PlanMixin, ToolsM
         self.update_btn = ttk.Button(go, text="", style="Accent.TButton")  # shown when there's a new version
         self.status_var = tk.StringVar(value="Ready")
         ttk.Label(go, textvariable=self.status_var).pack(side="left", fill="x", expand=True, padx=8)
+        # What MO2 is doing with the downloads (its add-on reports it): shown when there's something to say.
+        self.go_row = go
+        self.mo2_var = tk.StringVar(value="")
+        self.mo2_label = ttk.Label(outer, textvariable=self.mo2_var, anchor="w")
 
     def _background(self, fn, *args) -> None:
         def work():
@@ -836,6 +840,10 @@ class App(AccountMixin, ManagerMixin, PersistMixin, ListMixin, PlanMixin, ToolsM
             self._show_requests_left()
         except Exception:
             log.exception("showing requests left")
+        try:
+            self.show_mo2_installing()
+        except Exception:
+            log.exception("showing what MO2 is installing")
         dirty_jobs = set()
         for _ in range(500):  # don't hog the window if a lot arrives at once
             try:

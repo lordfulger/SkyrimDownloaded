@@ -17,6 +17,7 @@ import configparser
 import logging
 import os
 import re
+import threading
 import time
 from pathlib import Path
 
@@ -167,6 +168,9 @@ class MO2Target(Target):
             self._instance = self._instance.parent  # pointed at ModOrganizer.ini / .exe
         self._exe = Path(exe) if exe else None
         self._downloads = Path(downloads) if downloads else None
+        self._metas: dict = {}          # .meta name -> ((size, changed), file id)
+        self._by_file: tuple = (0.0, {})  # (when looked, file id -> [finished name, part name])
+        self._meta_lock = threading.Lock()
 
     @property
     def instance_dir(self) -> Path | None:
@@ -256,21 +260,81 @@ class MO2Target(Target):
             logging.getLogger("skyrimdl").warning("MO2 didn't answer for a link (is a window open in MO2?)")
         return taken
 
-    def prepare(self, jobs, install: bool = False) -> None:
+    def prepare(self, jobs, install: bool = False):
         """Leave an install plan for the SkyrimDownloaded add-on in MO2 (list order).
-        With ``install`` the add-on installs them by itself, in that order, as they arrive."""
-        from ..mo2addon import write_plan
+        With ``install`` the add-on installs them by itself, in that order, as they arrive.
+        Returns the jobs in the plan's order."""
+        from ..mo2addon import plan_order, write_plan
         try:
             write_plan(self.downloads_dir(), [j for j in jobs], auto_install=install)
         except (OSError, ManagerError):
             pass
+        return plan_order(list(jobs))
 
     def gave_up(self, job) -> None:
         from ..mo2addon import write_given_up
         try:
-            write_given_up(self.downloads_dir(), job.option.file_id)
+            write_given_up(self.downloads_dir(), job.option.file_id, damaged=bool(getattr(job, "damaged", False)))
         except (OSError, ValueError, ManagerError):
             pass
+
+    #: How long what was read from the downloads folder is good for (it's asked about each
+    #: sent file every second).
+    LOOK_EVERY = 1.0
+
+    def _downloads_by_file_id(self) -> dict:
+        """file id -> [finished archive, part still downloading], from MO2's .meta files."""
+        with self._meta_lock:
+            if self._by_file[0] and time.monotonic() - self._by_file[0] < self.LOOK_EVERY:
+                return self._by_file[1]
+            names, metas = set(), {}
+            try:
+                with os.scandir(self.downloads_dir()) as entries:
+                    for entry in entries:
+                        names.add(entry.name)
+                        if not entry.name.lower().endswith(".meta"):
+                            continue
+                        try:
+                            st = entry.stat()
+                            stamp = (st.st_size, st.st_mtime_ns)
+                            old = self._metas.get(entry.name)
+                            if old and old[0] == stamp:
+                                metas[entry.name] = old
+                                continue
+                            with open(entry.path, encoding="utf-8", errors="replace") as fh:
+                                found = re.search(r"^fileID=(\d+)", fh.read(), re.M)
+                            metas[entry.name] = (stamp, int(found.group(1)) if found else 0)
+                        except OSError:
+                            continue
+            except (OSError, ManagerError):
+                return {}
+            self._metas = metas
+            index: dict = {}
+            for meta, (_, file_id) in metas.items():
+                archive = meta[:-len(".meta")]
+                if not file_id or archive not in names:
+                    continue
+                slot = index.setdefault(file_id, [None, None])
+                slot[1 if archive.lower().endswith(".unfinished") else 0] = archive
+            self._by_file = (time.monotonic(), index)
+            return index
+
+    def find_download(self, option: FileOption) -> tuple[Path | None, Path | None]:
+        """MO2 doesn't always save a file under the name Nexus gives for it (it can drop a
+        "(1.2.2)" from it, say): its .meta says which Nexus file a download is."""
+        done, part = super().find_download(option)
+        if done and part:
+            return done, part
+        try:
+            folder = self.downloads_dir()
+        except ManagerError:
+            return done, part
+        named = self._downloads_by_file_id().get(option.file_id) or (None, None)
+        if not done and named[0] and (folder / named[0]).is_file():
+            done = folder / named[0]
+        if not part and named[1] and (folder / named[1]).is_file():
+            part = folder / named[1]
+        return done, part
 
     def after_download(self, path: Path, mod: ModInfo, option: FileOption, install: bool) -> str:
         write_meta(path, mod, option, self.game)

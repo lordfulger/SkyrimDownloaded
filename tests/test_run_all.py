@@ -75,6 +75,37 @@ class RunAllTests(unittest.TestCase):
         root.update()
         return app, root, inst
 
+    def test_the_window_says_how_far_mo2_is_with_installing(self):
+        import json
+        from skyrimdl import mo2addon
+        app, root, inst = self.app("assisted")
+        app.install_var.set(True)
+        downloads = inst / "dl"
+        mo2addon.write_plan(downloads, [], auto_install=True)
+        plan = json.loads((downloads / mo2addon.PLAN_FILE).read_text())
+        app.show_mo2_installing(force=True)
+        self.assertEqual(app.mo2_var.get(), "")             # just written: MO2 gets a moment
+        # MO2's add-on never answers (MO2 wasn't restarted after the add-on was updated):
+        with mock.patch("time.time", return_value=float(plan["id"]) + 60):
+            app.show_mo2_installing(force=True)
+            self.assertIn("restart Mod Organizer 2", app.mo2_var.get())
+            root.update()
+            self.assertTrue(app.mo2_label.winfo_ismapped())
+            self.assertEqual([b[0] for b in self.boxes], ["showwarning"])       # said once, loudly
+            app.show_mo2_installing(force=True)
+            self.assertEqual(len(self.boxes), 1)
+        Path(plan["status"]).write_text(json.dumps({
+            "plan": plan["id"], "state": "waiting", "at": float(plan["id"]) + 70, "total": 3751,
+            "arrived": 2635, "installed": 1200, "waiting_for": "SkyUI_5_2_SE"}))
+        with mock.patch("time.time", return_value=float(plan["id"]) + 75):
+            app.show_mo2_installing(force=True)
+        self.assertIn("1,200 of 3,751 installed", app.mo2_var.get())
+        self.assertIn("waiting for SkyUI_5_2_SE", app.mo2_var.get())
+        app.install_var.set(False)
+        app.show_mo2_installing(force=True)
+        root.update()
+        self.assertFalse(app.mo2_label.winfo_ismapped())
+
     def pump(self, root, until, limit=30.0):
         end = time.time() + limit
         while time.time() < end and not until():

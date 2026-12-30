@@ -100,20 +100,39 @@ class LostLinkTests(unittest.TestCase):
         self.assertEqual({j.state for j in jobs}, {SENT})
         self.assertLess(took, 6)
 
-    def test_a_link_the_manager_said_it_took_is_not_sent_again(self):
-        # MO2 read the link itself; the download just hasn't shown up (MO2 asks Nexus first).
+    def taking(self, starts_after):
+        """A manager that takes every link, but only starts file 4 from its Nth link on:
+        MO2 took the link, asked Nexus about the file, and Nexus answered with a server error."""
         manager = FakeManager(self.tmp, acks=True)
         real = manager.handoff
 
-        def slow_to_show(url, install=True):
-            if url.endswith("/4"):
+        def handoff(url, install=True):
+            if url.endswith("/4") and manager.links.count(4) + 1 < starts_after:
                 manager.links.append(4)
-                return True                     # taken, but no file for a long time
+                return True                     # taken, and then nothing
             return real(url, install)
-        manager.handoff = slow_to_show
+        manager.handoff = handoff
+        return manager
+
+    def test_a_link_the_manager_took_but_never_started_is_sent_again(self):
+        manager = self.taking(starts_after=2)
         jobs, _ = run(manager)
-        self.assertEqual(manager.links.count(4), 1)
-        self.assertEqual(next(j for j in jobs if j.option.file_id == 4).state, SENT)
+        self.assertEqual(manager.links.count(4), 2)
+        self.assertNotEqual(next(j for j in jobs if j.option.file_id == 4).state, FAILED)
+        time.sleep(0.3)
+        self.assertTrue((self.tmp / "file4.7z").exists())
+        self.assertEqual(sorted(set(manager.links)), [1, 2, 3, 4, 5, 6])
+        self.assertEqual(len(manager.links), 7)             # and nothing else went twice
+
+    def test_a_link_taken_that_never_starts_ends_as_failed_and_says_where_to_look(self):
+        manager = self.taking(starts_after=99)
+        jobs, _ = run(manager)
+        lost = next(j for j in jobs if j.option.file_id == 4)
+        self.assertEqual(lost.state, FAILED)
+        self.assertEqual(manager.links.count(4), 3)         # sent, then twice more
+        self.assertIn("took the link", lost.note)
+        self.assertIn("Nexus", lost.note)                   # the usual reason, and it shows in the manager
+        self.assertTrue(all(j.state != FAILED for j in jobs if j is not lost))
 
 
 class Mo2LinkTests(unittest.TestCase):

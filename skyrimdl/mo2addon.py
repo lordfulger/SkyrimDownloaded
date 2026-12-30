@@ -324,7 +324,7 @@ def hide_download(archive):
         lines = data.split(end)
         for i, line in enumerate(lines):
             if line.strip().lower().startswith(b"removed="):
-                lines[i] = b"removed=true"
+                lines[i] = b"removed=true" + line[len(line.rstrip()):]      # the line's own ending stays
                 break
         else:
             while lines and not lines[-1].strip():

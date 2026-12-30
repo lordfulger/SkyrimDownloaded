@@ -531,13 +531,14 @@ class AddonTests(unittest.TestCase):
         # MO2 hides by itself only what is installed from its Downloads tab; with thousands of
         # downloads in that tab MO2 gets slow. "removed=true" in the .meta is what its hide does.
         p, org = self.auto()
-        before = self.meta(self.PT2K)
+        before = (self.downloads / (self.PT2K + ".meta")).read_bytes()
+        self.assertNotIn(b"\r\r", before)                   # (the app writes plain Windows line ends)
         self.still_downloading(self.SKYUI)
         p._poll()
-        after = self.meta(self.PT2K)
-        self.assertIn("removed=true", after)
-        self.assertNotIn("removed=false", after)
-        self.assertEqual(after.replace("removed=true", "removed=false"), before)    # nothing else touched
+        after = (self.downloads / (self.PT2K + ".meta")).read_bytes()
+        self.assertIn(b"removed=true", after)
+        self.assertNotIn(b"removed=false", after)
+        self.assertEqual(after.replace(b"removed=true", b"removed=false"), before)  # nothing else touched
         self.assertTrue((self.downloads / self.PT2K).exists())                      # the file stays
         self.assertIn("removed=true", self.meta(self.PATCH))
         self.assertNotIn("removed=true", self.meta(self.USSEP))                     # not installed yet
@@ -575,6 +576,11 @@ class AddonTests(unittest.TestCase):
         meta.write_text("\r\n".join(l for l in meta.read_text().splitlines() if not l.startswith("removed=")) + "\r\n",
                         newline="")
         self.assertTrue(self.plugin.hide_download(str(self.downloads / self.PT2K)))
+        odd = self.downloads / (self.PATCH + ".meta")       # one with doubled line ends, as 1.19.3 and
+        odd.write_bytes(odd.read_bytes().replace(b"\r\n", b"\r\r\n"))     # older wrote on Windows
+        was = odd.read_bytes()
+        self.assertTrue(self.plugin.hide_download(str(self.downloads / self.PATCH)))
+        self.assertEqual(odd.read_bytes(), was.replace(b"removed=false", b"removed=true"))
         self.assertTrue(meta.read_bytes().endswith(b"\r\nremoved=true\r\n"))
         self.assertFalse(self.plugin.hide_download(str(self.downloads / self.PT2K)))    # already hidden
 

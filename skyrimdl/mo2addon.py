@@ -126,11 +126,80 @@ def _separator(job) -> str:
     return getattr(job, "separator", None) or getattr(job.plan.entry, "section", "") or ""
 
 
-def write_plan(downloads: Path, jobs, auto_install: bool = False, install_now: bool = False) -> Path:
+#: Files that say a mod is there, as other mods' installers ask about them.
+_TELLING = (".esp", ".esm", ".esl", ".dll", ".bsa")
+
+
+def known_mods(jobs, cache=None, fetch=None, on_progress=None, cancel=None, budget: float = 300.0,
+               workers: int = 8) -> list:
+    """What the list has, for the add-on's installer options: each mod's name and the plugin,
+    DLL and BSA files its downloads bring (from Nexus's file lists: not API requests, and
+    kept for a year). ``budget``: seconds this may take; past it, or when stopped, the rest
+    go by name alone."""
+    import time
+    from concurrent.futures import ThreadPoolExecutor, as_completed
+    if fetch is None:
+        from .listcheck import fetch_preview as fetch
+    mods: dict = {}
+    urls: dict = {}
+    for job in jobs:
+        mod_id = job.plan.entry.mod_id
+        mods.setdefault(mod_id, {"id": mod_id, "name": job.plan.title, "files": set()})
+        url = (getattr(job.option, "raw", None) or {}).get("content_preview_link") or ""
+        if url:
+            urls.setdefault(url, mod_id)
+
+    def names(tree) -> set:
+        out, stack = set(), [tree]
+        while stack:
+            node = stack.pop()
+            for child in node.get("children") or []:
+                if child.get("type") == "directory":
+                    stack.append(child)
+                elif str(child.get("name") or "").lower().endswith(_TELLING):
+                    out.add(str(child["name"]))
+        return out
+
+    stopped = lambda: cancel is not None and cancel.is_set()   # noqa: E731
+    deadline = time.monotonic() + budget
+    if urls and budget > 0 and not stopped():
+        pool = ThreadPoolExecutor(max_workers=max(1, workers), thread_name_prefix="file-lists")
+        try:
+            def one(url):
+                return None if stopped() or time.monotonic() > deadline else fetch(url, cache)
+            waiting = {pool.submit(one, url): mod_id for url, mod_id in urls.items()}
+            for done, future in enumerate(as_completed(waiting), 1):
+                try:
+                    tree = future.result()
+                except Exception:
+                    tree = None
+                if isinstance(tree, dict):
+                    mods[waiting[future]]["files"] |= names(tree)
+                if on_progress:
+                    on_progress(done, len(waiting))
+        finally:
+            pool.shutdown(wait=True, cancel_futures=True)
+    return [dict(mod, files=sorted(mod["files"])) for mod in mods.values()]
+
+
+def installer_options(method: str, setup, jobs, cache=None, **more):
+    """What the plan tells the add-on about installer (FOMOD) options, for a method of
+    working: the original way, nothing - MO2 shows each mod's window; assisted, it picks
+    and shows the window where it isn't sure; automatic, it picks everything."""
+    if method == "manual" or setup is None:
+        return None
+    from dataclasses import replace
+    setup = replace(setup, when_unsure="default" if method == "automatic" else "ask")
+    return {"setup": setup.to_dict(), "known": known_mods(jobs, cache, **more)}
+
+
+def write_plan(downloads: Path, jobs, auto_install: bool = False, install_now: bool = False,
+               options: dict | None = None) -> Path:
     """Write the install plan for these download jobs (list order). With
     ``auto_install`` the add-on installs them by itself, in list order, as they arrive.
     ``install_now`` (the Install mods button): it installs the ones that are downloaded,
-    now, and doesn't wait for the others."""
+    now, and doesn't wait for the others. ``options`` (see installer_options): the add-on
+    ticks the mods' installer options itself."""
     import time
     from .downloader import safe_file_name
     per_mod: dict[int, int] = {}
@@ -160,6 +229,8 @@ def write_plan(downloads: Path, jobs, auto_install: bool = False, install_now: b
     downloads.mkdir(parents=True, exist_ok=True)
     plan = {"format": 1, "id": f"{time.time():.3f}", "auto_install": bool(auto_install),
             "install_now": bool(install_now), "status": str(status_path()), "mods": mods}
+    if options:
+        plan.update(options=True, setup=options.get("setup") or {}, known=options.get("known") or [])
     try:
         status_path().parent.mkdir(parents=True, exist_ok=True)
     except OSError:
@@ -219,7 +290,9 @@ PLUGIN_SOURCE = r'''"""SkyrimDownloaded installer for Mod Organizer 2.
 Tools menu > "SkyrimDownloaded: install downloaded mods" installs the mods
 SkyrimDownloaded downloaded for this instance, in the order of your list,
 then puts them in that order in the left pane and switches them on.
-Installer (FOMOD) windows appear as usual. Mods already installed are skipped.
+Installer (FOMOD) options are chosen for you when SkyrimDownloaded's plan says so
+(Assisted and Automatic); otherwise their windows appear as usual. Mods already
+installed are skipped.
 By itself it installs while the rest still downloads: each mod as soon as it and
 everything above it in the list has arrived.
 Made by SkyrimDownloaded - https://github.com/lordfulger/SkyrimDownloaded
@@ -228,6 +301,7 @@ Made by SkyrimDownloaded - https://github.com/lordfulger/SkyrimDownloaded
 import configparser
 import json
 import os
+import re
 
 import mobase
 
@@ -256,6 +330,108 @@ LOOK_AGAIN = 15     # with nothing new in the folder, still work it all out ever
 PLAN_FILE = "SkyrimDownloaded-install.json"
 SKIP_FILE = "SkyrimDownloaded-install.skip.json"
 TITLE = "SkyrimDownloaded"
+TOOL_NAME = "SkyrimDownloaded Installer"
+OPTIONS_LOG = "mo2-options.txt"     # what was ticked in each mod's installer, next to the status file
+
+PARTS = @PARTS@
+
+
+def _load_parts():
+    """SkyrimDownloaded's own rules (My setup, deciding, reading a mod's installer): the
+    same text the app runs, as three modules of a package made up here."""
+    import sys
+    import types
+    package = types.ModuleType("skyrimdownloaded_parts")
+    package.__path__ = []
+    sys.modules[package.__name__] = package
+    for name in ("setup", "decide", "fomod"):
+        module = types.ModuleType(package.__name__ + "." + name)
+        module.__package__ = package.__name__
+        sys.modules[module.__name__] = module
+        exec(compile(PARTS[name], "SkyrimDownloaded-" + name + ".py", "exec"), module.__dict__)
+        setattr(package, name, module)
+    return package
+
+
+PARTS_ERROR = ""
+try:
+    parts = _load_parts()
+except Exception as error:      # installer options are then MO2's own windows, as before
+    parts = None
+    PARTS_ERROR = f"{type(error).__name__}: {error}"
+
+#: Set while this add-on installs: its options installer answers MO2 only then.
+PICKING = {"on": False, "plan": None, "notes": []}
+
+
+def start_picking(organizer, plan):
+    """From here to stop_picking, mods with an installer get their options ticked here:
+    the plan says so ("options"), with what the list has ("known") and My setup ("setup")."""
+    PICKING["on"] = False
+    PICKING["asked"] = bool(plan.get("options"))
+    if parts is None or not plan.get("options"):
+        return
+    try:
+        wanted = organizer.pluginSetting(TOOL_NAME, "pick_options")
+        if not (wanted is None or bool(wanted)):
+            return
+    except Exception:
+        pass
+    if PICKING.get("plan") != plan.get("id") or "known" not in PICKING:
+        status = plan.get("status")
+        PICKING.update(plan=plan.get("id"), known=parts.fomod.Known(plan.get("known") or []),
+                       setup=parts.setup.Setup.from_dict(plan.get("setup") or {}), notes=[], logged=False,
+                       log=os.path.join(os.path.dirname(status), OPTIONS_LOG) if status else None)
+    PICKING["on"] = True
+
+
+def stop_picking():
+    PICKING["on"] = False
+
+
+def _note(mod, how, why="", patches=0, unsure=(), picks=()):
+    """Remember what was done about one mod's installer, and write it down."""
+    PICKING.setdefault("notes", []).append({"mod": mod, "how": how, "why": why, "patches": patches,
+                                            "unsure": list(unsure)})
+    path = PICKING.get("log")
+    if not path:
+        return
+    lines = []
+    if not PICKING.get("logged"):
+        lines.append("Installer options chosen by SkyrimDownloaded, mod by mod, for the list installed last.\n"
+                     "(?) = left as the author set it, without knowing better.\n")
+    if how == "picked":
+        lines.append(f"{mod}" + (f"   [{patches} for mods in your list]" if patches else ""))
+        for pick in picks:
+            names = ", ".join(pick.picked) or "nothing"
+            lines.append(f"    {pick.step or 'Options'} > {pick.group or 'Options'}: {names}   - {pick.reason}"
+                         + ("" if pick.certain else "  (?)"))
+        lines += [f"    note: {text}" for text in unsure if not any(text.endswith(p.reason) for p in picks)]
+    else:
+        lines.append(f"{mod}   -> MO2's own window: {why}")
+    try:
+        with open(path, "a" if PICKING.get("logged") else "w", encoding="utf-8") as handle:
+            handle.write("\n".join(lines) + "\n")
+        PICKING["logged"] = True
+    except OSError:
+        pass
+
+
+def _installer_file(tree):
+    """(the archive's fomod/ModuleConfig.xml, the folder everything sits in), found the way
+    MO2's own installer finds it: at the top, or inside the one folder that holds it all."""
+    base = []
+    for _ in range(10):
+        folder = tree.find("fomod")
+        if folder is not None and folder.isDir():
+            entry = folder.find("ModuleConfig.xml")
+            return (entry if entry is not None and entry.isFile() else None), "/".join(base)
+        if len(tree) == 1 and tree[0].isDir():
+            base.append(tree[0].name())
+            tree = tree[0]
+        else:
+            break
+    return None, ""
 
 
 def read_plan_file(downloads):
@@ -831,10 +1007,12 @@ class SkyrimDownloadedInstaller(mobase.IPluginTool):
                 done[0] += 1
 
             switched = self._skip_quick_install()
+            start_picking(self._organizer, plan)
             try:
                 result = run(self._organizer, downloads, steps, ask_continue=self._ask, finish=finish,
                              on_install=on_install, hide=self._hide_installed())
             finally:
+                stop_picking()
                 if switched:            # installs you start yourself in MO2 show it as before
                     try:
                         self._organizer.setPluginSetting(QUICK_INSTALL[0], QUICK_INSTALL[1], False)
@@ -851,8 +1029,11 @@ class SkyrimDownloadedInstaller(mobase.IPluginTool):
                 mark_done(downloads, plan_id)
                 self._tally.pop(plan_id, None)
                 self._say(plan, state="done", **after)
+                notes = PICKING.get("notes") or [] if PICKING.get("plan") == plan_id else []
+                PICKING["notes"] = []
                 self._report(dict(result, installed=tally["installed"], failed=tally["failed"],
-                                  left_out=left_out, not_mods=not_mods,
+                                  left_out=left_out, not_mods=not_mods, options=notes,
+                                  options_log=PICKING.get("log") if PICKING.get("logged") else None,
                                   skipped=[a for a in result["skipped"] if a not in earlier]))
             else:
                 self._say(plan, state="waiting", mode="list order", **after)
@@ -871,12 +1052,29 @@ class SkyrimDownloadedInstaller(mobase.IPluginTool):
         if result.get("left_out"):
             lines.append("Left alone, the download isn't the size Nexus gives for it (delete it in the "
                          f"Downloads tab and download it again): {', '.join(result['left_out'][:10])}")
+        notes = result.get("options") or []
+        picked = [n for n in notes if n["how"] == "picked"]
+        shown = [n for n in notes if n["how"] != "picked"]
+        if picked:
+            unsure = sum(len(n["unsure"]) for n in picked)
+            lines.append(f"\nInstaller options chosen without a window for {len(picked)} mod(s): "
+                         f"{sum(n['patches'] for n in picked)} ticked because they go with mods in your list"
+                         + (f", {unsure} choice(s) left as the author set them" if unsure else "") + ".")
+        if shown:
+            lines.append(f"MO2's own installer window was used for {len(shown)}: "
+                         + "; ".join(f"{n['mod']} ({n['why']})" for n in shown[:5])
+                         + (f" and {len(shown) - 5} more" if len(shown) > 5 else ""))
+        if PICKING.get("asked") and PARTS_ERROR:
+            lines.append("\nInstaller options couldn't be chosen here, so MO2's own windows were used "
+                         f"({PARTS_ERROR}).")
+        if notes and result.get("options_log"):
+            lines.append(f"What was ticked, mod by mod: {result['options_log']}")
         lines.append("\nThe mods are in your list's order (with its separators) at the bottom of the left pane. "
                      "Run LOOT next to sort the plugins.")
         QMessageBox.information(self._parent, TITLE, "\n".join(lines))
 
     def name(self):
-        return "SkyrimDownloaded Installer"
+        return TOOL_NAME
 
     def author(self):
         return "SkyrimDownloaded"
@@ -900,7 +1098,10 @@ class SkyrimDownloadedInstaller(mobase.IPluginTool):
                                          "mods without installer options: the name from your list is used",
                                          True),
                     mobase.PluginSetting("hide_installed", "Hide a download in the Downloads tab once its mod "
-                                         "is installed (the file stays; Un-Hide All brings it back)", True)]
+                                         "is installed (the file stays; Un-Hide All brings it back)", True),
+                    mobase.PluginSetting("pick_options", "Choose a mod's installer options (FOMOD) without its "
+                                         "window: what goes with the mods in your list and with My setup, "
+                                         "else what the author ticked (off: MO2's window, as always)", True)]
         except Exception:
             return []
 
@@ -939,7 +1140,8 @@ class SkyrimDownloadedInstaller(mobase.IPluginTool):
             text += f", {len(steps) - len(todo) - len(missing)} already installed"
         if missing:
             text += f", {len(missing)} not downloaded yet"
-        text += (".\n\nInstaller windows appear as usual. Afterwards the mods are put in your list's order "
+        text += (".\n\nInstaller options are chosen for you if SkyrimDownloaded was set to (Assisted or "
+                 "Automatic); otherwise the mods' installer windows appear as usual. Afterwards the mods are put in your list's order "
                  "at the bottom of the left pane and switched on.\n\nStart?")
         if not todo and not steps:
             return
@@ -950,6 +1152,169 @@ class SkyrimDownloadedInstaller(mobase.IPluginTool):
         self._install(downloads, plan)
 
 
-def createPlugin():
-    return SkyrimDownloadedInstaller()
+class SkyrimDownloadedOptions(getattr(mobase, "IPluginInstallerSimple", object)):
+    """MO2 asks this installer before its own FOMOD one. While SkyrimDownloaded's add-on is
+    installing, it ticks a mod's installer options itself and hands MO2 the files, laid out
+    as MO2's installer would. Whatever it isn't sure about it leaves alone ("not attempted"):
+    MO2 then shows its own window, as it always did."""
+
+    def __init__(self):
+        super().__init__()
+        self._organizer = None
+
+    def init(self, organizer):
+        self._organizer = organizer
+        return True
+
+    def name(self):
+        return "SkyrimDownloaded Installer Options"
+
+    def author(self):
+        return "SkyrimDownloaded"
+
+    def description(self):
+        return "Chooses installer (FOMOD) options for the mods SkyrimDownloaded installs."
+
+    def version(self):
+        return _version()
+
+    def isActive(self):  # MO2 before 2.4
+        return True
+
+    def settings(self):
+        return []
+
+    def priority(self):
+        return 150          # before MO2's FOMOD (110) and BAIN wizard (120) installers
+
+    def isManualInstaller(self):
+        return False
+
+    def isArchiveSupported(self, tree):
+        try:
+            return bool(PICKING.get("on")) and _installer_file(tree)[0] is not None
+        except Exception:
+            return False
+
+    def install(self, name, tree, version, nexus_id):
+        mod = str(name)
+        try:
+            new, what = self._pick(tree, nexus_id)
+        except Exception as error:
+            if parts is not None and isinstance(error, parts.fomod.Unsure):
+                _note(mod, "window", why=str(error))
+            else:
+                _note(mod, "window", why=f"{type(error).__name__}: {error}")
+            return mobase.InstallResult.NOT_ATTEMPTED
+        _note(mod, "picked", **what)
+        return new
+
+    def _file_state(self, name):
+        """A file an installer asks about: "Active", "Inactive" or "Missing"."""
+        where = [part for part in re.split(r"[\\/]+", name) if part]
+        if not where:
+            return "Missing"
+        base = where[-1]
+        if base.lower().endswith((".esp", ".esm", ".esl")):
+            try:
+                state = int(self._organizer.pluginList().state(base))
+                if state == int(mobase.PluginState.ACTIVE):
+                    return "Active"
+                if state == int(mobase.PluginState.INACTIVE):
+                    return "Inactive"
+            except Exception:
+                pass
+            return "Missing"
+        try:    # any other file: is it in the game's Data folder as MO2 would show it to the game?
+            if self._organizer.findFiles("/".join(where[:-1]), lambda f: re.split(r"[\\/]", f)[-1].lower()
+                                         == base.lower()):
+                return "Active"
+        except Exception:
+            pass
+        return "Missing"
+
+    def _versions(self):
+        out = {}
+        try:
+            version = self._organizer.managedGame().gameVersion()
+            out["game"] = str(version.canonicalString() if hasattr(version, "canonicalString") else version)
+        except Exception:
+            pass
+        try:
+            try:
+                extender = self._organizer.gameFeatures().gameFeature(mobase.ScriptExtender)
+            except AttributeError:      # MO2 before 2.5.2
+                extender = self._organizer.managedGame().feature(mobase.ScriptExtender)
+            out["fose"] = str(extender.getExtenderVersion()) if extender else "not installed"
+        except Exception:
+            pass
+        return out
+
+    def _pick(self, tree, nexus_id):
+        fomod = parts.fomod
+        entry, base = _installer_file(tree)
+        if entry is None:
+            raise fomod.Unsure("it has no installer file")
+        path = self._manager().extractFile(entry, True)
+        if not path:
+            raise fomod.Unsure("its installer file couldn't be unpacked")
+        with open(path, "rb") as handle:
+            installer = fomod.parse(handle.read())
+        setup = PICKING["setup"]
+        try:
+            own = int(nexus_id or 0)
+        except (TypeError, ValueError):
+            own = 0
+        result = fomod.choose(installer, self._file_state, PICKING["known"], setup, own_id=own,
+                              versions=self._versions())
+        if result.unsure and setup.when_unsure == "ask":
+            raise fomod.Unsure("not sure about " + result.unsure[0])
+
+        entries, paths, folders = {}, [], []
+
+        def see(parent, entry):
+            path = (parent + entry.name()).replace("\\", "/")
+            if entry.isDir():
+                folders.append(path)
+            else:
+                paths.append(path)
+                entries[path.lower()] = entry
+            return mobase.IFileTree.CONTINUE
+
+        tree.walk(see, "/")
+        placed, missing = fomod.lay_out(result.files, paths, base, folders)
+        if missing:
+            raise fomod.Unsure("the archive doesn't have what its installer names: " + ", ".join(missing[:3]))
+        if not placed:
+            raise fomod.Unsure("nothing of it would be installed with what was chosen")
+        policy = getattr(mobase.IFileTree, "InsertPolicy", mobase.IFileTree).REPLACE
+        new = tree.createOrphanTree()
+        for where, source in placed.values():
+            new.copy(entries[source.lower()], where.replace("/", "\\"), policy)
+        # Believe it only if every file is where it was meant to go, and nothing else is there.
+        there = set()
+
+        def check(parent, entry):
+            if not entry.isDir():
+                there.add((parent + entry.name()).replace("\\", "/").lower())
+            return mobase.IFileTree.CONTINUE
+
+        new.walk(check, "/")
+        if there != set(placed):
+            raise RuntimeError("the files didn't come out as laid out")
+        return new, {"patches": result.patches, "unsure": result.unsure, "picks": result.picks}
+
+
+def createPlugins():
+    plugins = [SkyrimDownloadedInstaller()]
+    try:
+        if parts is not None and hasattr(mobase, "IPluginInstallerSimple"):
+            plugins.append(SkyrimDownloadedOptions())
+    except Exception:
+        pass
+    return plugins
 '''
+
+from .addonparts import PARTS as _PARTS  # noqa: E402  (the text of setup.py, decide.py and fomod.py)
+
+PLUGIN_SOURCE = PLUGIN_SOURCE.replace("@PARTS@", repr(_PARTS))

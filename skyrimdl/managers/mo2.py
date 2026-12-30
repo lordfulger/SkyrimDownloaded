@@ -260,13 +260,14 @@ class MO2Target(Target):
             logging.getLogger("skyrimdl").warning("MO2 didn't answer for a link (is a window open in MO2?)")
         return taken
 
-    def prepare(self, jobs, install: bool = False, now: bool = False):
+    def prepare(self, jobs, install: bool = False, now: bool = False, options=None):
         """Leave an install plan for the SkyrimDownloaded add-on in MO2 (list order).
         With ``install`` the add-on installs them by itself, in that order, as they arrive.
         Returns the jobs in the plan's order."""
         from ..mo2addon import plan_order, write_plan
         try:
-            write_plan(self.downloads_dir(), [j for j in jobs], auto_install=install, install_now=now)
+            write_plan(self.downloads_dir(), [j for j in jobs], auto_install=install, install_now=now,
+                       options=options)
         except (OSError, ManagerError):
             if now:
                 raise       # the whole point of the call

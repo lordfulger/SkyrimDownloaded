@@ -122,7 +122,7 @@ class Target:
         self._launch(self.handoff_args(url, install))
         return False
 
-    def prepare(self, jobs, install: bool = False, now: bool = False):
+    def prepare(self, jobs, install: bool = False, now: bool = False, options=None):
         """Called before downloads start (MO2 writes its install plan here). May return the
         jobs in the order the manager will install them in. ``now``: nothing is downloaded,
         the manager is to install what it has (the Install mods button)."""

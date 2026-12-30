@@ -94,7 +94,8 @@ class DownloadMixin:
         runner = Runner(self.client, target, mode=mode, install=self.install_var.get(),
                         parallel=self.settings.parallel,
                         on_event=lambda job: self.events.put(("job", job)), cancel=self.cancel,
-                        category_separators=target.name == "Mod Organizer 2" and self.category_var.get())
+                        category_separators=target.name == "Mod Organizer 2" and self.category_var.get(),
+                        options=self._installer_options(target))
         jobs = self.jobs
 
         def work():
@@ -102,6 +103,28 @@ class DownloadMixin:
             self.events.put(("finished", jobs))
         self._background(work)
         return True
+
+    def _installer_options(self, target):
+        """For a run: what its install plan tells MO2's add-on about the mods' installer
+        (FOMOD) options - None for Vortex and for the original way, where MO2 shows each
+        mod's own window. Called with the run's jobs, off the window's thread."""
+        setup = self._target_game().setup
+        if setup is None or target.name != "Mod Organizer 2":
+            return None
+        method = self.settings.method
+        listed = jobs_for(self.plans)       # the whole list, also what is installed already
+
+        def options(jobs):
+            said = [0.0]
+
+            def progress(done, total):
+                if total > 40 and time.monotonic() - said[0] > 0.5:
+                    said[0] = time.monotonic()
+                    self.events.put(("status", "Reading what is in your list's files, for the mods' installer "
+                                     f"options: {done:,} of {total:,}"))
+            return mo2addon.installer_options(method, setup, list(listed) + list(jobs), nexuscache.shared(),
+                                              on_progress=progress, cancel=self.cancel)
+        return options
 
     def _installed_in_mo2(self, target) -> dict:
         if target.name != "Mod Organizer 2":
@@ -164,15 +187,20 @@ class DownloadMixin:
             self._tell("Install mods", "None of your list's files are in MO2's downloads folder yet: "
                        "download them first (Start downloads).")
             return
+        options = self._installer_options(target)
+        windows = ("mods with installer options show their options window" if options is None else
+                   "installer options are chosen for you (what goes with the mods in your list and with My "
+                   "setup)" + ("" if self.settings.method == "automatic" else
+                               ", and a mod's own options window appears where that isn't clear"))
         if not messagebox.askokcancel(
                 "Install mods", f"{here:,} of your list's {len(jobs):,} files are in MO2's downloads folder.\n\n"
                 "MO2 installs them now, in your list's order and under its separators, a few at a time. "
-                "The ones already installed are skipped; mods with installer options show their options "
-                "window. Nothing is downloaded.\n\nOpen MO2 on your Skyrim setup and keep it open, then "
+                f"The ones already installed are skipped; {windows}. "
+                "Nothing is downloaded.\n\nOpen MO2 on your Skyrim setup and keep it open, then "
                 "press OK. How far it is shows above the progress bar.", parent=self._parent()):
             return
         runner = Runner(self.client, target, mode="handoff", install=True,
-                        category_separators=self.category_var.get())
+                        category_separators=self.category_var.get(), options=options)
 
         def work():
             try:
@@ -181,6 +209,7 @@ class DownloadMixin:
                 self.events.put(("status", f"Couldn't tell MO2 what to install: {err}"))
                 return
             self.events.put(("status", f"MO2 is installing the {here:,} downloaded files of your list - keep it open."))
+        self.new_operation()
         self._background(work)
 
     def show_mo2_installing(self, force: bool = False) -> None:
@@ -315,7 +344,8 @@ class DownloadMixin:
         runner = Runner(self.client, target, mode=self.mode_var.get(), install=self.install_var.get(),
                         parallel=self.settings.parallel,
                         on_event=lambda job: self.events.put(("job", job)), cancel=self.cancel,
-                        category_separators=target.name == "Mod Organizer 2" and self.category_var.get())
+                        category_separators=target.name == "Mod Organizer 2" and self.category_var.get(),
+                        options=self._installer_options(target))
 
         def work():
             runner.run(failed, plan=self.jobs)

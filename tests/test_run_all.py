@@ -139,6 +139,31 @@ class RunAllTests(unittest.TestCase):
         self.assertEqual((skip["plan"], skip["damaged"]), (new["id"], [fences.option.file_id]))
         self.assertIn("MO2", app.status_var.get())
 
+    def test_the_plan_tells_mo2_how_to_tick_installer_options(self):
+        import json
+        from skyrimdl import mo2addon
+        app, root, inst = self.app("automatic")
+        app.run_all()
+        self.assertTrue(self.pump(root, lambda: app._run_stage == "" and app.run_report is not None))
+        plan = json.loads((inst / "dl" / mo2addon.PLAN_FILE).read_text())
+        self.assertIs(plan["options"], True)
+        self.assertEqual(plan["setup"]["when_unsure"], "default")           # automatic: never a window
+        self.assertEqual(sorted(m["name"] for m in plan["known"]),
+                         sorted({j.plan.title for j in app.jobs}))
+
+    def test_the_original_way_leaves_installers_to_mo2(self):
+        import json
+        from skyrimdl import mo2addon
+        from skyrimdl.engine import jobs_for
+        app, root, inst = self.app("manual")
+        self.assertIsNone(app._installer_options(app._target()))
+        app.settings.method = "assisted"
+        ask = app._installer_options(app._target())
+        app.plans = []
+        self.assertEqual(ask([])["setup"]["when_unsure"], "ask")
+        app.manager_var.set("vortex")
+        self.assertIsNone(app._installer_options(app._target()))
+
     def test_install_mods_explains_itself_for_vortex(self):
         app, root, inst = self.app("assisted")
         app.manager_var.set("vortex")

@@ -306,7 +306,7 @@ class Runner:
     def __init__(self, client: NexusClient, target: Target, *, mode: str = "handoff",
                  install: bool = True, parallel: int = 3, redownload: bool = False,
                  on_event: EventFn | None = None, cancel: threading.Event | None = None,
-                 category_separators: bool = False):
+                 category_separators: bool = False, options=None):
         if mode not in ("handoff", "direct"):
             raise ValueError("mode must be 'handoff' or 'direct'")
         self.client = client
@@ -319,6 +319,18 @@ class Runner:
         self.cancel = cancel or threading.Event()
         self._launch_lock = threading.Lock()
         self.category_separators = category_separators
+        #: Asked with the list's jobs before the manager is prepared: what the install plan
+        #: says about installer options (mo2addon.installer_options), or None.
+        self.options = options
+
+    def _options(self, jobs):
+        if self.options is None:
+            return None
+        try:
+            return self.options(jobs)
+        except Exception:
+            logging.getLogger("skyrimdl").exception("working out the installer options")
+            return None
 
     def _emit(self, job: Job, state: str | None = None, note: str | None = None) -> None:
         if state is not None and state != job.state and state in (FAILED, DONE, SENT):
@@ -362,7 +374,7 @@ class Runner:
         """Nothing is downloaded: the manager is told to install the list's files it already
         has, in the list's order. One that isn't the size Nexus gives for it is left out."""
         self._set_separators(jobs)
-        self.target.prepare(jobs, install=True, now=True)
+        self.target.prepare(jobs, install=True, now=True, options=self._options(jobs))
         for job in jobs:
             if self.target.wrong_size(job.option):
                 job.damaged = True
@@ -375,7 +387,7 @@ class Runner:
         self._set_separators(whole)
         order = None
         try:
-            order = self.target.prepare(whole, install=self.install)
+            order = self.target.prepare(whole, install=self.install, options=self._options(whole))
         except Exception:
             logging.getLogger("skyrimdl").exception("preparing the mod manager")
         if order:

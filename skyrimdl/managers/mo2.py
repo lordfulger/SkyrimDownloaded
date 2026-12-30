@@ -430,5 +430,5 @@ def write_meta(archive: Path, mod: ModInfo, option: FileOption, game: str) -> Pa
         "",
     ]
     meta = archive.with_name(archive.name + ".meta")
-    meta.write_text("\r\n".join(lines), encoding="utf-8")
+    meta.write_text("\r\n".join(lines), encoding="utf-8", newline="")   # (as is: no \r\r\n on Windows)
     return meta

@@ -418,13 +418,21 @@ class Runner:
         log = logging.getLogger("skyrimdl")
         for item in sent:
             job = item.job
-            if item.seen or item.taken or job.state != SENT or self.cancel.is_set() \
+            if item.seen or job.state != SENT or self.cancel.is_set() \
                     or time.monotonic() - item.at < self.NEVER_STARTED:
                 continue
             if item.tries > self.RESENDS:
-                log.warning("%s never started %s (sent %d times)", self.target.name, job.label, item.tries)
-                self._emit(job, FAILED, f"{self.target.name} didn't start this download (the link was sent "
-                                        f"{item.tries} times) - try it again")
+                log.warning("%s never started %s (sent %d times, taken: %s)", self.target.name, job.label,
+                            item.tries, item.taken)
+                if item.taken:
+                    # The manager read the link and then gave up: it asks Nexus about the file
+                    # first, and shows what Nexus answered (an "Internal Server Error", say).
+                    note = (f"{self.target.name} took the link {item.tries} times but never started the "
+                            f"download - it shows why (often a Nexus server error); try it again later")
+                else:
+                    note = (f"{self.target.name} didn't start this download (the link was sent "
+                            f"{item.tries} times) - try it again")
+                self._emit(job, FAILED, note)
                 item.seen = True
                 continue
             item.tries += 1
@@ -439,8 +447,7 @@ class Runner:
         while not self.cancel.is_set():
             self._arrived(sent)
             self._resend_lost(sent)
-            if not any(item.seen for item in sent) or all(item.seen or item.taken or item.job.state != SENT
-                                                          for item in sent):
+            if not any(item.seen for item in sent) or all(item.seen or item.job.state != SENT for item in sent):
                 return
             self.cancel.wait(0.2 if self.NEVER_STARTED < 5 else 1.0)
 

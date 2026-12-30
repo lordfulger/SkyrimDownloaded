@@ -81,6 +81,8 @@ class FakeOrganizer:
         self.cancel = set(cancel)
         self.installed = []
         self.settings = {}
+        self.others = {("Simple Installer", "silent"): False}   # other plugins' settings, as MO2 ships
+        self.quiet = []                 # was Quick Install's window off, at each install?
 
     def modList(self):
         return self.list
@@ -91,6 +93,7 @@ class FakeOrganizer:
     def installMod(self, path, name):
         archive = Path(path).name
         self.installed.append(archive)
+        self.quiet.append(self.others[("Simple Installer", "silent")])
         if archive in self.cancel:
             return None
         mod = FakeMod(name or archive, str(path))
@@ -111,7 +114,14 @@ class FakeOrganizer:
         return str(self.downloads.parent / "mods")
 
     def pluginSetting(self, plugin, key):
+        if (plugin, key) in self.others:
+            return self.others[(plugin, key)]
         return self.settings.get(key, True)
+
+    def setPluginSetting(self, plugin, key, value):
+        if (plugin, key) not in self.others:
+            raise RuntimeError(f"no such setting: {plugin} / {key}")
+        self.others[(plugin, key)] = value
 
     def onUserInterfaceInitialized(self, callback):
         self.ui_callback = callback
@@ -526,6 +536,54 @@ class AddonTests(unittest.TestCase):
 
     def meta(self, archive):
         return (self.downloads / (archive + ".meta")).read_text()
+
+    # -- MO2's "Quick Install" window (name + OK) for mods without installer options -----------
+
+    def test_quick_install_s_window_is_skipped_and_the_list_s_name_is_used(self):
+        p, org = self.auto()
+        p._poll()
+        self.assertEqual(org.quiet, [True, True, True, True])
+        self.assertIn("Pretty Textures - Pretty Textures 2K", org.list.mods)    # the name from the list
+        self.assertIs(org.others[("Simple Installer", "silent")], False)        # put back afterwards
+
+    def test_it_is_put_back_when_an_install_goes_wrong(self):
+        p, org = self.auto()
+        org.installMod = lambda path, name: (_ for _ in ()).throw(RuntimeError("boom"))
+        self.plugin.run = lambda *a, **k: (_ for _ in ()).throw(RuntimeError("boom"))
+        p._poll()
+        self.assertIs(org.others[("Simple Installer", "silent")], False)
+
+    def test_someone_who_already_had_it_off_keeps_it_off(self):
+        p, org = self.auto()
+        org.others[("Simple Installer", "silent")] = True
+        p._poll()
+        self.assertIs(org.others[("Simple Installer", "silent")], True)
+
+    def test_the_window_can_be_kept(self):
+        p, org = self.auto(quick_install=False)
+        p._poll()
+        self.assertEqual(org.quiet, [False, False, False, False])
+
+    def test_an_mo2_without_that_setting_still_installs(self):
+        p, org = self.auto()
+        del org.others[("Simple Installer", "silent")]
+        org.quiet = None
+        org.installMod = lambda path, name, real=FakeOrganizer.installMod: (
+            org.installed.append(Path(path).name), FakeMod(name, str(path)))[1]
+        p._poll()
+        self.assertEqual(len(org.installed), 4)
+
+    def test_two_mods_with_one_name_get_names_of_their_own(self):
+        # (With the window skipped nobody is asked for another name: MO2 would ask to merge or replace.)
+        jobs = self.download_list(auto=True)
+        from dataclasses import replace
+        for job in jobs[2:]:
+            job.plan.mod = replace(job.plan.mod, name="Same Title")
+        mo2addon.write_plan(self.downloads, jobs, auto_install=True)
+        names = [m["name"] for m in json.loads((self.downloads / mo2addon.PLAN_FILE).read_text())["mods"]]
+        self.assertEqual(len({n.lower() for n in names}), 4, names)
+        self.assertEqual(names[2], "Same Title")
+        self.assertIn("Same Title", names[3])
 
     def test_installed_downloads_are_hidden_in_mo2_s_downloads_tab(self):
         # MO2 hides by itself only what is installed from its Downloads tab; with thousands of

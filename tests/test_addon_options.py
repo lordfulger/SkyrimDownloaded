@@ -229,6 +229,14 @@ class OptionsTests(unittest.TestCase):
         self.plugin.stop_picking()
         self.assertFalse(self.options.isArchiveSupported(tree))
 
+    def test_a_wizard_archive_stays_with_mo2_s_wizard_when_that_is_preferred(self):
+        tree = Tree(files=FILES + ["wizard.txt"])
+        self.picking()
+        self.assertTrue(self.options.isArchiveSupported(tree))        # MO2's default: the FOMOD goes first
+        self.organizer.settings["prefer_fomod"] = False               # ...unless you told MO2 otherwise
+        self.assertFalse(self.options.isArchiveSupported(tree))
+        self.assertTrue(self.options.isArchiveSupported(Tree(files=FILES)))
+
     def test_the_files_end_up_where_mo2_s_installer_puts_them(self):
         picking = self.picking()
         new = self.install()

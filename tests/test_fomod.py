@@ -191,6 +191,15 @@ class ConditionTests(unittest.TestCase):
         with self.assertRaises(fomod.Unsure):       # MO2 refuses to install it at all
             choose(data, known=[], versions={"game": "1.5.97.0"})
 
+    def test_a_page_that_isnt_shown_installs_nothing_even_when_it_comes_first(self):
+        # MO2's own window slips here (a hidden first page throws its bookkeeping off by one and
+        # that page's pre-ticked options get installed); what the installer means is done instead.
+        data = xml(steps(
+            step("Hidden", group("G", "SelectExactlyOne", option("Only", folder("A"))),
+                 visible='<flagDependency flag="never" value="set"/>'),
+            step("Shown", group("G", "SelectAny", option("B", folder("B"), kind="Recommended")))))
+        self.assertEqual(sources(choose(data)), ["B"])
+
 
 class ListTests(unittest.TestCase):
     """The request: tick what goes with the mods in the list, installed yet or not."""

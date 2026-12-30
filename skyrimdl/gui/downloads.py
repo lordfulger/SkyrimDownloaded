@@ -139,6 +139,50 @@ class DownloadMixin:
                 if job.plan is plan and job.option.file_id == fid:
                     self._job_rows[id(job)] = row
 
+    def install_now(self) -> None:
+        """Install mods: MO2 installs the list's files that are already downloaded, in the
+        list's order. Nothing is downloaded."""
+        if self.busy_with_list("installing"):
+            return
+        if self.manager_var.get() != "mo2":
+            self._tell("Install mods", "Vortex installs each download by itself (Install after download, in "
+                       "step 2), so there is nothing to start here. This button is for Mod Organizer 2.")
+            return
+        if not self.plans:
+            self._tell("SkyrimDownloaded", "Look up the mods in your list first.")
+            return
+        try:
+            target = self._target()
+        except ManagerError as err:
+            self._tell("SkyrimDownloaded", str(err), error=True)
+            return
+        if not self._mo2_addon_ready(target):
+            return
+        jobs = jobs_for(self.plans)
+        here = sum(1 for job in jobs if target.existing(job.option))
+        if not here:
+            self._tell("Install mods", "None of your list's files are in MO2's downloads folder yet: "
+                       "download them first (Start downloads).")
+            return
+        if not messagebox.askokcancel(
+                "Install mods", f"{here:,} of your list's {len(jobs):,} files are in MO2's downloads folder.\n\n"
+                "MO2 installs them now, in your list's order and under its separators, a few at a time. "
+                "The ones already installed are skipped; mods with installer options show their options "
+                "window. Nothing is downloaded.\n\nOpen MO2 on your Skyrim setup and keep it open, then "
+                "press OK. How far it is shows above the progress bar.", parent=self._parent()):
+            return
+        runner = Runner(self.client, target, mode="handoff", install=True,
+                        category_separators=self.category_var.get())
+
+        def work():
+            try:
+                runner.install_only(jobs)
+            except (OSError, ManagerError) as err:
+                self.events.put(("status", f"Couldn't tell MO2 what to install: {err}"))
+                return
+            self.events.put(("status", f"MO2 is installing the {here:,} downloaded files of your list - keep it open."))
+        self._background(work)
+
     def show_mo2_installing(self, force: bool = False) -> None:
         """How far MO2 is with installing, above the progress bar (its add-on reports it) - and
         when the add-on doesn't answer, what to do about it."""
@@ -147,7 +191,7 @@ class DownloadMixin:
             return
         self._mo2_looked = now
         text, plan_id = "", None
-        if self.manager_var.get() == "mo2" and self.install_var.get():
+        if self.manager_var.get() == "mo2":
             paths = (self.manager_var.get(),) + tuple(sorted((k, v.get().strip()) for k, v in self.path_vars.items()))
             if getattr(self, "_mo2_folder", (None, None))[0] != paths:
                 try:

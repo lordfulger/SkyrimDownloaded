@@ -126,9 +126,11 @@ def _separator(job) -> str:
     return getattr(job, "separator", None) or getattr(job.plan.entry, "section", "") or ""
 
 
-def write_plan(downloads: Path, jobs, auto_install: bool = False) -> Path:
+def write_plan(downloads: Path, jobs, auto_install: bool = False, install_now: bool = False) -> Path:
     """Write the install plan for these download jobs (list order). With
-    ``auto_install`` the add-on installs them by itself, in list order, as they arrive."""
+    ``auto_install`` the add-on installs them by itself, in list order, as they arrive.
+    ``install_now`` (the Install mods button): it installs the ones that are downloaded,
+    now, and doesn't wait for the others."""
     import time
     from .downloader import safe_file_name
     per_mod: dict[int, int] = {}
@@ -157,7 +159,7 @@ def write_plan(downloads: Path, jobs, auto_install: bool = False) -> Path:
     path = downloads / PLAN_FILE
     downloads.mkdir(parents=True, exist_ok=True)
     plan = {"format": 1, "id": f"{time.time():.3f}", "auto_install": bool(auto_install),
-            "status": str(status_path()), "mods": mods}
+            "install_now": bool(install_now), "status": str(status_path()), "mods": mods}
     try:
         status_path().parent.mkdir(parents=True, exist_ok=True)
     except OSError:
@@ -751,8 +753,8 @@ class SkyrimDownloadedInstaller(mobase.IPluginTool):
         if not plan.get("auto_install") or not plan_id or plan_id in self._broken \
                 or plan_id in done_plans(downloads):
             return None
-        if self._going == plan_id:
-            return "install"
+        if self._going == plan_id or plan.get("install_now"):
+            return "install"        # (asked for in SkyrimDownloaded: also with automatic installing off)
         if not self._auto_enabled():
             self._say(plan, state="off")
             return None

@@ -358,6 +358,16 @@ class Runner:
             job.separator = entry.section or category or ""
             job.by_category = bool(category) and not entry.section
 
+    def install_only(self, jobs: list[Job]) -> None:
+        """Nothing is downloaded: the manager is told to install the list's files it already
+        has, in the list's order. One that isn't the size Nexus gives for it is left out."""
+        self._set_separators(jobs)
+        self.target.prepare(jobs, install=True, now=True)
+        for job in jobs:
+            if self.target.wrong_size(job.option):
+                job.damaged = True
+                self.target.gave_up(job)
+
     def run(self, jobs: list[Job], plan: list[Job] | None = None) -> list[Job]:
         """Download / send ``jobs``. ``plan``: everything the list installs, when ``jobs`` is only
         part of it (trying the failed ones again) - the manager's install plan stays whole."""

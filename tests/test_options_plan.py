@@ -120,6 +120,29 @@ class PlanTests(unittest.TestCase):
         self.assertFalse(self.plan().get("options"))
         self.assertNotIn("known", self.plan())
 
+    def test_the_plan_is_swapped_in_whole(self):
+        # MO2's add-on reads these every few seconds: it must never find half of one.
+        import os
+        from unittest import mock
+        swaps, real = [], os.replace
+
+        def replace(new, old):
+            swaps.append((Path(new).name, Path(old).name, bool(json.loads(Path(new).read_text()))))
+            return real(new, old)
+        with mock.patch("os.replace", replace):
+            mo2addon.write_plan(self.downloads, self.jobs)
+            mo2addon.write_given_up(self.downloads, 2)
+        self.assertEqual(swaps, [(mo2addon.PLAN_FILE + ".new", mo2addon.PLAN_FILE, True),
+                                 (mo2addon.SKIP_FILE + ".new", mo2addon.SKIP_FILE, True)])
+        self.assertEqual(sorted(p.name for p in self.downloads.iterdir()), [mo2addon.PLAN_FILE, mo2addon.SKIP_FILE])
+
+    def test_a_file_held_open_doesnt_lose_the_plan(self):
+        from unittest import mock
+        with mock.patch("os.replace", side_effect=PermissionError("in use")), mock.patch("time.sleep"):
+            mo2addon.write_plan(self.downloads, self.jobs)
+        self.assertEqual(len(self.plan()["mods"]), 2)
+        self.assertEqual([p.name for p in self.downloads.iterdir()], [mo2addon.PLAN_FILE])
+
     def test_installer_options_for_a_method(self):
         setup = Setup()
         self.assertIsNone(mo2addon.installer_options("manual", setup, self.jobs))

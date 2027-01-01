@@ -29,7 +29,8 @@ class Update:
             return f"{self.plan.title}: {self.old.name} - {self.note}"
         old_v = f" v{self.old.version}" if self.old.version else ""
         new_v = f" v{self.new.version}" if self.new.version else ""
-        return f"{self.plan.title}: {self.old.name}{old_v} → {self.new.name}{new_v} ({self.note}{"; " + self.unfit if self.unfit else ""})"
+        note = "; ".join(x for x in (self.note, self.unfit) if x)
+        return f"{self.plan.title}: {self.old.name}{old_v} → {self.new.name}{new_v} ({note})"
 
 
 def _line(file_id: int, links: dict[int, int]) -> list[int]:

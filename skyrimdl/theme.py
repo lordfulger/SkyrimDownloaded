@@ -22,6 +22,7 @@ LIGHT = {
     "select": "#cce0ff", "select_fg": "#1b1b1b", "accent": "#2563c9",
     "choose": "#fff1cc", "error": "#b00020", "done": "#1b7a1b", "off": "#8a8a8a",
     "details": "#f8f8f8", "disabled": "#a0a0a0", "trough": "#e2e2e2",
+    "grip": "#858585", "grip_hover": "#606060",
 }
 DARK = {
     "bg": "#1f2023", "fg": "#e8e8e8", "field": "#2a2c30", "muted": "#a3a7ad",
@@ -29,6 +30,7 @@ DARK = {
     "select": "#2e4c7d", "select_fg": "#ffffff", "accent": "#6aa4ff",
     "choose": "#4a3d17", "error": "#ff7a7a", "done": "#7bd67f", "off": "#7f848b",
     "details": "#25272b", "disabled": "#6b6f75", "trough": "#2a2c30",
+    "grip": "#7d848e", "grip_hover": "#a9b0ba",
 }
 
 
@@ -125,6 +127,7 @@ class Theme:
         s.configure("TScrollbar", background=c["button"], troughcolor=c["bg"], bordercolor=c["bg"],
                     arrowcolor=c["fg"], lightcolor=c["button"], darkcolor=c["button"])
         s.map("TScrollbar", background=[("active", c["button_hover"])])
+        self._scroll_grips()
         s.configure("TSeparator", background=c["border"])
         s.configure("TNotebook", background=c["bg"], bordercolor=c["border"], tabmargins=(2, 4, 2, 0))
         s.configure("TNotebook.Tab", background=c["button"], foreground=c["fg"], bordercolor=c["border"],
@@ -138,6 +141,34 @@ class Theme:
                                ("*TCombobox*Listbox.selectForeground", c["select_fg"])):
             self.root.option_add(pattern, value)
         self.paint(self.root)
+
+    #: The scrollbar's grip: this long at least (a list of thousands would leave a sliver), this wide.
+    GRIP = (40, 15)
+
+    def _scroll_grips(self) -> None:
+        """A grip that can be seen and grabbed: a plain bar in a colour that stands out from the
+        window. 'clam' draws it in the button colour and, in a long list, a few pixels high."""
+        long, wide = self.GRIP
+        kept = self.root.__dict__.setdefault("_grip_images", {})    # Tk forgets images nobody holds
+        for side, (width, height) in {"Vertical": (wide, long), "Horizontal": (long, wide)}.items():
+            for state in ("grip", "grip_hover"):
+                image = kept.get((side, state))
+                if image is None:
+                    image = kept[side, state] = tk.PhotoImage(master=self.root, width=width, height=height)
+                image.put(self.colors["bg"], to=(0, 0, width, height))
+                edge = (2, 0) if side == "Vertical" else (0, 2)     # a little room on both sides
+                image.put(self.colors[state], to=(edge[0], edge[1], width - edge[0], height - edge[1]))
+            name = f"Grip.{side}.Scrollbar.thumb"
+            if name not in self.style.element_names():
+                self.style.element_create(
+                    name, "image", kept[side, "grip"], ("pressed", kept[side, "grip_hover"]),
+                    ("active", kept[side, "grip_hover"]), border=3, sticky="nswe")
+            up, down, ends, along = (("uparrow", "downarrow", ("top", "bottom"), "ns") if side == "Vertical" else
+                                     ("leftarrow", "rightarrow", ("left", "right"), "we"))
+            self.style.layout(f"{side}.TScrollbar", [(f"{side}.Scrollbar.trough", {"sticky": along, "children": [
+                (f"{side}.Scrollbar.{up}", {"side": ends[0], "sticky": ""}),
+                (f"{side}.Scrollbar.{down}", {"side": ends[1], "sticky": ""}),
+                (name, {"expand": "1", "sticky": "nswe"})]})])
 
     def paint(self, widget: tk.Misc) -> None:
         """Colour plain Tk widgets (ttk ones follow the style) under ``widget``."""

@@ -143,6 +143,7 @@ class PersistMixin:
                 self.list_path = Path(restored.list_path)
                 self.list_label.set(restored.list_path)
             self.plans = restored.plans
+            threading.Thread(target=learn_links, args=(list(self.plans), nexuscache.shared()), daemon=True).start()
             for plan in self.plans:  # work out the version fit again for the current game
                 annotate(plan.options, self._target_game())
             self.compat = restored.report

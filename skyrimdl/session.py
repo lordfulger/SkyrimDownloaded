@@ -51,6 +51,7 @@ def _plan_to(p: ModPlan) -> dict:
         "chosen": p.chosen_by_user,
         "picked_by": p.picked_by,
         "check": p.check,
+        "newer_than": None if p.newer_than is None else {str(k): v for k, v in p.newer_than.items()},
     }
 
 
@@ -67,6 +68,7 @@ def _plan_from(d: dict) -> ModPlan:
         picked_by=d["picked_by"] if "picked_by" in d else (
             "kept" if d.get("chosen", d.get("reason") in ("your choice", "your earlier choice")) else "setup"),
         check=str(d.get("check") or ""),
+        newer_than=None if d.get("newer_than") is None else {int(k): int(v) for k, v in d["newer_than"].items()},
     )
 
 

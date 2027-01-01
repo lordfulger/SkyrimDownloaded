@@ -260,14 +260,19 @@ class MO2Target(Target):
             logging.getLogger("skyrimdl").warning("MO2 didn't answer for a link (is a window open in MO2?)")
         return taken
 
-    def prepare(self, jobs, install: bool = False, now: bool = False, options=None):
+    def archive_of(self, file_id: int) -> Path | None:
+        """The finished download that is this Nexus file, whatever it is called."""
+        name = (self._downloads_by_file_id().get(file_id) or (None,))[0]
+        return self.downloads_dir() / name if name else None
+
+    def prepare(self, jobs, install: bool = False, now: bool = False, options=None, only=None):
         """Leave an install plan for the SkyrimDownloaded add-on in MO2 (list order).
         With ``install`` the add-on installs them by itself, in that order, as they arrive.
         Returns the jobs in the plan's order."""
         from ..mo2addon import plan_order, write_plan
         try:
             write_plan(self.downloads_dir(), [j for j in jobs], auto_install=install, install_now=now,
-                       options=options)
+                       options=options, only=only)
         except (OSError, ManagerError):
             if now:
                 raise       # the whole point of the call
@@ -353,14 +358,16 @@ def nexus_domain(game_name: str, default: str) -> str:
 
 def read_installed(mods_dir: Path) -> dict:
     """Read each installed mod's meta.ini. Returns {"files": {(mod id, file id): version},
-    "mods": {mod id: version}, "names": {mod id: folder name}}."""
+    "mods": {mod id: version}, "names": {mod id: folder name}, "archives": {the download each was
+    installed from, in small letters}}."""
     files: dict = {}
     mods: dict = {}
     names: dict = {}
+    archives: set = set()
     try:
         folders = [d for d in Path(mods_dir).iterdir() if d.is_dir()]
     except OSError:
-        return {"files": files, "mods": mods, "names": names}
+        return {"files": files, "mods": mods, "names": names, "archives": archives}
     for d in folders:
         try:
             text = (d / "meta.ini").read_text(encoding="utf-8", errors="replace")
@@ -372,6 +379,9 @@ def read_installed(mods_dir: Path) -> dict:
         except ValueError:
             mod_id = 0
         version = general.get("version", "").strip('"')
+        archive = re.split(r"[\\/]+", general.get("installationfile", "").strip('"'))[-1]
+        if archive:
+            archives.add(archive.lower())
         if mod_id > 0:
             mods[mod_id] = version
             names[mod_id] = d.name
@@ -385,7 +395,7 @@ def read_installed(mods_dir: Path) -> dict:
                     continue
                 if mid > 0 and fid > 0:
                     files[(mid, fid)] = version
-    return {"files": files, "mods": mods, "names": names}
+    return {"files": files, "mods": mods, "names": names, "archives": archives}
 
 
 def _section(text: str, name: str) -> dict:

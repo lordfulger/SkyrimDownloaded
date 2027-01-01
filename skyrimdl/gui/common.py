@@ -31,7 +31,7 @@ from .. import appupdate, collections, mo2addon, pictures, compat, gameversion, 
 from ..logs import log
 from ..scrolling import AutoScroll, wheel_scroll
 from ..text import bbcode_to_text
-from ..engine import rechoose
+from ..engine import learn_links, rechoose
 from ..selection import (TEXTURE_SIZES, annotate, for_other_versions, human_size, human_time, prefer_texture,
                          pick_like, prefer_variants, primary_file, texture_sizes, visible_options)
 

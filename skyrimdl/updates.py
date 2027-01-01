@@ -11,7 +11,7 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 
 from .gameversion import GameTarget
-from .nexus import NexusError
+from .nexus import NexusError, file_links
 from .selection import ARCHIVED, CURRENT, OLD, FileOption, annotate, primary_file, sort_options
 
 
@@ -21,6 +21,7 @@ class Update:
     old: FileOption
     new: FileOption | None     # None: no replacement found
     note: str
+    unfit: str = ""            # why it isn't taken by itself: for another game version, say
 
     @property
     def label(self) -> str:
@@ -28,22 +29,61 @@ class Update:
             return f"{self.plan.title}: {self.old.name} - {self.note}"
         old_v = f" v{self.old.version}" if self.old.version else ""
         new_v = f" v{self.new.version}" if self.new.version else ""
-        return f"{self.plan.title}: {self.old.name}{old_v} → {self.new.name}{new_v} ({self.note})"
+        return f"{self.plan.title}: {self.old.name}{old_v} → {self.new.name}{new_v} ({self.note}{"; " + self.unfit if self.unfit else ""})"
+
+
+def _line(file_id: int, links: dict[int, int]) -> list[int]:
+    """The files that took this one's place, one after the other (Nexus's old -> new links)."""
+    line = []
+    while file_id in links and links[file_id] not in line:
+        file_id = links[file_id]
+        line.append(file_id)
+    return line
 
 
 def _latest(file_id: int, updates: list[dict]) -> int:
     """Follow Nexus's old -> new links to the newest file."""
-    nxt = {}
-    for u in updates:
-        try:
-            nxt[int(u["old_file_id"])] = int(u["new_file_id"])
-        except (KeyError, TypeError, ValueError):
-            continue
-    seen = {file_id}
-    while file_id in nxt and nxt[file_id] not in seen:
-        file_id = nxt[file_id]
-        seen.add(file_id)
-    return file_id
+    links = file_links(updates)
+    return ([file_id] + _line(file_id, {k: v for k, v in links.items() if v != file_id}))[-1]
+
+
+def _newest(file_id: int, links: dict[int, int], by_id: dict) -> tuple[FileOption | None, str]:
+    """(the newest file in this one's line, "") - the newest that is current and made for your
+    game. When there is only one that isn't: that one, and why it isn't taken by itself."""
+    line = [by_id[i] for i in _line(file_id, links) if i in by_id and i != file_id]
+    good = [o for o in line if o.category in CURRENT and not o.fit.hidden]
+    if good:
+        return good[-1], ""
+    if not line:
+        return None, ""
+    newest = line[-1]
+    return newest, ((newest.fit.note or "for another game version") if newest.fit.hidden
+                    else "its author has taken it back")
+
+
+def behind(plan) -> bool:
+    """Is a newer file that fits known already (from the last lookup) for one you picked?"""
+    by_id = {o.file_id: o for o in plan.options}
+    for fid in plan.selected:
+        new, unfit = _newest(fid, plan.newer_than or {}, by_id)
+        if new is not None and not unfit and new.file_id not in plan.selected:
+            return True
+    return False
+
+
+NEWER = "newer file uploaded"
+
+
+def ready(found: list[Update]) -> tuple[list[Update], list[Update]]:
+    """(the updates to take without asking, the ones to leave to you). Taken: what Nexus itself
+    links as the newer version of your file, for your game version. Left: one for another game
+    version, a guess at a replacement, a file that's gone."""
+    go, left = [], []
+    for u in found:
+        if u.new is not None and u.new.file_id == u.old.file_id:
+            continue            # the same file with another label: nothing to download
+        (go if u.new is not None and u.note == NEWER and not u.unfit else left).append(u)
+    return go, left
 
 
 def check_plan(client, plan, target: GameTarget | None = None) -> list[Update]:
@@ -57,15 +97,17 @@ def check_plan(client, plan, target: GameTarget | None = None) -> list[Update]:
     annotate(fresh, target)
     by_id = {o.file_id: o for o in fresh}
     old_by_id = {o.file_id: o for o in plan.options}
+    links = file_links(file_updates)
+    plan.newer_than = {**(plan.newer_than or {}), **links}
     found: list[Update] = []
     for fid in plan.selected:
         old = old_by_id.get(fid) or by_id.get(fid)
         if old is None:
             continue
         now = by_id.get(fid)
-        newest = _latest(fid, file_updates)
-        if newest != fid and newest in by_id:
-            found.append(Update(plan, old, by_id[newest], "newer file uploaded"))
+        newest, unfit = _newest(fid, links, by_id)
+        if newest is not None:
+            found.append(Update(plan, old, newest, NEWER, unfit))
         elif now is None or now.category in (OLD, ARCHIVED):
             # Only suggest a file from the same section (Main / Optional...) that isn't picked already.
             same_kind = [o for o in fresh if o.category == old.category and o.category in CURRENT
@@ -111,6 +153,7 @@ def apply(updates: list[Update]) -> int:
             u.plan.reason = "updated file (same file on Nexus)"
             n += 1
             continue
+        u.plan.newer_than = {**(u.plan.newer_than or {}), u.old.file_id: u.new.file_id}
         if u.new.file_id in sel:
             sel.remove(u.old.file_id)
         else:

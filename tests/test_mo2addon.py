@@ -4,6 +4,7 @@ import sys
 import tempfile
 import types
 import unittest
+from unittest import mock
 from pathlib import Path
 
 from skyrimdl import mo2addon
@@ -804,6 +805,109 @@ class AddonTests(unittest.TestCase):
         self.assertIn("MO2's own window was used for 4", said[0])
         self.assertIn("mo2-options.txt", said[0])
         self.assertEqual(self.plugin.PICKING["notes"], [])
+
+    # -- "Plugin not found": a mod switched on while MO2 is still refreshing --
+
+    def test_mods_are_switched_on_once_mo2_has_finished_refreshing(self):
+        # Switched on during a refresh, MO2 doesn't know the mod's plugins yet: it says
+        # "Plugin not found: X.esp" in a box and leaves the plugin off.
+        self.download_list()
+        org = FakeOrganizer(self.downloads)
+        waiting = []
+        org.onNextRefresh = lambda callback, now=True: waiting.append((callback, now))
+        steps = self.plugin.make_steps(org, str(self.downloads), self.plugin.read_plan(str(self.downloads)))
+        self.plugin.run(org, str(self.downloads), steps)
+        self.assertEqual(org.list.active, set())                # not yet: MO2 says when
+        self.assertEqual([now for _, now in waiting], [True])   # at once if it isn't refreshing
+        waiting[0][0]()
+        self.assertEqual(len(org.list.active), 4)
+
+    def test_the_next_mods_wait_until_the_last_ones_are_switched_on(self):
+        # Not in the middle of the next install: MO2 would be switching mods on inside it.
+        p, org = self.auto()
+        self.still_downloading(self.SKYUI)
+        waiting = []
+        org.onNextRefresh = lambda callback, now=True: waiting.append(callback)
+        p._poll()
+        self.assertEqual((len(org.installed), org.list.active), (2, set()))
+        self.arrives(self.SKYUI)
+        p._poll()
+        self.assertEqual(len(org.installed), 2)             # MO2 is still refreshing
+        waiting.pop(0)()
+        self.assertEqual(len(org.list.active), 2)
+        p._poll()
+        self.assertEqual(len(org.installed), 4)
+        # An MO2 that never says it has finished doesn't hold the list up for good.
+        self.assertEqual(len(org.list.active), 2)
+        later = self.plugin.time.time() + self.plugin.WAIT_FOR_REFRESH + 1
+        with mock.patch.object(self.plugin.time, "time", lambda: later):
+            p._poll()
+        self.assertEqual(len(org.list.active), 4)
+        waiting.pop(0)()                                    # said after all: nothing happens twice
+        self.assertEqual(self.plugin.WAITING["pending"], [])
+
+    def test_an_mo2_that_cant_say_when_gets_them_switched_on_at_once(self):
+        self.download_list()
+        org = FakeOrganizer(self.downloads)
+        org.onNextRefresh = lambda callback, now=True: 1 / 0
+        steps = self.plugin.make_steps(org, str(self.downloads), self.plugin.read_plan(str(self.downloads)))
+        self.plugin.run(org, str(self.downloads), steps)
+        self.assertEqual(len(org.list.active), 4)
+
+    def test_ok_is_pressed_on_mo2_s_plugin_not_found_box_and_the_plugin_switched_on(self):
+        p, org = self.auto()
+
+        class Box:
+            def __init__(self, text):
+                self._text, self.closed = text, False
+
+            def text(self):
+                return self._text
+
+            def accept(self):
+                self.closed = True
+        found = Box("Plugin not found: ChillwindDepths.esp")
+        other = Box("Something else went wrong")
+        showing = [found]
+        self.plugin.QMessageBox = Box
+        self.plugin.QApplication = types.SimpleNamespace(activeModalWidget=lambda: showing[0])
+        p._press_ok()
+        self.assertFalse(found.closed)                      # not this add-on's doing: yours to read
+        self.plugin.PICKING["run"] = True
+        self.addCleanup(self.plugin.stop_picking)
+        p._press_ok()
+        self.assertTrue(found.closed)
+        showing[0] = other
+        p._press_ok()
+        self.assertFalse(other.closed)                      # any other box stays for you
+        showing[0] = None
+        p._press_ok()
+        # afterwards the plugin MO2 couldn't find is switched on, as it would have been
+        states = {"ChillwindDepths.esp": self.plugin.mobase.PluginState.INACTIVE}
+        org.pluginList = lambda: types.SimpleNamespace(state=states.get, setState=states.__setitem__)
+        p._unfound.append("NotThereYet.esp")
+        states["NotThereYet.esp"] = self.plugin.mobase.PluginState.MISSING
+        p._poll()                                           # the add-on's regular look
+        self.assertEqual(states["ChillwindDepths.esp"], self.plugin.mobase.PluginState.ACTIVE)
+        self.assertEqual(p._unfound, ["NotThereYet.esp"])   # MO2 doesn't know it yet: tried again later
+        states["NotThereYet.esp"] = self.plugin.mobase.PluginState.INACTIVE
+        p._poll()
+        self.assertEqual((states["NotThereYet.esp"], p._unfound), (self.plugin.mobase.PluginState.ACTIVE, []))
+
+    def test_the_report_counts_the_boxes_it_closed(self):
+        p, org = self.auto()
+        install = org.installMod
+
+        def with_box(path, name):
+            p._pressed += 1
+            return install(path, name)
+        org.installMod = with_box
+        del p._report
+        said = []
+        self.plugin.QMessageBox = types.SimpleNamespace(information=lambda parent, title, text: said.append(text))
+        p._poll()
+        self.assertIn('MO2\'s "Plugin not found" box came up 4 time(s)', said[0])
+        self.assertEqual(p._pressed, 0)
 
     def test_the_data_folder_installer_is_on_for_every_run_of_the_add_on(self):
         p, org = self.auto()                        # a plan without installer options

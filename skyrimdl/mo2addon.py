@@ -153,71 +153,114 @@ _TELLING = (".esp", ".esm", ".esl", ".dll", ".bsa")
 
 
 def known_mods(jobs, cache=None, fetch=None, on_progress=None, cancel=None, budget: float = 300.0,
-               workers: int = 8) -> list:
+               workers: int = 8, downloads=None, lister=None) -> list:
     """What the list has, for the add-on's installer options: each mod's name and the plugin,
-    DLL and BSA files its downloads bring (from Nexus's file lists: not API requests).
-    Only those few names are kept on disk (for a year) - a whole file list can be thousands
-    of lines, and a long list has thousands of them. ``budget``: seconds this may take;
-    past it, or when stopped, the rest go by name alone."""
+    DLL and BSA files its downloads bring. Those are read from the downloaded archive itself
+    when it is in ``downloads`` (its index: nothing is unpacked), else from Nexus's file list
+    of it (not an API request) - which Nexus no longer has for files older than mid-2026.
+    A mod with a file neither could tell about is marked ``blind``: an option named after it
+    then goes by the name. Only those few names are kept on disk (for a year) - a whole file
+    list can be thousands of lines. ``budget``: seconds this may take; past it, or when
+    stopped, the rest are blind."""
     import time
     from concurrent.futures import ThreadPoolExecutor, as_completed
-    if fetch is None:
-        from .listcheck import fetch_preview as fetch
+    from . import listcheck
+    from .downloader import safe_file_name
+    fetch = fetch or listcheck.fetch_preview
+    lister = lister or listcheck.list_archive
     mods: dict = {}
-    urls: dict = {}
+    work: dict = {}         # (address of Nexus's file list, archive's name) -> the mods it is of
     for job in jobs:
         mod_id = job.plan.entry.mod_id
-        mods.setdefault(mod_id, {"id": mod_id, "name": job.plan.title, "files": set()})
+        mods.setdefault(mod_id, {"id": mod_id, "name": job.plan.title, "files": set(), "blind": False})
         url = (getattr(job.option, "raw", None) or {}).get("content_preview_link") or ""
-        if url:
-            urls.setdefault(url, mod_id)
+        archive = safe_file_name(str(getattr(job.option, "file_name", "") or "")) if downloads else ""
+        work.setdefault((url, archive), set()).add(mod_id)
 
     year = 365 * 86400
+    kept = (lambda key: cache.get(key, max_age=year)) if cache is not None else (lambda key: None)
+    keep = cache.put if cache is not None else (lambda key, data: None)
+    telling = lambda paths: sorted({base for base in (str(path).replace("\\", "/").rsplit("/", 1)[-1]   # noqa: E731
+                                                      for path in paths) if base.lower().endswith(_TELLING)})
 
-    def names(tree) -> set:
-        out, stack = set(), [tree]
+    def in_tree(tree) -> list:
+        out, stack = [], [tree]
         while stack:
             node = stack.pop()
             for child in node.get("children") or []:
                 if child.get("type") == "directory":
                     stack.append(child)
-                elif str(child.get("name") or "").lower().endswith(_TELLING):
-                    out.add(str(child["name"]))
-        return out
+                else:
+                    out.append(str(child.get("name") or ""))
+        return telling(out)
 
     stopped = lambda: cancel is not None and cancel.is_set()   # noqa: E731
     deadline = time.monotonic() + budget
-    if urls and budget > 0 and not stopped():
+
+    def one(url, archive):
+        """The telling names in this file, or None when nothing says."""
+        if url and isinstance(kept("preview:names:" + url), list):
+            return kept("preview:names:" + url)
+        path = key = None
+        if archive:
+            path = Path(downloads) / archive
+            try:
+                key = f"preview:archive:{archive}|{path.stat().st_size}"
+            except OSError:
+                path = None
+            else:
+                if isinstance(kept(key), list):
+                    return kept(key)
+        if url:
+            whole = kept("preview:" + url)                     # Check list's
+            tree = listcheck.as_tree(whole)
+            if tree is not None:
+                if tree is not whole:                          # kept with every hash by an earlier version
+                    keep("preview:" + url, tree)
+                keep("preview:names:" + url, in_tree(tree))
+                return in_tree(tree)
+        if stopped() or time.monotonic() > deadline:
+            return None
+        if path is not None:
+            paths = lister(path)
+            if paths is not None:
+                keep(key, telling(paths))
+                return telling(paths)
+        if url:
+            tree = listcheck.as_tree(fetch(url, None))
+            if tree is not None:
+                keep("preview:names:" + url, in_tree(tree))
+                return in_tree(tree)
+        return None
+
+    if work and budget > 0 and not stopped():
         pool = ThreadPoolExecutor(max_workers=max(1, workers), thread_name_prefix="file-lists")
         try:
-            def one(url):
-                kept = cache.get("preview:files:" + url, max_age=year) if cache is not None else None
-                if isinstance(kept, list):
-                    return kept
-                tree = cache.get("preview:" + url, max_age=year) if cache is not None else None   # Check list's
-                if not isinstance(tree, dict):
-                    if stopped() or time.monotonic() > deadline:
-                        return None
-                    tree = fetch(url, None)
-                if not isinstance(tree, dict):
-                    return None
-                found = sorted(names(tree))
-                if cache is not None:
-                    cache.put("preview:files:" + url, found)
-                return found
-            waiting = {pool.submit(one, url): mod_id for url, mod_id in urls.items()}
+            waiting = {pool.submit(one, url, archive): ids for (url, archive), ids in work.items()}
             for done, future in enumerate(as_completed(waiting), 1):
                 try:
                     found = future.result()
                 except Exception:
                     found = None
-                if found:
-                    mods[waiting[future]]["files"] |= set(found)
+                for mod_id in waiting[future]:
+                    if found is None:
+                        mods[mod_id]["blind"] = True
+                    else:
+                        mods[mod_id]["files"] |= set(found)
                 if on_progress:
                     on_progress(done, len(waiting))
         finally:
             pool.shutdown(wait=True, cancel_futures=True)
-    return [dict(mod, files=sorted(mod["files"])) for mod in mods.values()]
+    else:
+        for mod in mods.values():
+            mod["blind"] = True
+    out = []
+    for mod in mods.values():
+        entry = {"id": mod["id"], "name": mod["name"], "files": sorted(mod["files"])}
+        if mod["blind"]:
+            entry["blind"] = True
+        out.append(entry)
+    return out
 
 
 def installer_options(method: str, setup, jobs, cache=None, **more):
@@ -899,13 +942,16 @@ def run(organizer, downloads, steps, ask_continue=lambda message: True, set_orde
             new.add(name)
     if set_order:
         arrange(organizer, [e for e, _, _ in steps], step_names, new)
-    for name in names:
-        if not finish and name not in new:
-            continue
-        try:
-            mod_list.setActive(name, True)
-        except Exception:
-            pass
+    def switch_on():
+        for name in names:
+            if not finish and name not in new:
+                continue
+            try:
+                mod_list.setActive(name, True)
+            except Exception:
+                pass
+
+    after_refresh(organizer, switch_on)
     if hide:        # all at once: MO2 re-reads its whole downloads list when a .meta changes
         for archive in installed + skipped:
             hide_download(os.path.join(downloads, archive))
@@ -916,6 +962,29 @@ def run(organizer, downloads, steps, ask_continue=lambda message: True, set_orde
             pass
     return {"installed": installed, "skipped": skipped, "missing": missing, "failed": failed, "ordered": names,
             "stopped": stopped}
+
+
+#: MO2 is refreshing in the background after each install. A mod switched on meanwhile has
+#: plugins MO2 doesn't know yet: it says "Plugin not found: X.esp" in a box you have to close,
+#: and leaves that plugin off. So switching on waits for MO2 to say it has finished.
+WAITING = {"pending": []}           # [(since when, what to do)]: the next mods wait for these
+WAIT_FOR_REFRESH = 120.0            # seconds; an MO2 that never says it has finished isn't waited for longer
+NOT_FOUND = "Plugin not found: "
+
+
+def after_refresh(organizer, work):
+    """Do this once MO2 isn't refreshing: now, if it isn't."""
+    def done():
+        if entry in WAITING["pending"]:         # once only
+            WAITING["pending"].remove(entry)
+            work()
+
+    entry = (time.time(), done)
+    WAITING["pending"].append(entry)
+    try:
+        organizer.onNextRefresh(done, True)
+    except Exception:       # an MO2 that can't say when: now, as before
+        done()
 
 
 def _version():
@@ -944,6 +1013,9 @@ class SkyrimDownloadedInstaller(mobase.IPluginTool):
         self._looks = 0
         self._said = (None, 0.0)       # the last status written, and when
         self._going = None             # plan id being installed to the end, a round at a time
+        self._unfound = []             # plugins MO2 said it couldn't find: switched on afterwards
+        self._unfound_tries = {}
+        self._pressed = 0              # how often its "Plugin not found" box was closed for you
         try:
             organizer.onUserInterfaceInitialized(lambda window: self._start_watching())
         except Exception:
@@ -965,6 +1037,46 @@ class SkyrimDownloadedInstaller(mobase.IPluginTool):
         self._timer = QTimer()
         self._timer.timeout.connect(self._poll)
         self._timer.start(4000)
+        self._ok_timer = QTimer()
+        self._ok_timer.timeout.connect(self._press_ok)
+        self._ok_timer.start(300)
+
+    def _press_ok(self):
+        """Should MO2 still put up its "Plugin not found" box while this add-on is installing
+        or switching mods on: press OK, and remember the plugin to switch it on afterwards.
+        No other box is touched."""
+        if not (PICKING.get("run") or WAITING["pending"]) or QApplication is None:
+            return
+        try:
+            box = QApplication.activeModalWidget()
+            if box is None or not isinstance(box, QMessageBox):
+                return
+            text = str(box.text())
+            if not text.startswith(NOT_FOUND):
+                return
+            self._unfound.append(text[len(NOT_FOUND):].strip())
+            self._pressed += 1
+            box.accept()
+        except Exception:
+            pass
+
+    def _switch_on_unfound(self):
+        """The plugins MO2 couldn't find when their mod was switched on: once it knows them,
+        switch them on, as it would have. One it still doesn't know is tried again later
+        (for a few minutes)."""
+        names, self._unfound = list(dict.fromkeys(self._unfound)), []
+        for name in names:
+            try:
+                plugins = self._organizer.pluginList()
+                state = int(plugins.state(name))
+                if state == int(mobase.PluginState.INACTIVE):
+                    plugins.setState(name, mobase.PluginState.ACTIVE)
+                elif state == int(mobase.PluginState.MISSING):
+                    self._unfound_tries[name] = self._unfound_tries.get(name, 0) + 1
+                    if self._unfound_tries[name] < 60:
+                        self._unfound.append(name)
+            except Exception:
+                pass
 
     def _while_downloading(self):
         try:
@@ -1072,6 +1184,14 @@ class SkyrimDownloadedInstaller(mobase.IPluginTool):
 
     def _poll(self):
         plan = {}
+        pending = WAITING["pending"]
+        if pending:         # MO2 is still refreshing after the last mods: they are switched on first
+            if time.time() - pending[0][0] < WAIT_FOR_REFRESH:
+                return
+            for _, done in list(pending):
+                done()
+        if self._unfound and not self._busy:
+            self._switch_on_unfound()
         try:
             action = self.check_auto()
             if action is None:
@@ -1153,7 +1273,8 @@ class SkyrimDownloadedInstaller(mobase.IPluginTool):
                 self._say(plan, state="done", **after)
                 notes = PICKING.get("notes") or [] if PICKING.get("plan") == plan_id else []
                 PICKING["notes"] = []
-                self._report(dict(result, installed=tally["installed"], failed=tally["failed"],
+                pressed, self._pressed = self._pressed, 0
+                self._report(dict(result, installed=tally["installed"], failed=tally["failed"], pressed=pressed,
                                   left_out=left_out, not_mods=not_mods, options=notes,
                                   options_log=PICKING.get("log") if PICKING.get("logged") else None,
                                   skipped=[a for a in result["skipped"] if a not in earlier]))
@@ -1196,6 +1317,9 @@ class SkyrimDownloadedInstaller(mobase.IPluginTool):
             lines.append(f"MO2's own window was used for {len(shown)}: "
                          + "; ".join(f"{n['mod']} ({n['why']})" for n in shown[:5])
                          + (f" and {len(shown) - 5} more" if len(shown) > 5 else ""))
+        if result.get("pressed"):
+            lines.append(f"\nMO2's \"Plugin not found\" box came up {result['pressed']} time(s): OK was pressed "
+                         "for you, and those plugins were switched on afterwards.")
         if PICKING.get("asked") and PARTS_ERROR:
             lines.append("\nInstaller options couldn't be chosen here, so MO2's own windows were used "
                          f"({PARTS_ERROR}).")

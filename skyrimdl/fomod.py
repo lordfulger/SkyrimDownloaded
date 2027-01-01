@@ -141,6 +141,20 @@ def _wants_a_file(condition) -> bool:
     return condition[0] == "file" and condition[2] != "Missing"
 
 
+def _leaves(condition) -> list:
+    if condition[0] in ("all", "any"):
+        return [leaf for part in condition[1] for leaf in _leaves(part)]
+    return [condition]
+
+
+def _one_mod_s(option) -> bool:
+    """Whether the option goes with one file being there, and nothing else: then the mod
+    it is named after is the one that brings the file."""
+    asks = [_leaves(condition) for condition, kind in option.patterns
+            if kind in ("Required", "Recommended") and _wants_a_file(condition)]
+    return bool(asks) and all(len(leaves) == 1 and leaves[0][0] == "file" for leaves in asks)
+
+
 class _Reader:
     def __init__(self):
         self.seq = 0
@@ -293,13 +307,15 @@ def base_name(path: str) -> str:
 class Known:
     """The mods of the player's list: [{"id": 100, "name": "Immersive Armors", "files":
     ["Hothtrooper44_ArmorCompilation.esp"]}, ...] - their plugin files count as there, and
-    an option named after one of them is for it."""
+    an option named after one of them is for it. ``"blind": True``: not all of its files
+    are known."""
 
     def __init__(self, mods=()):
         self.files: set[str] = set()
         self.phrases: dict[str, tuple] = {}     # "immersive armors" -> (id, title)
         self.squashed: dict[str, tuple] = {}    # "immersivearmors"
         self.short: dict[str, tuple] = {}       # "USSEP", as written
+        self.blind: set[str] = set()            # titles of the mods whose files aren't known
         for mod in mods or ():
             if not isinstance(mod, dict):
                 continue
@@ -313,6 +329,8 @@ class Known:
                         self._phrase(_PLUGIN.sub("", name), who)
             if not title:
                 continue
+            if mod.get("blind"):        # a file of it that neither its archive nor Nexus told about
+                self.blind.add(title)
             head = re.split(r"\s+[-\u2013\u2014:|]\s+|\s*[(\[]", title, maxsplit=1)[0]
             for text in {title, head}:
                 self._phrase(text, who)
@@ -359,10 +377,11 @@ class Known:
                 i += 1
         return out
 
-    def names(self, text: str, own_id=0, among_patches: bool = False) -> tuple:
+    def names(self, text: str, own_id=0, among_patches: bool = False, exactly: bool = False) -> tuple:
         """Whether an option called ``text`` is for mods of the list: ("yes", titles) when every
         mod it names is in the list, ("no", titles) when it says *without* one that is,
-        ("partial", titles) when it also names something that isn't, else (None, [])."""
+        ("partial", titles) when it also names something that isn't, else (None, []).
+        ``exactly``: "yes" only when it says nothing besides those mods' names."""
         if not (self.phrases or self.short):
             return None, []
         tokens = [t.replace("'", "") for t in _WORD.findall(text.replace("&", " and "))]
@@ -403,7 +422,7 @@ class Known:
             return None, []
         if any(has and negated for has, negated, _ in parts):
             return "no", titles
-        if any(not has and other for has, _, other in parts):
+        if any(other for has, _, other in parts if exactly or not has):
             return "partial", titles
         return "yes", titles
 
@@ -610,6 +629,13 @@ def choose(installer: Installer, file_state, known: Known | None = None, setup: 
                     who[i] = "a file of a mod in your list" if from_list else "a file you have"
                 elif by_file == "absent":
                     evidence[i] = "no"
+                    # Unless it is named after a mod of the list whose files aren't known (Nexus
+                    # shows no file list for it, or there was no time to read it): then the
+                    # name is all there is to go by.
+                    if setup.tick_patches and known.blind and _one_mod_s(options[i]):
+                        verdict, titles = known.names(options[i].name, own_id, True, exactly=True)
+                        if verdict == "yes" and all(title in known.blind for title in titles):
+                            evidence[i], who[i] = "yes", _join(titles)
                 elif setup.tick_patches:
                     verdict, titles = known.names(options[i].name, own_id,
                                                   among_patches or bool(_PATCHY.search(options[i].name)))

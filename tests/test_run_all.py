@@ -151,6 +151,31 @@ class RunAllTests(unittest.TestCase):
         self.assertEqual(sorted(m["name"] for m in plan["known"]),
                          sorted({j.plan.title for j in app.jobs}))
 
+    def test_the_plan_knows_the_plugins_in_what_is_downloaded(self):
+        import json
+        from skyrimdl import listcheck, mo2addon
+        app, root, inst = self.app("automatic")
+        app.run_all()
+        self.assertTrue(self.pump(root, lambda: app._run_stage == "" and app.run_report is not None))
+        downloads = inst / "dl"
+        read = []
+
+        def inside(path, **how):
+            read.append(path)
+            return ["Data/Fences.esp", "Data/meshes/fence.nif"] if path.name == "FencesA-2000-1-0.7z" else None
+        app._mo2_addon_ready = lambda target: True
+        with mock.patch.object(listcheck, "list_archive", side_effect=inside), \
+                mock.patch.object(messagebox, "askokcancel", return_value=True):
+            app.install_now()
+            self.assertTrue(self.pump(root, lambda: json.loads((downloads / mo2addon.PLAN_FILE).read_text())
+                                      .get("install_now") is True))
+        plan = json.loads((downloads / mo2addon.PLAN_FILE).read_text())
+        fences = next(j for j in app.jobs if j.option.file_name == "FencesA-2000-1-0.7z")
+        known = {m["id"]: m for m in plan["known"]}
+        self.assertEqual(known[fences.plan.entry.mod_id]["files"], ["Fences.esp"])
+        self.assertTrue(all(path.parent == downloads for path in read))
+        self.assertTrue(any(m.get("blind") for m in plan["known"]))         # the ones nothing told about
+
     def test_the_original_way_leaves_installers_to_mo2(self):
         import json
         from skyrimdl import mo2addon

@@ -12,7 +12,7 @@ from pathlib import Path
 from unittest import mock
 
 from skyrimdl import engine
-from skyrimdl.engine import DONE, FAILED, SENT, jobs_for
+from skyrimdl.engine import DONE, FAILED, SENT, SKIPPED, jobs_for
 from skyrimdl.links import ListEntry
 from skyrimdl.managers import mo2
 from skyrimdl.managers.base import Target
@@ -33,7 +33,7 @@ class FakeManager(Target):
         self.drop = list(drop)          # file ids whose next link is lost, once per entry
         self.links, self.given_up, self.planned, self.order = [], [], [], None
 
-    def prepare(self, jobs, install=False, now=False, options=None, only=None):
+    def prepare(self, jobs, install=False, now=False, options=None, only=None, layout=None):
         self.planned = [j.option.file_id for j in jobs]
         return self.order(jobs) if self.order else None
 
@@ -78,6 +78,18 @@ class StalledTests(unittest.TestCase):
 
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp())
+
+    def test_the_last_few_that_never_start_arent_waited_for_forever(self):
+        # Seen: 3,619 files already there, 2 links sent, neither started. Nothing that was sent
+        # showed up, so the app took it that MO2's downloads can't be seen - and MO2 waited.
+        with tempfile.TemporaryDirectory() as tmp:
+            m = FakeManager(Path(tmp), drop=[5, 5, 5, 6, 6, 6], acks=True)
+            for i in range(1, 5):
+                (Path(tmp) / f"file{i}.7z").write_bytes(b"x" * 10)
+            jobs, _ = run(m)
+            self.assertEqual([j.state for j in jobs], [SKIPPED] * 4 + [FAILED] * 2)
+            self.assertEqual(m.links, [5, 6] * 3)           # sent again first
+            self.assertEqual(m.given_up, [5, 6])            # and then MO2 is told to go on without them
 
     def test_a_download_that_gets_no_data_stops_holding_up_the_rest(self):
         manager = FakeManager(self.tmp, stall=[1])

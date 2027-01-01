@@ -124,6 +124,25 @@ class UpdateButtonTests(unittest.TestCase):
         self.update(app, root)
         self.assertEqual(self.binned, [])
 
+    def test_it_sits_with_install_and_download_and_waits_its_turn(self):
+        app, root, inst = self.app("automatic")
+        root.update()
+        row = [app.updates_go_btn, app.install_btn, app.start_btn, app.stop_btn]
+        self.assertEqual({str(b.master) for b in row}, {str(app.go_row)})
+        self.assertEqual(sorted(row, key=lambda b: b.winfo_x()), row)
+        self.assertNotEqual(str(app.updates_btn.master), str(app.go_row))   # checking stays with the list
+        app._set_busy(True)
+        self.assertEqual(str(app.updates_go_btn["state"]), "disabled")
+        app._set_busy(False)
+        self.assertEqual(str(app.updates_go_btn["state"]), "normal")
+        # the whole row fits in the smallest window
+        root.attributes("-zoomed", False)
+        root.geometry("%dx%d" % root.minsize())
+        for _ in range(10):
+            root.update()
+        for b in row:
+            self.assertGreaterEqual(b.winfo_width(), b.winfo_reqwidth())
+
     def test_one_for_another_game_version_isnt_ticked_in_the_list_of_updates(self):
         from skyrimdl.gui.dialogs import UpdatesDialog
         from skyrimdl.updates import Update
@@ -134,6 +153,31 @@ class UpdateButtonTests(unittest.TestCase):
                                    Update(p, p.options[0], p.options[1], "newer file uploaded")])
         self.assertEqual([var.get() for var, _ in dlg.vars], [False, True])
         dlg.destroy()
+
+    def test_separators_are_on_by_themselves_for_the_whole_list(self):
+        import tempfile
+        from pathlib import Path
+        from skyrimdl import config
+        # (Before 1.24 this was off unless you asked, and the setting was saved either way.)
+        folder = Path(tempfile.mkdtemp())
+        (folder / config.CONFIG_FILE).write_text(json.dumps({"category_separators": False}))
+        self.assertTrue(config.Settings.load(folder).auto_separators)
+        app, root, inst = self.ready()
+        file = inst / "dl" / "SkyrimDownloaded-install.json"
+        for on in (True, False):
+            file.unlink()
+            app.separators_var.set(on)
+            with mock.patch.object(messagebox, "askokcancel", return_value=True):
+                app.install_now()
+            self.assertTrue(self.pump(root, lambda: not app.busy and file.exists()))
+            self.assertIs(json.loads(file.read_text())["layout"]["organize"], on)
+        app.separators_var.set(True)
+        self.install(inst, "Pretty Textures", 202)
+        self.update(app, root)
+        plan = json.loads(file.read_text())
+        self.assertEqual(len(plan["mods"]), 1)                          # one to install,
+        self.assertGreater(len(plan["layout"]["mods"]), 1)              # all of them to organize
+        self.assertTrue(all(m["separator"] for m in plan["layout"]["mods"]))
 
 
 @unittest.skipUnless(HAVE_TK, "needs tkinter and a display")

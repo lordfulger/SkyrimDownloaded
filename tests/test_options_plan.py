@@ -225,7 +225,7 @@ class Manager:
     def __init__(self):
         self.prepared = []
 
-    def prepare(self, jobs, install=False, now=False, options=None, only=None):
+    def prepare(self, jobs, install=False, now=False, options=None, only=None, layout=None):
         self.prepared.append(options)
         return list(jobs)
 

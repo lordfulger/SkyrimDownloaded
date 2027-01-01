@@ -180,14 +180,25 @@ def files_path(game: str, mod_id: int) -> str:
 
 
 def file_links(file_updates) -> dict[int, int]:
-    """Nexus's record of which file replaced which: {old file id: new file id}."""
+    """Nexus's record of which file replaced which: {old file id: newer file id}."""
     links = {}
     for u in file_updates or ():
         try:
             links[int(u["old_file_id"])] = int(u["new_file_id"])
         except (KeyError, TypeError, ValueError):
             continue
-    return links
+    return forward_links(links)
+
+
+def forward_links(links: dict[int, int]) -> dict[int, int]:
+    """These links, each from the older file to the newer. Some are the wrong way round on Nexus:
+    the current file "replaced" by one uploaded before it and archived since. Nexus numbers its
+    files as they are uploaded, so the higher number is the newer one."""
+    out = {old: new for old, new in links.items() if old < new}
+    for old, new in links.items():
+        if new < old:
+            out.setdefault(new, old)
+    return out
 
 
 class NexusClient:

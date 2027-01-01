@@ -43,7 +43,7 @@ class DownloadMixin:
             elif mo2_auto:
                 how = (". The SkyrimDownloaded add-on in MO2 installs them while the rest still downloads, in "
                        "your list's order: each mod as soon as it and everything above it has arrived. It puts "
-                       "them under the list's separators and switches them on. Mods with installer options "
+                       "them under separators and switches them on. Mods with installer options "
                        "show their options window as they install.")
             else:
                 how = "."
@@ -106,7 +106,8 @@ class DownloadMixin:
         return Runner(self.client, target, mode=self.mode_var.get(), install=install,
                       parallel=self.settings.parallel,
                       on_event=lambda job: self.events.put(("job", job)), cancel=self.cancel,
-                      category_separators=target.name == "Mod Organizer 2" and self.category_var.get(),
+                      organize=target.name == "Mod Organizer 2" and self.separators_var.get(),
+                      listed=jobs_for(self.plans),
                       options=self._installer_options(target))
 
     def _installer_options(self, target):
@@ -203,13 +204,13 @@ class DownloadMixin:
                                ", and a mod's own options window appears where that isn't clear"))
         if not messagebox.askokcancel(
                 "Install mods", f"{here:,} of your list's {len(jobs):,} files are in MO2's downloads folder.\n\n"
-                "MO2 installs them now, in your list's order and under its separators, a few at a time. "
+                "MO2 installs them now, in your list's order, puts them under separators, a few at a time. "
                 f"The ones already installed are skipped; {windows}. "
                 "Nothing is downloaded.\n\nOpen MO2 on your Skyrim setup and keep it open, then "
                 "press OK. How far it is shows above the progress bar.", parent=self._parent()):
             return
         runner = Runner(self.client, target, mode="handoff", install=True,
-                        category_separators=self.category_var.get(), options=options)
+                        organize=self.separators_var.get(), options=options)
 
         def work():
             self._sweep(target)

@@ -102,7 +102,7 @@ def plan_head(downloads: Path):
         plan = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return None
-    head = {k: v for k, v in plan.items() if k not in ("mods", "listed")} if isinstance(plan, dict) else None
+    head = {k: v for k, v in plan.items() if k not in ("mods", "listed", "layout")} if isinstance(plan, dict) else None
     _HEADS[str(path)] = (stamp, head)
     return head
 
@@ -111,17 +111,6 @@ def installing_line(downloads: Path) -> str:
     """One line on how far MO2 is with installing the current plan ("" when there's nothing to say)."""
     head = plan_head(downloads)
     return status_text(read_status(head), head) if head else ""
-
-
-def plan_order(jobs: list) -> list:
-    """The jobs in the order the plan installs them: list order, or with category separators
-    each separator's mods together (in list order), the separators as they first come up."""
-    if not any(getattr(j, "by_category", False) for j in jobs):
-        return list(jobs)
-    first: dict = {}
-    for i, job in enumerate(jobs):
-        first.setdefault(_separator(job), i)
-    return [job for _, job in sorted(enumerate(jobs), key=lambda t: (first[_separator(t[1])], t[0]))]
 
 
 def _separator(job) -> str:
@@ -275,20 +264,22 @@ def installer_options(method: str, setup, jobs, cache=None, **more):
 
 
 def write_plan(downloads: Path, jobs, auto_install: bool = False, install_now: bool = False,
-               options: dict | None = None, only=None) -> Path:
+               options: dict | None = None, only=None, layout: dict | None = None) -> Path:
     """Write the install plan for these download jobs (list order). With
     ``auto_install`` the add-on installs them by itself, in list order, as they arrive.
     ``install_now`` (the Install mods button): it installs the ones that are downloaded,
     now, and doesn't wait for the others. ``options`` (see installer_options): the add-on
     ticks the mods' installer options itself. ``only``: the file ids to install; ``jobs`` is
-    still the whole list, for the names and so that nothing else of it gets replaced."""
+    still the whole list, for the names and so that nothing else of it gets replaced.
+    ``layout`` (Runner.layout): the separators and which one each of the list's mods goes under,
+    also the ones that aren't installed now."""
     import time
     from .downloader import safe_file_name
     per_mod: dict[int, int] = {}
     for job in jobs:
         per_mod[id(job.plan)] = per_mod.get(id(job.plan), 0) + 1
     mods, taken = [], set()
-    for job in plan_order(list(jobs)):
+    for job in jobs:
         # A mod with several files (e.g. main file + patch) becomes one MO2 mod per file,
         # so installing the second doesn't ask to merge/replace the first.
         name = job.plan.title if per_mod[id(job.plan)] == 1 else f"{job.plan.title} - {job.option.name}"
@@ -317,6 +308,8 @@ def write_plan(downloads: Path, jobs, auto_install: bool = False, install_now: b
     if only is not None:
         plan["listed"] = [{k: m[k] for k in ("mod_id", "file_id", "archive")} for m in mods]
         plan["mods"] = [m for m in mods if m["file_id"] in only]
+    if layout:
+        plan["layout"] = layout
     if options:
         plan.update(options=True, setup=options.get("setup") or {}, known=options.get("known") or [])
     try:
@@ -727,95 +720,235 @@ def mark_done(downloads, plan_id):
         json.dump({"done": sorted(done)}, fh)
 
 
-def ensure_separator(organizer, title):
-    """The MO2 separator called ``title``: (its mod name, whether it was just made)."""
-    name = title + SEPARATOR
-    mod_list = organizer.modList()
-    if name in mod_list.allMods():
-        return name, False
-    try:
-        created = organizer.createMod(mobase.GuessedString(name))
-        if created is not None:
-            return created.name(), True
-    except Exception:
-        pass
-    # Fallback: a separator is just an empty mod folder whose name ends in "_separator".
-    folder = os.path.join(organizer.modsPath(), name)
-    os.makedirs(folder, exist_ok=True)
-    meta = os.path.join(folder, "meta.ini")
-    if not os.path.exists(meta):
-        with open(meta, "w", encoding="utf-8") as fh:
-            fh.write("[General]\nmodid=0\nversion=\nnewestVersion=\ncategory=\ninstallationFile=\n")
+def separator_name(title):
+    """The mod name of the separator called ``title``: it is a folder, so without what Windows
+    doesn't take in a name."""
+    name = " ".join(re.sub(r'[<>:"/\\\\|?*\x00-\x1f]+', " ", str(title or "")).split()).rstrip(". ")
+    return name + SEPARATOR if name else ""
+
+
+def make_separators(organizer, names):
+    """Create these separators in MO2. They are in its mod list once it has refreshed."""
+    for name in names:
+        try:
+            if organizer.createMod(mobase.GuessedString(name)) is not None:
+                continue
+        except Exception:
+            pass
+        # Else by hand: a separator is just an empty mod folder whose name ends in "_separator".
+        folder = os.path.join(organizer.modsPath(), name)
+        os.makedirs(folder, exist_ok=True)
+        meta = os.path.join(folder, "meta.ini")
+        if not os.path.exists(meta):
+            with open(meta, "w", encoding="utf-8") as fh:
+                fh.write("[General]\nmodid=0\nversion=\nnewestVersion=\ncategory=\ninstallationFile=\n")
     try:
         organizer.refresh()
     except Exception:
         pass
-    return name, True
 
 
 def _priority(mod_list, name):
     try:
         return mod_list.priority(name)
     except Exception:
-        return mod_list.allMods().index(name)
+        return -1
 
 
-def _left_pane(mod_list):
-    """Mods (and separators) from the top of the left pane down (lowest priority first)."""
-    names = [n for n in mod_list.allMods() if _priority(mod_list, n) >= 0]
-    return sorted(names, key=lambda n: _priority(mod_list, n))
+def _left_pane(organizer, mod_list):
+    """Mods (and separators) from the top of the left pane down (lowest priority first).
+    Without MO2's own: the overwrite folder and backups have no place of their own."""
+    at = {}
+    for name in mod_list.allMods():
+        place = _priority(mod_list, name)
+        if place >= 0 and not _is(_get_mod(organizer, mod_list, name), "isOverwrite", "isBackup"):
+            at[name] = place
+    return sorted(at, key=at.get)
 
 
-def _move_after(mod_list, name, anchor):
-    """Put ``name`` just below ``anchor`` in the left pane (None: at the very bottom)."""
-    order = _left_pane(mod_list)
-    if not order:
-        return False
-    target = _priority(mod_list, order[-1]) if anchor is None else _priority(mod_list, anchor)
-    if anchor is not None and _priority(mod_list, name) > target:
-        target += 1  # moving up: land after the anchor, not before it
+def _is(mod, *what):
+    for ask in what:
+        try:
+            if getattr(mod, ask)():
+                return True
+        except Exception:
+            pass
+    return False
+
+
+def _keep(order):
+    """The longest run of these numbers that already goes up: everything else moves around it."""
+    import bisect
+    ends, at, before = [], [], [None] * len(order)
+    for i, n in enumerate(order):
+        j = bisect.bisect_left(ends, n)
+        before[i] = at[j - 1] if j else None
+        if j == len(ends):
+            ends.append(n)
+            at.append(i)
+        else:
+            ends[j], at[j] = n, i
+    kept, i = set(), at[-1] if at else None
+    while i is not None:
+        kept.add(order[i])
+        i = before[i]
+    return kept
+
+
+def put_in_order(mod_list, now, wanted):
+    """Make the left pane ``wanted`` (it is ``now``), with as few moves as it takes."""
+    place = {name: i for i, name in enumerate(now)}
+    kept = _keep([place[name] for name in wanted])
+    now, last = list(now), None
+    for name in wanted:
+        if place[name] not in kept:
+            now.remove(name)
+            to = now.index(last) + 1 if last is not None else 0
+            now.insert(to, name)
+            mod_list.setPriority(name, to)      # MO2 takes it out and puts it in there, too
+        last = name
+
+
+def keep_order(organizer):
+    """Copy the order as it is, under the name MO2 gives its own backups of it: the restore
+    button above the left pane lists it."""
     try:
-        return bool(mod_list.setPriority(name, target)) is not False
+        import shutil
+        path = os.path.join(organizer.profilePath(), "modlist.txt")
+        shutil.copyfile(path, path + time.strftime(".%Y_%m_%d_%H_%M_%S"))
+        return True
     except Exception:
         return False
 
 
-def arrange(organizer, plan, mod_names, new_names=None):
-    """Put the newly installed mods in the list's order under the list's separators.
+def _the_games_own(name):
+    """The game's own: DLC, Creation Club and files MO2 doesn't manage."""
+    return name.startswith(("DLC: ", "Creation Club: ", "Unmanaged: "))
 
-    Mods that were already installed stay where you put them. A separator that already
-    exists stays where it is and new mods go after the last mod under it; a new separator
-    goes at the bottom. Returns the names moved."""
+
+def arrange(organizer, plan, mod_names, new_names=None, layout=None, downloads=None):
+    """Put the mods under the list's separators, in the list's order.
+
+    The newly installed ones, and when the layout says ``organize`` also every mod that isn't
+    under a separator yet (one that isn't in the list goes under a separator of its own, last).
+    What is under a separator stays there, and so do the game's own (DLC, Creation Club). A
+    missing separator is made where the list has it among the ones that are there.
+    Returns (how many mods that were there already got a place, was the old order kept)."""
     mod_list = organizer.modList()
-    new_names = set(n for n in (mod_names if new_names is None else new_names) if n)
-    moved = []
-    current = current_name = None
-    for entry, name in zip(plan, mod_names):
-        sep = (entry.get("separator") or "").strip()
-        if sep and sep != current:
-            sep_name, made = ensure_separator(organizer, sep)
-            current = sep
-            current_name = sep_name
-            if made and sep_name in mod_list.allMods():
-                _move_after(mod_list, sep_name, None)
-                moved.append(sep_name)
-        elif not sep:
-            current, current_name = None, None
-        if not name or name not in new_names or name not in mod_list.allMods():
+    if layout is None:      # (a plan from before 1.24)
+        layout = {"organize": False, "mods": plan, "separators": list(dict.fromkeys(
+            e.get("separator") for e in plan if e.get("separator")))}
+    organize = bool(layout.get("organize"))
+    new = [n for n in dict.fromkeys(mod_names if new_names is None else new_names) if n]
+    entry_of = {name: entry for entry, name in zip(plan, mod_names) if name}
+
+    listed = layout.get("mods") or []
+    by_file, by_archive, by_mod = {}, {}, {}
+    for i, e in enumerate(listed):
+        by_file.setdefault((int(e.get("mod_id") or 0), int(e.get("file_id") or 0)), i)
+        if e.get("archive"):
+            by_archive.setdefault(str(e["archive"]).lower(), i)
+        by_mod.setdefault(int(e.get("mod_id") or 0), i)
+    places = {}
+
+    def place(name):
+        """Where the list has this mod (its place in it), or None."""
+        if name not in places:
+            at = None
+            entry = entry_of.get(name)
+            if entry is not None:
+                at = by_file.get((int(entry.get("mod_id") or 0), int(entry.get("file_id") or 0)))
+            if at is None:
+                mod_id, files, archive = mod_source(_get_mod(organizer, mod_list, name), downloads)
+                at = min((by_file[(mod_id, f)] for f in files if (mod_id, f) in by_file), default=None)
+                if at is None and archive:
+                    at = by_archive.get(archive)
+                if at is None and mod_id:
+                    at = by_mod.get(mod_id)     # another version of it
+            places[name] = at
+        return places[name]
+
+    pane = _left_pane(organizer, mod_list)
+    new = [n for n in new if n in pane]
+    is_new = set(new)
+    todo = list(new)        # what gets a place now
+    if organize:
+        for name in pane:
+            if name.endswith(SEPARATOR):
+                break
+            if name not in is_new and not _the_games_own(name) \
+                    and not _is(_get_mod(organizer, mod_list, name), "isForeign"):
+                todo.append(name)
+    where = {}              # mod -> its separator
+    for name in todo:
+        at = place(name)
+        where[name] = separator_name(listed[at].get("separator") if at is not None else
+                                     layout.get("own") if organize else "")
+    if not todo:
+        return 0, False
+
+    # The separators that are needed, and aren't there.
+    order = [n for n in dict.fromkeys(separator_name(t) for t in [*(layout.get("separators") or ()),
+                                                                 layout.get("own") or ""]) if n]
+    have = {n.lower(): n for n in pane if n.endswith(SEPARATOR)}
+    order = [have.get(n.lower(), n) for n in order]
+    where = {name: have.get(sep.lower(), sep) for name, sep in where.items()}
+    needed = set(where.values())
+    made = [n for n in order if n in needed and n.lower() not in have]
+    if made:
+        make_separators(organizer, made)
+        pane = _left_pane(organizer, mod_list)
+        made = [n for n in made if n in pane]
+
+    # The left pane as blocks: what is above the first separator, then each separator's mods.
+    moving = set(todo) | set(made)
+    top, blocks = [], []
+    for name in pane:
+        if name in moving:
             continue
-        if current_name and current_name in mod_list.allMods():
-            order = _left_pane(mod_list)
-            i = order.index(current_name)
-            j = i + 1
-            while j < len(order) and not order[j].endswith(SEPARATOR):
-                j += 1
-            last = order[j - 1]
-            if last != name:
-                _move_after(mod_list, name, last)
+        if name.endswith(SEPARATOR):
+            blocks.append([name])
         else:
-            _move_after(mod_list, name, None)
-        moved.append(name)
-    return moved
+            (blocks[-1] if blocks else top).append(name)
+    for sep in made:
+        at = {block[0]: i for i, block in enumerate(blocks)}
+        i = order.index(sep)
+        after = next((at[s] for s in order[i + 1:] if s in at), None)
+        before = next((at[s] for s in reversed(order[:i]) if s in at), None)
+        blocks.insert(after if after is not None else before + 1 if before is not None else len(blocks), [sep])
+    block_of = {block[0]: block for block in blocks}
+
+    far = len(listed)
+    groups = {}
+    for name in todo:
+        groups.setdefault(where[name], []).append(name)
+    for sep, names in groups.items():
+        block = block_of.get(sep)
+        if block is None:       # no separator: at the very bottom
+            (blocks[-1] if blocks else top).extend(names)
+            continue
+        names.sort(key=lambda n: far if place(n) is None else place(n))     # (the others as they were)
+        there = [(place(n), n) for n in block[1:]]
+        there = [(at, n) for at, n in there if at is not None and separator_name(
+            listed[at].get("separator")).lower() == sep.lower()]
+        for name in names:
+            at = place(name)
+            above = [n for p, n in there if at is not None and p <= at]
+            if above:
+                i = block.index(above[-1]) + 1
+            elif there and at is not None:
+                i = 1
+            else:
+                i = len(block)
+            block.insert(i, name)
+            if at is not None:
+                there.append((at, name))
+                there.sort(key=lambda t: t[0])
+
+    settled = sum(1 for n in todo if n not in is_new and where[n] in block_of)
+    kept = keep_order(organizer) if settled else False
+    put_in_order(mod_list, pane, top + [n for block in blocks for n in block])
+    return settled, kept
 
 
 _META_CACHE = {}  # .meta path -> ((size, changed), what it says); they're looked at every few seconds
@@ -914,20 +1047,35 @@ def _mod_folder(mod):
         return ""
 
 
-def mod_source(mod, downloads=None):
-    """(Nexus mod id, {its file ids}, its archive's name) of an installed mod, from its meta.ini -
-    which doesn't always have the file id: then from its download's .meta, if that is still there."""
-    parser = configparser.RawConfigParser(strict=False)
+_MOD_CACHE = {}     # meta.ini path -> ((size, changed), what it says): thousands, looked at every round
+
+
+def _read_mod(path):
+    """(Nexus mod id, {its file ids}) in an installed mod's meta.ini."""
     mod_id, files = 0, set()
     try:
-        with open(os.path.join(_mod_folder(mod), "meta.ini"), encoding="utf-8", errors="replace") as fh:
+        stat = os.stat(path)
+        stamp = (stat.st_size, stat.st_mtime_ns)
+        if _MOD_CACHE.get(path, (None,))[0] == stamp:
+            mod_id, files = _MOD_CACHE[path][1]
+            return mod_id, set(files)
+        parser = configparser.RawConfigParser(strict=False)
+        with open(path, encoding="utf-8", errors="replace") as fh:
             parser.read_file(fh)
         mod_id = int(parser.get("General", "modid", fallback="0").strip('"') or 0)
         for key, value in (parser.items("installedFiles") if parser.has_section("installedFiles") else ()):
             if key.replace("/", "\\").endswith("\\fileid") and int(value) > 0:
                 files.add(int(value))
+        _MOD_CACHE[path] = (stamp, (mod_id, frozenset(files)))
     except Exception:
         pass
+    return mod_id, files
+
+
+def mod_source(mod, downloads=None):
+    """(Nexus mod id, {its file ids}, its archive's name) of an installed mod, from its meta.ini -
+    which doesn't always have the file id: then from its download's .meta, if that is still there."""
+    mod_id, files = _read_mod(os.path.join(_mod_folder(mod), "meta.ini"))
     try:
         archive = os.path.basename(str(mod.installationFile() or "").replace("\\", "/"))
     except Exception:
@@ -999,7 +1147,7 @@ def is_on(mod_list, name):
 
 def run(organizer, downloads, steps, ask_continue=lambda message: True, set_order=True, finish=True,
         on_install=lambda entry: None, hide=False, replace=True, plan=None, listed=None,
-        new_plugins=lambda names: None):
+        new_plugins=lambda names: None, layout=None):
     """Install the steps, then order and enable the mods. Returns a summary dict.
     ``finish=False`` is one round of installing while the rest downloads: only the mods
     just installed are switched on, and MO2 isn't asked to refresh.
@@ -1072,8 +1220,11 @@ def run(organizer, downloads, steps, ask_continue=lambda message: True, set_orde
     for (e, archive, already), name in zip(steps, step_names):
         if name and not already and name not in stay:
             new.add(name)
+    organized, kept = 0, False
     if set_order:
-        arrange(organizer, [e for e, _, _ in steps], step_names, new)
+        organized, kept = arrange(organizer, [e for e, _, _ in steps], step_names, [n for n in names if n in new],
+                                  layout, downloads)
+
     def switch_on():
         for name in names:
             if name in stay or (not finish and name not in new):
@@ -1093,7 +1244,8 @@ def run(organizer, downloads, steps, ask_continue=lambda message: True, set_orde
         except Exception:
             pass
     return {"installed": installed, "skipped": skipped, "missing": missing, "failed": failed, "ordered": names,
-            "stopped": stopped, "replaced": replaced, "earlier": earlier}
+            "stopped": stopped, "replaced": replaced, "earlier": earlier,
+            "organized": organized, "order_kept": kept}
 
 
 #: MO2 is refreshing in the background after each install. A mod switched on meanwhile has
@@ -1404,7 +1556,7 @@ class SkyrimDownloadedInstaller(mobase.IPluginTool):
                 result = run(self._organizer, downloads, steps, ask_continue=self._ask, finish=finish,
                              on_install=on_install, hide=self._hide_installed(),
                              replace=self._replace_older(), plan=plan.get("mods") or [], listed=plan.get("listed"),
-                             new_plugins=self._unfound.extend)
+                             new_plugins=self._unfound.extend, layout=plan.get("layout"))
             finally:
                 stop_picking()
                 if switched:            # installs you start yourself in MO2 show it as before
@@ -1414,12 +1566,15 @@ class SkyrimDownloadedInstaller(mobase.IPluginTool):
                         pass
             self._looked = None
             self._tried.setdefault(plan_id, set()).update(a.lower() for a in result["failed"])
-            tally = self._tally.setdefault(plan_id, {"installed": [], "failed": [], "replaced": [], "earlier": []})
+            tally = self._tally.setdefault(plan_id, {"installed": [], "failed": [], "replaced": [], "earlier": [],
+                                                       "organized": 0, "order_kept": False})
             earlier = set(tally["installed"])
             tally["installed"] += result["installed"]
             tally["failed"] += result["failed"]
             tally["replaced"] += result["replaced"]
             tally["earlier"] += result["earlier"]
+            tally["organized"] += result["organized"]
+            tally["order_kept"] = tally["order_kept"] or result["order_kept"]
             after = self._counts(make_steps(self._organizer, downloads, plan.get("mods") or []), gone)
             if finish or result["stopped"]:
                 mark_done(downloads, plan_id)
@@ -1431,6 +1586,7 @@ class SkyrimDownloadedInstaller(mobase.IPluginTool):
                 self._report(dict(result, installed=tally["installed"], failed=tally["failed"], pressed=pressed,
                                   left_out=left_out, not_mods=not_mods, options=notes,
                                   replaced=tally["replaced"], earlier=tally["earlier"],
+                                  organized=tally["organized"], order_kept=tally["order_kept"],
                                   doubles=self._doubles(plan.get("mods") or [], downloads),
                                   options_log=PICKING.get("log") if PICKING.get("logged") else None,
                                   skipped=[a for a in result["skipped"] if a not in earlier]))
@@ -1507,7 +1663,11 @@ class SkyrimDownloadedInstaller(mobase.IPluginTool):
                          f"({PARTS_ERROR}).")
         if notes and result.get("options_log"):
             lines.append(f"What was decided, mod by mod: {result['options_log']}")
-        lines.append("\nThe mods are in your list's order (with its separators) at the bottom of the left pane. "
+        if result.get("organized"):
+            lines.append(f"\n{result['organized']} mod(s) you already had were put under the separators."
+                         + (" The order as it was is kept: the restore button above the left pane brings it back."
+                            if result.get("order_kept") else ""))
+        lines.append("\nThe mods are under their separators in the left pane, in your list's order. "
                      "Run LOOT next to sort the plugins.")
         QMessageBox.information(self._parent, TITLE, "\n".join(lines))
 
@@ -1584,8 +1744,8 @@ class SkyrimDownloadedInstaller(mobase.IPluginTool):
         if missing:
             text += f", {len(missing)} not downloaded yet"
         text += (".\n\nInstaller options are chosen for you if SkyrimDownloaded was set to (Assisted or "
-                 "Automatic); otherwise the mods' installer windows appear as usual. Afterwards the mods are put in your list's order "
-                 "at the bottom of the left pane and switched on.\n\nStart?")
+                 "Automatic); otherwise the mods' installer windows appear as usual. Afterwards the mods are put under their "
+                 "separators in the left pane, in your list's order, and switched on.\n\nStart?")
         if not todo and not steps:
             return
         if not self._ask(text):

@@ -137,6 +137,44 @@ class FitTests(unittest.TestCase):
         self.assertEqual([updates.behind(p) for p in (fine, behind, unfit)], [False, True, False])
 
 
+class BackwardLinkTests(unittest.TestCase):
+    """Some authors' uploads are linked the wrong way round on Nexus: the current file "replaced"
+    by one uploaded before it, which is archived (and which Nexus no longer lets MO2 download)."""
+    RAW = [{"old_file_id": 1, "new_file_id": 3}, {"old_file_id": 3, "new_file_id": 9},
+           {"old_file_id": 9, "new_file_id": 2}]
+
+    def test_a_newer_file_is_never_one_uploaded_earlier(self):
+        from skyrimdl.nexus import file_links
+        self.assertEqual(file_links(self.RAW), {1: 3, 3: 9, 2: 9})
+
+    def session_plan(self, selected, files=None, links=None, **more):
+        from skyrimdl import session
+        p = plan(files or [file(9, version="0.3.6"), file(3, category="OLD_VERSION"), file(2, category="ARCHIVED")],
+                 selected)
+        p.newer_than = links or {1: 3, 3: 9, 9: 2}          # as 1.23 saved them
+        p.reason = "updated to the newer file"
+        for k, v in more.items():
+            setattr(p, k, v)
+        return session._plan_from(json.loads(json.dumps(session._plan_to(p))))
+
+    def test_a_pick_that_ended_up_on_such_a_file_is_put_right(self):
+        p = self.session_plan([2])
+        self.assertEqual([m.entry.mod_id for m in updates.mend([p], None)], [50])
+        self.assertEqual(p.selected, [9])
+        self.assertIn(2, p.older_files(9))          # installed already? Then 9 goes over it
+        self.assertEqual(updates.mend([p], None), [])
+
+    def test_one_that_nothing_links_any_more_is_picked_again(self):
+        p = self.session_plan([5], [file(9), file(5, category="ARCHIVED")], {9: 4, 4: 5})
+        self.assertEqual(len(updates.mend([p], None)), 1)
+        self.assertEqual(p.selected, [9])
+
+    def test_an_old_file_you_picked_yourself_stays(self):
+        p = self.session_plan([2], picked_by="hand", reason="")
+        self.assertEqual(updates.mend([p], None), [])
+        self.assertEqual(p.selected, [2])
+
+
 class OldDownloadTests(unittest.TestCase):
     def setUp(self):
         self.inst = Path(tempfile.mkdtemp())

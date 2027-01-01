@@ -267,7 +267,6 @@ class Job:
     path: Path | None = None
     speed: float = 0.0            # bytes per second, smoothed
     separator: str = ""           # the MO2 separator it goes under
-    by_category: bool = False     # ...named after its Nexus category
     _last: tuple[float, int] | None = field(default=None, repr=False)
 
     @property
@@ -333,7 +332,7 @@ class Runner:
     def __init__(self, client: NexusClient, target: Target, *, mode: str = "handoff",
                  install: bool = True, parallel: int = 3, redownload: bool = False,
                  on_event: EventFn | None = None, cancel: threading.Event | None = None,
-                 category_separators: bool = False, options=None):
+                 organize: bool = False, listed: list[Job] | None = None, options=None):
         if mode not in ("handoff", "direct"):
             raise ValueError("mode must be 'handoff' or 'direct'")
         self.client = client
@@ -345,7 +344,12 @@ class Runner:
         self.on_event = on_event or (lambda job: None)
         self.cancel = cancel or threading.Event()
         self._launch_lock = threading.Lock()
-        self.category_separators = category_separators
+        #: MO2: mods under no "## heading" get a separator by what they are, and the mods that
+        #: are there already are put under them too (separators.py).
+        self.organize = organize
+        #: The whole list, when the jobs are only what is left of it (for that placing).
+        self.listed = listed
+        self._found_some = False
         #: Asked with the list's jobs before the manager is prepared: what the install plan
         #: says about installer options (mo2addon.installer_options), or None.
         self.options = options
@@ -380,28 +384,44 @@ class Runner:
             return entry.nxm_key, entry.nxm_expires
         return None, None
 
-    def _set_separators(self, jobs: list[Job]) -> None:
-        """Mods under no "## heading" in the list go under a separator named after their
-        Nexus category (Textures, User Interface...)."""
+    def layout(self, jobs: list[Job]) -> dict:
+        """Where MO2 puts the list's mods: the separators from the top down - the list's own
+        "## headings", then the ones made here - and which one each file goes under."""
+        from . import separators
+        from .downloader import safe_file_name
         names: dict = {}
-        if self.category_separators:
-            games = {j.plan.entry.game for j in jobs}
-            for game in games:
+        if self.organize:
+            unknown = {j.plan.entry.game for j in jobs
+                       if not j.plan.entry.section and j.plan.mod and not separators.known(j.plan.mod.category_id)}
+            for game in unknown:
                 try:
                     names[game] = self.client.categories(game)
                 except NexusError:
                     logging.getLogger("skyrimdl").warning("Couldn't get Nexus's categories for %s", game)
         for job in jobs:
-            entry, mod = job.plan.entry, job.plan.mod
-            category = names.get(entry.game, {}).get(mod.category_id) if mod and mod.category_id else None
-            job.separator = entry.section or category or ""
-            job.by_category = bool(category) and not entry.section
+            entry = job.plan.entry
+            job.separator = entry.section or (
+                separators.group_for(job.plan, job.option, names.get(entry.game, {})) if self.organize else "")
+        own = dict.fromkeys(j.plan.entry.section for j in jobs if j.plan.entry.section)
+        used = {j.separator for j in jobs}
+        return {"organize": self.organize, "own": separators.OWN,
+                "separators": list(own) + [g for g in separators.GROUPS if g in used and g not in own],
+                "mods": [{"mod_id": j.plan.entry.mod_id, "file_id": j.option.file_id,
+                          "archive": safe_file_name(j.option.file_name), "separator": j.separator} for j in jobs]}
+
+    def _layout(self, jobs: list[Job]) -> dict:
+        """layout() of the whole list; the jobs get their separators too."""
+        layout = self.layout(self.listed or jobs)
+        if self.listed:
+            where = {(m["mod_id"], m["file_id"]): m["separator"] for m in layout["mods"]}
+            for job in jobs:
+                job.separator = where.get((job.plan.entry.mod_id, job.option.file_id), job.plan.entry.section or "")
+        return layout
 
     def install_only(self, jobs: list[Job]) -> None:
         """Nothing is downloaded: the manager is told to install the list's files it already
         has, in the list's order. One that isn't the size Nexus gives for it is left out."""
-        self._set_separators(jobs)
-        self.target.prepare(jobs, install=True, now=True, options=self._options(jobs))
+        self.target.prepare(jobs, install=True, now=True, options=self._options(jobs), layout=self._layout(jobs))
         for job in jobs:
             if self.target.wrong_size(job.option):
                 job.damaged = True
@@ -412,10 +432,10 @@ class Runner:
         part of it (trying the failed ones again) - the manager's install plan stays whole.
         ``only``: the file ids of ``plan`` the manager is to install now."""
         whole = plan if plan is not None else jobs
-        self._set_separators(whole)
         order = None
         try:
-            order = self.target.prepare(whole, install=self.install, options=self._options(whole), only=only)
+            order = self.target.prepare(whole, install=self.install, options=self._options(whole), only=only,
+                                        layout=self._layout(whole))
         except Exception:
             logging.getLogger("skyrimdl").exception("preparing the mod manager")
         if order:
@@ -425,9 +445,11 @@ class Runner:
         else:
             ordered = jobs
         todo = []
+        self._found_some = False
         for job in ordered:
             existing = None if self.redownload else self.target.existing(job.option)
             if existing:
+                self._found_some = True
                 job.path = existing
                 job.done_bytes = job.total_bytes or 0
                 self._emit(job, SKIPPED, f"already in the downloads folder ({existing.name})")
@@ -436,6 +458,7 @@ class Runner:
             if damaged:
                 # Sending the link would only make the manager ask "Download again?" and keep
                 # a second copy under another name.
+                self._found_some = True
                 job.damaged = True
                 self._emit(job, FAILED, f"already in the downloads folder, but it is "
                            f"{human_size(damaged.stat().st_size)} and Nexus says {job.option.size_text}: "
@@ -488,12 +511,17 @@ class Runner:
             if job.state == SENT and self.target.download_state(job.option) == "done":
                 self._emit(job, DONE, f"downloaded in {self.target.name}")
 
+    def _downloads_seen(self, sent: "list[_Sent]") -> bool:
+        """Can the manager's downloads be seen from here? Yes when one of this list's files is
+        there: one just sent, or one from before (when only the last few are still to come)."""
+        return self._found_some or any(item.seen for item in sent)
+
     def _resend_lost(self, sent: "list[_Sent]") -> None:
         """Send again the links whose downloads never started in the manager."""
         for item in sent:
             if not item.seen and (item.job.state != SENT or self.target.download_state(item.job.option)):
                 item.seen = True
-        if not any(item.seen for item in sent):
+        if not self._downloads_seen(sent):
             return          # the manager's downloads can't be seen from here: no way to tell
         log = logging.getLogger("skyrimdl")
         for item in sent:
@@ -528,7 +556,7 @@ class Runner:
             self._arrived(sent)
             self._resend_lost(sent)
             self._give_up_stalled(sent)
-            if not any(item.seen for item in sent) or all(item.seen or item.job.state != SENT for item in sent):
+            if not self._downloads_seen(sent) or all(item.seen or item.job.state != SENT for item in sent):
                 return
             self.cancel.wait(0.2 if self.NEVER_STARTED < 5 else 1.0)
 

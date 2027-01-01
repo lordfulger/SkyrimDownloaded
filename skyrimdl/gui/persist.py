@@ -21,7 +21,7 @@ class PersistMixin:
         self.manager_var.set(s.manager if s.manager in ("mo2", "vortex") else "mo2")
         self.mode_var.set(s.mode if s.mode in ("handoff", "direct") else "handoff")
         self.install_var.set(s.install)
-        self.category_var.set(bool(s.category_separators))
+        self.separators_var.set(bool(s.auto_separators))
         for key, var in self.path_vars.items():
             var.set(getattr(s, key, ""))
         for var in self.path_vars.values():
@@ -42,7 +42,7 @@ class PersistMixin:
         s.manager = self.manager_var.get()
         s.mode = self.mode_var.get()
         s.install = self.install_var.get()
-        s.category_separators = self.category_var.get()
+        s.auto_separators = self.separators_var.get()
         for key, var in self.path_vars.items():
             setattr(s, key, var.get().strip())
         if self.key_var.get().strip():  # an empty box doesn't wipe the saved key (Log out does)
@@ -146,6 +146,9 @@ class PersistMixin:
             threading.Thread(target=learn_links, args=(list(self.plans), nexuscache.shared()), daemon=True).start()
             for plan in self.plans:  # work out the version fit again for the current game
                 annotate(plan.options, self._target_game())
+            mended = updates.mend(self.plans, self._target_game())
+            if mended:
+                log.info("Picks moved from an old file to the current one: %s", "; ".join(p.title for p in mended))
             self.compat = restored.report
             self._req_cache = {k: v for k, v in restored.requirements.items()}
             self.declined = restored.declined

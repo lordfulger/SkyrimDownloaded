@@ -126,13 +126,18 @@ class FakeOrganizer:
         self.list.order.append(mod.name())
         return mod
 
+    created = ()
+
     def refresh(self):
-        pass
+        for mod in self.created:
+            self.list.mods[mod.name()] = mod
+            self.list.order.append(mod.name())
+        self.created = ()
 
     def createMod(self, name):
+        # (As MO2 does: it isn't in the mod list until MO2 refreshes.)
         mod = FakeMod(str(name), "")
-        self.list.mods[mod.name()] = mod
-        self.list.order.append(mod.name())
+        self.created = [*self.created, mod]
         return mod
 
     def modsPath(self):
@@ -213,9 +218,9 @@ class AddonTests(unittest.TestCase):
         self.plugin.run(org, str(self.downloads), steps)
         order = org.list.order
         # SkyUI goes after your own mod under the existing separator; nothing of yours moves.
-        self.assertEqual(order[:6], ["02 - INTERFACE_separator", "My UI Tweak", "SkyUI",
+        self.assertEqual(order[3:], ["02 - INTERFACE_separator", "My UI Tweak", "SkyUI",
                                      "Unofficial Skyrim Special Edition Patch", "Other_separator", "Late Mod"])
-        self.assertEqual(order[6], "01 - TEXTURES_separator")  # a new separator: at the bottom
+        self.assertEqual(order[0], "01 - TEXTURES_separator")  # a new one: where the list has it
 
     def test_cancelled_install_asks_and_missing_downloads_are_reported(self):
         self.download_list()
@@ -951,29 +956,3 @@ class AddonTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
-
-
-class CategorySeparatorTests(unittest.TestCase):
-    def test_mods_without_a_heading_go_under_their_category(self):
-        import json
-        import tempfile
-        from pathlib import Path
-        from skyrimdl.engine import Runner, jobs_for, resolve
-        from skyrimdl.links import parse_list
-        from skyrimdl.managers.mo2 import MO2Target
-        from skyrimdl.nexus import NexusClient
-        from tests.fake_nexus import FakeNexus, GOOD_KEY
-        with FakeNexus() as fake, tempfile.TemporaryDirectory() as tmp:
-            inst = Path(tmp)
-            (inst / "ModOrganizer.ini").write_text("[General]\ngameName=Skyrim Special Edition\n", encoding="utf-8")
-            (inst / "ModOrganizer.exe").write_text("")
-            client = NexusClient(GOOD_KEY, base_url=fake.base)
-            plans = resolve(client, parse_list("12604\n1000 | file=201\n## My UI\n266\n17230 | file=402\n")[0])
-            target = MO2Target("skyrimspecialedition", instance=inst)
-            target._launch = lambda args: None
-            Runner(client, target, mode="handoff", category_separators=True).run(jobs_for(plans))
-            mods = json.loads((inst / "downloads" / "SkyrimDownloaded-install.json").read_text())["mods"]
-        got = [(m["name"], m["separator"]) for m in mods]
-        self.assertEqual(got, [("SkyUI", "User Interface"), ("Pretty Textures", "Environmental"),
-                               ("Unofficial Skyrim Special Edition Patch", "My UI"),
-                               ("SSE Engine Fixes", "My UI")])

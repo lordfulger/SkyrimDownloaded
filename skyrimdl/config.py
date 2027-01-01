@@ -39,7 +39,7 @@ class Settings:
     theme: str = "System"           # "System", "Light" or "Dark"
     game_version: str = ""          # e.g. "1.6.1170"; blank = don't filter by version
     game_store: str = "Steam"       # "Steam", "GOG" or "Game Pass"
-    category_separators: bool = False  # MO2: mods under no ## heading go under their Nexus category
+    auto_separators: bool = True    # MO2: make separators and put every mod under the right one
     method: str = "assisted"        # "manual", "assisted" or "automatic": see README, Three ways to mod
     setup: dict = field(default_factory=dict)   # the My setup answers (setup.Setup.to_dict())
     setup_done: bool = False        # the first-run "answer a few questions?" was shown

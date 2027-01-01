@@ -244,7 +244,7 @@ Tick **Install after download** in step 2 and press **Start downloads**. Then:
    - a download that isn't the size Nexus gives for it is **not** installed by itself (it's probably damaged): delete it in MO2's Downloads tab and download it again
    - **choosing the installer options (FOMOD) for you** with the *Assisted* and *Automatic* methods (see *Installer options* below); with *The original way* each mod's options window appears and you choose as you go
    - **skipping mods that are already installed**, and installing a mod's extra files as separate mods (no merge or replace questions)
-3. The mods then go to the bottom of MO2's left pane **in your list's order, under your list's separators**, and are switched on.
+3. The mods are then put **under separators in MO2's left pane, in your list's order** (see *Organize under separators* below), and switched on.
 
 #### Installer options (FOMOD) chosen for you
 
@@ -282,7 +282,14 @@ MO2 has to be restarted once after SkyrimDownloaded updates its add-on (it loads
 
 **A download stuck at 0 B/s in MO2** no longer holds up the others: after 5 minutes without a byte it stops counting as one in progress and is listed as failed, with what to do (right-click it in MO2's Downloads tab > Cancel, then try it again). A file MO2 saved under a slightly different name than Nexus gives for it is recognised by its Nexus file id, so it isn't downloaded again.
 
-**Separators by Nexus category** (step 2): mods that aren't under a `##` heading in your list go under a separator named after their Nexus category (Textures, User Interface, Animation…), grouped together. Your own headings always come first.
+**Organize under separators** (step 2, on by itself): MO2 gets numbered separators and **every mod goes under the right one**, by what it is on Nexus: 01 Tools and SKSE libraries, 02 Bug fixes, 03 Interface, 04 Audio and music, 05 Textures, models and visuals, 06 Landscape, plants and weather, 07 Creatures and mounts, 08 Bodies, faces and hair, 09 Armour and clothing, 10 Weapons and shields, 11 Items, crafting and alchemy, 12 Animation, 13 Gameplay and combat, 14 Magic, 15 Immersion, 16 Cities, buildings and places, 17 Quests and new lands, 18 NPCs and followers, 19 Miscellaneous, 20 Patches. Only the separators that are needed are made.
+
+- Mods are still downloaded and installed in your list's order, and keep that order under each separator. What is further down wins over what is above it, so patches come last.
+- **The mods you already have in MO2 are organized too**, the first time the add-on runs with a new plan (**Install mods** or **Start downloads**). A mod that isn't in your list goes under *21 — NOT IN THE LIST*, at the end. DLC and Creation Club content stay where they are.
+- **A mod that is under a separator already stays where you put it**, so you can move things around afterwards. New mods go in between them.
+- Before it moves mods you already had, the add-on keeps the old order: the **restore** button above MO2's left pane lists it.
+- This is the left pane (which files win). The plugins' load order is LOOT's: **Sort with LOOT** afterwards.
+- Your own `##` headings (below) always come first. Switch the tick off and only those are used.
 
 **Separators:** a line in your list starting with `##` becomes an MO2 separator, and the mods below it go under it:
 
@@ -333,7 +340,7 @@ Command line: `python -m skyrimdl collection <link> -o my-list.txt`
 
 ## Checking for updates
 
-**Update mods** does the whole thing: it finds the newer files, downloads them, and has MO2 install each over the version you have.
+**Update mods** (at the bottom, next to **Install mods** and **Start downloads**) does the whole thing: it finds the newer files, downloads them, and has MO2 install each over the version you have.
 
 - It takes a newer file only when Nexus itself links it as the new version of yours **and** it's for your game version. If the newest one isn't for your game, it takes the newest that is.
 - What it isn't sure of (a guess at a replacement, a file that was removed, one for another game version) is listed at the end and left to you, under **Check for updates**.

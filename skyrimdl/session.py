@@ -16,7 +16,7 @@ from pathlib import Path
 from .config import config_dir
 from .engine import ModPlan
 from .links import ListEntry, Rule
-from .nexus import ModInfo, Requirement
+from .nexus import ModInfo, Requirement, forward_links
 from .selection import FileOption
 
 FORMAT = 1
@@ -68,7 +68,8 @@ def _plan_from(d: dict) -> ModPlan:
         picked_by=d["picked_by"] if "picked_by" in d else (
             "kept" if d.get("chosen", d.get("reason") in ("your choice", "your earlier choice")) else "setup"),
         check=str(d.get("check") or ""),
-        newer_than=None if d.get("newer_than") is None else {int(k): int(v) for k, v in d["newer_than"].items()},
+        newer_than=None if d.get("newer_than") is None else forward_links(
+            {int(k): int(v) for k, v in d["newer_than"].items()}),
     )
 
 

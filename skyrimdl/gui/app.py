@@ -142,10 +142,10 @@ class App(UpdatingMixin, AccountMixin, ManagerMixin, PersistMixin, ListMixin, Pl
         self.install_check = ttk.Checkbutton(top, text="Install after download",
                                              variable=self.install_var)
         self.install_check.pack(side="left", padx=12)
-        self.category_var = tk.BooleanVar(value=False)
-        self.category_check = ttk.Checkbutton(top, text="Separators by Nexus category",
-                                              variable=self.category_var, command=self._save_settings)
-        self.category_check.pack(side="left")
+        self.separators_var = tk.BooleanVar(value=True)
+        self.separators_check = ttk.Checkbutton(top, text="Organize under separators",
+                                                variable=self.separators_var, command=self._save_settings)
+        self.separators_check.pack(side="left")
 
         self.paths = ttk.Frame(mgr)
         self.paths.pack(fill="x", padx=6, pady=(0, 6))
@@ -304,8 +304,6 @@ class App(UpdatingMixin, AccountMixin, ManagerMixin, PersistMixin, ListMixin, Pl
         self.compat_btn.pack(side="left", padx=4)
         self.updates_btn = ttk.Button(tools, text="Check for updates", command=self.check_for_updates)
         self.updates_btn.pack(side="left")
-        self.updates_go_btn = ttk.Button(tools, text="Update mods", command=self.update_mods)
-        self.updates_go_btn.pack(side="left", padx=(4, 0))
         ttk.Button(tools, text="Discover \u25b8", command=self.toggle_discover).pack(side="right", padx=4)
         self.listcheck_btn = ttk.Button(tools, text="Check list", command=self.check_list)
         self.listcheck_btn.pack(side="left", padx=4)
@@ -410,15 +408,17 @@ class App(UpdatingMixin, AccountMixin, ManagerMixin, PersistMixin, ListMixin, Pl
         # Packed first at the bottom, so it never gets squeezed off a small window.
         go.pack(side="bottom", fill="x", before=outer.winfo_children()[0], **pad)
         self.progress = ttk.Progressbar(go, mode="determinate", length=280)
-        self.progress.pack(side="left")
         self.stop_btn = ttk.Button(go, text="Stop", command=self.stop, state="disabled")
         self.stop_btn.pack(side="right")
         self.start_btn = ttk.Button(go, text="Start downloads ▶", command=self.start)
         self.start_btn.pack(side="right", padx=4)
         self.install_btn = ttk.Button(go, text="Install mods", command=self.install_now)
         self.install_btn.pack(side="right", padx=(0, 8))
+        self.updates_go_btn = ttk.Button(go, text="Update mods", command=self.update_mods)
+        self.updates_go_btn.pack(side="right", padx=(0, 8))
         ttk.Button(go, text="Sort with LOOT", command=self.run_loot).pack(side="right", padx=(0, 8))
         self.update_btn = ttk.Button(go, text="", style="Accent.TButton")  # shown when there's a new version
+        self.progress.pack(side="left")     # after the buttons: in a small window it shrinks, not they
         self.status_var = tk.StringVar(value="Ready")
         ttk.Label(go, textvariable=self.status_var).pack(side="left", fill="x", expand=True, padx=8)
         # What MO2 is doing with the downloads (its add-on reports it): shown when there's something to say.
@@ -493,6 +493,7 @@ class App(UpdatingMixin, AccountMixin, ManagerMixin, PersistMixin, ListMixin, Pl
         self.find_btn.configure(state=state)
         self.compat_btn.configure(state=state)
         self.updates_btn.configure(state=state)
+        self.updates_go_btn.configure(state=state)
         self.listcheck_btn.configure(state=state)
         self.start_btn.configure(state=state)
         self.stop_btn.configure(state="normal" if busy else "disabled")

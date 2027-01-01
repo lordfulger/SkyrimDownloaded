@@ -139,7 +139,7 @@ class ArrangeTests(unittest.TestCase):
         (self.profile / "modlist.txt").write_text("+before\n")
 
     def installed(self, name, mod_id=0, file_id=0, archive=""):
-        folder = self.tmp / "mods" / name
+        folder = self.tmp / "mods" / name.replace(":", "")      # (MO2's "DLC: x" has no folder of its own)
         folder.mkdir(parents=True)
         (folder / "meta.ini").write_text(f"[General]\nmodid={mod_id}\n" + (
             f"[installedFiles]\n1\\modid={mod_id}\n1\\fileid={file_id}\nsize=1\n" if file_id else ""))

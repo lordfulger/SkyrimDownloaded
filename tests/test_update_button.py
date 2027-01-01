@@ -136,7 +136,7 @@ class UpdateButtonTests(unittest.TestCase):
         app._set_busy(False)
         self.assertEqual(str(app.updates_go_btn["state"]), "normal")
         # the whole row fits in the smallest window
-        root.attributes("-zoomed", False)
+        root.state("normal") if root.tk.call("tk", "windowingsystem") == "win32" else root.attributes("-zoomed", False)
         root.geometry("%dx%d" % root.minsize())
         for _ in range(10):
             root.update()

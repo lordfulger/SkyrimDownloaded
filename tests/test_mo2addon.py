@@ -52,6 +52,10 @@ def fake_mobase():
 
         class InsertPolicy:
             FAIL_IF_EXISTS, REPLACE, MERGE = range(3)
+    class ModDataChecker:
+        class CheckReturn:
+            INVALID, FIXABLE, VALID = range(3)
+    m.ModDataChecker = ModDataChecker
     m.IPluginTool, m.ReleaseType, m.VersionInfo = IPluginTool, ReleaseType, VersionInfo
     m.GuessedString, m.PluginSetting = GuessedString, PluginSetting
     m.IPluginInstallerSimple, m.InstallResult, m.PluginState, m.IFileTree = (
@@ -797,9 +801,40 @@ class AddonTests(unittest.TestCase):
         self.assertEqual(len(said), 1)
         self.assertIn("Installer options chosen without a window for 4 mod(s): 8 ticked because they go with mods "
                       "in your list, 4 choice(s) left as the author set them.", said[0])
-        self.assertIn("MO2's own installer window was used for 4", said[0])
+        self.assertIn("MO2's own window was used for 4", said[0])
         self.assertIn("mo2-options.txt", said[0])
         self.assertEqual(self.plugin.PICKING["notes"], [])
+
+    def test_the_data_folder_installer_is_on_for_every_run_of_the_add_on(self):
+        p, org = self.auto()                        # a plan without installer options
+        during = []
+        install = org.installMod
+        org.installMod = lambda path, name: during.append(self.plugin.PICKING["run"]) or install(path, name)
+        p._poll()
+        self.assertEqual(during, [True, True, True, True])
+        self.assertFalse(self.plugin.PICKING["run"])
+
+    def test_the_report_says_where_the_data_folder_was_set(self):
+        p, org = self.auto()
+        path = self.downloads / mo2addon.PLAN_FILE
+        plan = json.loads(path.read_text())
+        plan.update(status=str(self.tmp / "mo2-installing.json"))
+        path.write_text(json.dumps(plan))
+        install = org.installMod
+        first = []
+
+        def with_data(path, name):
+            self.plugin._note(name, "data", where="Data", left=[] if first else ["loader.exe"])
+            first.append(name)
+            return install(path, name)
+        org.installMod = with_data
+        del p._report
+        said = []
+        self.plugin.QMessageBox = types.SimpleNamespace(information=lambda parent, title, text: said.append(text))
+        p._poll()
+        self.assertIn("Data folder set without a window for 4 mod(s); 1 of them have files beside it that were "
+                      "not installed", said[0])
+        self.assertIn("mo2-options.txt", said[0])
 
     def test_a_plan_without_options_leaves_installers_to_mo2(self):
         p, org = self.auto()

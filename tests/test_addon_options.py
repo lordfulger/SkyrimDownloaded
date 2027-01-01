@@ -143,9 +143,27 @@ class Plugins:
         return state.ACTIVE if name.lower() in self.active else state.MISSING
 
 
+class Checker:
+    """The game's own rule for "this folder looks like a Data folder" (as MO2 has it for Skyrim)."""
+    FOLDERS = {"fonts", "interface", "menus", "meshes", "music", "scripts", "shaders", "sound", "strings",
+               "textures", "trees", "video", "facegen", "materials", "skse", "tools", "mcm", "calientetools",
+               "netscriptframework", "shadersfx"}
+    FILES = (".esp", ".esm", ".esl", ".bsa", ".ba2", ".modgroups", ".ini")
+
+    def dataLooksValid(self, tree):
+        check = sys.modules["mobase"].ModDataChecker.CheckReturn
+        for entry in tree:
+            if entry.name().lower() in self.FOLDERS if entry.isDir() else entry.name().lower().endswith(self.FILES):
+                return check.VALID
+        return check.INVALID
+
+
 class Organizer:
     def __init__(self, active=(), settings=None):
         self.plugins, self.settings = Plugins(active), settings or {}
+
+    def gameFeatures(self):
+        return types.SimpleNamespace(gameFeature=lambda kind: Checker())
 
     def pluginList(self):
         return self.plugins
@@ -179,7 +197,7 @@ class OptionsTests(unittest.TestCase):
         self.addCleanup(lambda: [sys.modules.pop(k) for k in list(sys.modules)
                                  if k.startswith("skyrimdownloaded_parts")])
         self.tmp = Path(tempfile.mkdtemp())
-        self.tool, self.options = self.plugin.createPlugins()
+        self.tool, self.options, self.data = self.plugin.createPlugins()
         self.organizer = Organizer()
         self.options.init(self.organizer)
 
@@ -196,9 +214,10 @@ class OptionsTests(unittest.TestCase):
         self.assertTrue(self.options.isArchiveSupported(tree))
         return self.options.install(self.mobase.GuessedString(name), tree, "1.0", nexus_id)
 
-    def test_the_add_on_is_two_plugins_and_still_loads(self):
+    def test_the_add_on_is_three_plugins_and_still_loads(self):
         self.assertEqual([type(p).__name__ for p in self.plugin.createPlugins()],
-                         ["SkyrimDownloadedInstaller", "SkyrimDownloadedOptions"])
+                         ["SkyrimDownloadedInstaller", "SkyrimDownloadedOptions", "SkyrimDownloadedDataFolder"])
+        self.assertEqual(len({p.name() for p in self.plugin.createPlugins()}), 3)
         self.assertGreater(self.options.priority(), 120)      # asked before MO2's FOMOD and BAIN installers
         self.assertLess(self.options.priority(), 1000)        # after the one that unwraps an archive in an archive
         self.assertFalse(self.options.isManualInstaller())
@@ -215,7 +234,8 @@ class OptionsTests(unittest.TestCase):
         source = mo2addon.PLUGIN_SOURCE.replace("import xml.etree.ElementTree as ET", "import no_such_module as ET")
         self.assertNotEqual(source, mo2addon.PLUGIN_SOURCE)
         exec(compile(source, "SkyrimDownloaded.py", "exec"), broken.__dict__)
-        self.assertEqual(len(broken.createPlugins()), 1)
+        self.assertEqual([type(p).__name__ for p in broken.createPlugins()],
+                         ["SkyrimDownloadedInstaller", "SkyrimDownloadedDataFolder"])
         broken.start_picking(self.organizer, {"id": "1", "options": True})
         self.assertFalse(broken.PICKING["on"])
         self.assertIn("no_such_module", broken.PARTS_ERROR)

@@ -237,6 +237,7 @@ Tick **Install after download** in step 2 and press **Start downloads**. Then:
    - a download that failed doesn't hold up the rest: SkyrimDownloaded tells the add-on it isn't coming
    - a few at a time (25), so MO2 stays usable, and the links go out in the order MO2 installs in
    - **without MO2's "Quick Install" window** (the one that only asks for a name and OK): the mod gets its name from your list, and every mod a name of its own. Installs you start yourself in MO2 show the window as before. Switch: `quick_install` in the same place as `hide_installed` below
+   - **setting the data folder for you** when an archive needs it (see *Data folder set for you* below), instead of MO2's window where you would right-click a folder and choose *Set as data directory*
    - a download that isn't a mod archive (a tool's `.exe`, say) is left in the downloads folder for you to run yourself, and listed in the summary
    - **an installed mod's download is hidden in MO2's Downloads tab** (the file stays; right-click > *Un-Hide All* in that tab brings them back), which keeps MO2 quick with thousands of downloads. Switch: MO2's Settings > Plugins > SkyrimDownloaded Installer > `hide_installed`
    - a download that isn't the size Nexus gives for it is **not** installed by itself (it's probably damaged): delete it in MO2's Downloads tab and download it again
@@ -253,8 +254,19 @@ Many mods come with an installer window: tick the patches for the mods you have,
 - everything else stays **as the mod's author ticked it**.
 - **Automatic** never shows a window. **Assisted** shows the mod's own window whenever a choice wasn't clear, and you choose there as usual.
 - Anything it can't work out (an installer file it can't read, files the archive doesn't have, an installer that says it isn't for your setup) is left to **MO2's own window**, exactly as before. It never guesses its way past that.
-- The summary at the end says how many were chosen this way, and a file lists **every tick, mod by mod, with the reason**: `%LOCALAPPDATA%\SkyrimDownloaded\mo2-options.txt`. Choices left at the author's default without knowing better are marked `(?)`.
+- The summary at the end says how many were chosen this way, and a file lists **every decision, mod by mod, with the reason**: `%LOCALAPPDATA%\SkyrimDownloaded\mo2-options.txt`. Choices left at the author's default without knowing better are marked `(?)`.
 - It only acts while this add-on installs your list. Mods you install yourself in MO2 show their window as always. Switch: MO2's Settings > Plugins > SkyrimDownloaded Installer > `pick_options`. Turning off *Tick patch files for other mods in my list* in My setup keeps the list out of it.
+
+#### Data folder set for you
+
+Some archives aren't packed the way MO2 expects: the mod sits in a folder next to a read-me, or under `Data` next to files for the game folder. MO2 then opens a window and waits for you to point at the right folder. While the add-on installs your list it does that itself, with **every method**:
+
+- **one folder in the archive looks like a game Data folder** (MO2's own test for that: it has `meshes`, `textures`, `scripts`, a plugin, a BSA...), however deep: that folder becomes the mod.
+- **files beside a folder named `Data`** are for the game folder, not for a mod (SKSE's loader and DLLs are the usual case). They are left out, and the summary says for how many mods; the file below names them so you can copy them to the game folder yourself.
+- beside a folder with any other name, other files (not read-mes or pictures) could be part of the mod, so MO2's window appears and you decide.
+- **numbered packages** (BAIN: `00 Core`, `10 Some Patch`), with *Assisted* or *Automatic*: the core packages (the ones MO2's window ticks, names starting `00`) plus the packages named after a mod in your list. *Automatic* leaves the other packages out and marks them `(?)` in the file; *Assisted* shows MO2's window when there is one it can't place.
+- nothing in the archive looks like a Data folder, or several do and it isn't a set of packages: MO2's window, as before.
+- Every one of these is written to `%LOCALAPPDATA%\SkyrimDownloaded\mo2-options.txt`. Switch: MO2's Settings > Plugins > SkyrimDownloaded Installer > `data_folder`.
 
 MO2 has to be restarted once after SkyrimDownloaded updates its add-on (it loads add-ons only when it starts).
 

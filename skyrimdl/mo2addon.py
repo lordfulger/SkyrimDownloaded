@@ -17,7 +17,9 @@ The add-on's source is kept here as text so the .exe can copy it into MO2's
 from __future__ import annotations
 
 import json
+import os
 import shutil
+import time
 from pathlib import Path
 
 PLAN_FILE = "SkyrimDownloaded-install.json"
@@ -124,6 +126,26 @@ def plan_order(jobs: list) -> list:
 
 def _separator(job) -> str:
     return getattr(job, "separator", None) or getattr(job.plan.entry, "section", "") or ""
+
+
+def _write_whole(path: Path, text: str) -> None:
+    """Write a file MO2's add-on reads while it runs: swapped in whole, so it never finds
+    half of one (it looks every few seconds, and a plan for a long list is a big file)."""
+    new = path.with_name(path.name + ".new")
+    new.write_text(text, encoding="utf-8")
+    for attempt in range(5):
+        try:
+            os.replace(new, path)
+            return
+        except PermissionError:         # Windows: the add-on has the old one open this instant
+            time.sleep(0.05 * (attempt + 1))
+        except OSError:
+            break
+    path.write_text(text, encoding="utf-8")
+    try:
+        new.unlink()
+    except OSError:
+        pass
 
 
 #: Files that say a mod is there, as other mods' installers ask about them.
@@ -251,7 +273,7 @@ def write_plan(downloads: Path, jobs, auto_install: bool = False, install_now: b
         status_path().parent.mkdir(parents=True, exist_ok=True)
     except OSError:
         pass
-    path.write_text(json.dumps(plan, indent=1), encoding="utf-8")
+    _write_whole(path, json.dumps(plan, indent=1))
     return path
 
 
@@ -271,8 +293,7 @@ def write_given_up(downloads: Path, file_id: int, damaged: bool = False) -> None
     files.add(int(file_id))
     if damaged:
         bad.add(int(file_id))
-    path.write_text(json.dumps({"plan": plan_id, "files": sorted(files), "damaged": sorted(bad)}),
-                    encoding="utf-8")
+    _write_whole(path, json.dumps({"plan": plan_id, "files": sorted(files), "damaged": sorted(bad)}))
 
 
 def plugins_folder(mo2_exe: Path) -> Path:
@@ -307,8 +328,9 @@ Tools menu > "SkyrimDownloaded: install downloaded mods" installs the mods
 SkyrimDownloaded downloaded for this instance, in the order of your list,
 then puts them in that order in the left pane and switches them on.
 Installer (FOMOD) options are chosen for you when SkyrimDownloaded's plan says so
-(Assisted and Automatic); otherwise their windows appear as usual. Mods already
-installed are skipped.
+(Assisted and Automatic); otherwise their windows appear as usual. An archive that
+needs its data folder set gets that done when one folder clearly is the one. Mods
+already installed are skipped.
 By itself it installs while the rest still downloads: each mod as soon as it and
 everything above it in the list has arrived.
 Made by SkyrimDownloaded - https://github.com/lordfulger/SkyrimDownloaded
@@ -376,53 +398,83 @@ except Exception as error:      # installer options are then MO2's own windows, 
     parts = None
     PARTS_ERROR = f"{type(error).__name__}: {error}"
 
-#: Set while this add-on installs: its options installer answers MO2 only then.
-PICKING = {"on": False, "plan": None, "notes": []}
+#: Set while this add-on installs: its own installers answer MO2 only then ("run"), and the
+#: options installer only when the plan asks for it ("on").
+PICKING = {"on": False, "run": False, "plan": object(), "notes": []}
+
+#: Files beside a mod's data folder that nobody misses (MO2's Quick Install thinks the same).
+BORING = (".txt", ".pdf", ".md", ".jpg", ".jpeg", ".png", ".bmp", ".gif", ".doc", ".docx", ".rtf", ".odt",
+          ".htm", ".html", ".url")
+
+
+class NotSure(Exception):
+    """This one is for MO2's own window."""
 
 
 def start_picking(organizer, plan):
-    """From here to stop_picking, mods with an installer get their options ticked here:
-    the plan says so ("options"), with what the list has ("known") and My setup ("setup")."""
+    """From here to stop_picking this add-on is installing, and its own installers answer MO2:
+    the one that sets an archive's data folder (unless switched off), and - when the plan says
+    so ("options"), with what the list has ("known") and My setup ("setup") - the ones that
+    tick a mod's installer options."""
     PICKING["on"] = False
     PICKING["asked"] = bool(plan.get("options"))
-    if parts is None or not plan.get("options"):
-        return
-    try:
-        wanted = organizer.pluginSetting(TOOL_NAME, "pick_options")
-        if not (wanted is None or bool(wanted)):
-            return
-    except Exception:
-        pass
-    if PICKING.get("plan") != plan.get("id") or "known" not in PICKING:
+    if PICKING.get("plan") != plan.get("id"):
         status = plan.get("status")
-        PICKING.update(plan=plan.get("id"), known=parts.fomod.Known(plan.get("known") or []),
-                       setup=parts.setup.Setup.from_dict(plan.get("setup") or {}), notes=[], logged=False,
+        PICKING.update(plan=plan.get("id"), notes=[], logged=False, known=None, setup=None,
                        log=os.path.join(os.path.dirname(status), OPTIONS_LOG) if status else None)
+
+    def wanted(setting):
+        try:
+            value = organizer.pluginSetting(TOOL_NAME, setting)
+            return value is None or bool(value)
+        except Exception:
+            return True
+    PICKING["run"] = True
+    PICKING["data"] = wanted("data_folder")
+    if parts is None or not plan.get("options") or not wanted("pick_options"):
+        return
+    if PICKING.get("known") is None:
+        PICKING.update(known=parts.fomod.Known(plan.get("known") or []),
+                       setup=parts.setup.Setup.from_dict(plan.get("setup") or {}))
     PICKING["on"] = True
 
 
 def stop_picking():
-    PICKING["on"] = False
+    PICKING["on"] = PICKING["run"] = False
 
 
-def _note(mod, how, why="", patches=0, unsure=(), picks=()):
-    """Remember what was done about one mod's installer, and write it down."""
+def _note(mod, how, why="", patches=0, unsure=(), picks=(), where="", left=(), packages=()):
+    """Remember what was done about one mod's install, and write it down.
+    ``how``: "picked" (installer options), "data" (its data folder was set), "packages"
+    (its packages were chosen) or "window" (left to MO2's own window)."""
     PICKING.setdefault("notes", []).append({"mod": mod, "how": how, "why": why, "patches": patches,
-                                            "unsure": list(unsure)})
+                                            "unsure": list(unsure), "where": where, "left": list(left)})
     path = PICKING.get("log")
     if not path:
         return
     lines = []
     if not PICKING.get("logged"):
-        lines.append("Installer options chosen by SkyrimDownloaded, mod by mod, for the list installed last.\n"
-                     "(?) = left as the author set it, without knowing better.\n")
+        lines.append("What SkyrimDownloaded decided while MO2 installed your list, mod by mod (the last run).\n"
+                     "(?) = left as the author or MO2's window has it, without knowing better.\n")
+    extra = f"   [{patches} for mods in your list]" if patches else ""
     if how == "picked":
-        lines.append(f"{mod}" + (f"   [{patches} for mods in your list]" if patches else ""))
+        lines.append(f"{mod}{extra}")
         for pick in picks:
             names = ", ".join(pick.picked) or "nothing"
             lines.append(f"    {pick.step or 'Options'} > {pick.group or 'Options'}: {names}   - {pick.reason}"
                          + ("" if pick.certain else "  (?)"))
         lines += [f"    note: {text}" for text in unsure if not any(text.endswith(p.reason) for p in picks)]
+    elif how == "data":
+        lines.append(f"{mod}   data folder: {where}")
+        if left:
+            lines.append("    not installed (outside it): " + ", ".join(left))
+            if any(name.lower().endswith((".dll", ".exe")) for name in left):
+                lines.append("    ! programs and DLLs beside a data folder usually belong in the game folder, "
+                             "not in a mod: copy them there yourself")
+    elif how == "packages":
+        lines.append(f"{mod}   packages{extra}")
+        lines += [f"    {name}: {'installed' if took else 'left out'}   - {reason}" + ("" if sure else "  (?)")
+                  for name, took, reason, sure in packages]
     else:
         lines.append(f"{mod}   -> MO2's own window: {why}")
     try:
@@ -431,6 +483,57 @@ def _note(mod, how, why="", patches=0, unsure=(), picks=()):
         PICKING["logged"] = True
     except OSError:
         pass
+
+
+def _data_folders(tree, valid, deep=8):
+    """The folders of an archive that look like the game's Data folder, each the topmost of
+    its branch: [(path, folder)], the nearest to the top first."""
+    found, level = [], [("", tree)]
+    for _ in range(deep):
+        below = []
+        for path, folder in level:
+            for i in range(len(folder)):
+                entry = folder[i]
+                if not entry.isDir():
+                    continue
+                where = path + entry.name()
+                if valid(entry):
+                    found.append((where, entry))
+                else:
+                    below.append((where + "/", entry))
+        level = below
+        if not level:
+            break
+    return found
+
+
+def _files(folder):
+    """[(path inside the folder, entry)] of every file in it."""
+    out = []
+
+    def see(parent, entry):
+        if not entry.isDir():
+            out.append(((parent + entry.name()).replace("\\", "/"), entry))
+        return mobase.IFileTree.CONTINUE
+
+    folder.walk(see, "/")
+    return out
+
+
+def _build(tree, items):
+    """A new tree for MO2 with these files of the archive: [(where it goes, entry)], a later
+    one replacing an earlier one in the same place. Believed only if every file came out
+    where it was meant to go, and nothing else is there."""
+    placed = {}
+    for where, entry in items:
+        placed[where.lower()] = (where, entry)
+    policy = getattr(mobase.IFileTree, "InsertPolicy", mobase.IFileTree).REPLACE
+    new = tree.createOrphanTree()
+    for where, entry in placed.values():
+        new.copy(entry, where.replace("/", "\\"), policy)
+    if {path.lower() for path, _ in _files(new)} != set(placed):
+        raise RuntimeError("the files didn't come out as laid out")
+    return new
 
 
 def _installer_file(tree):
@@ -1073,21 +1176,31 @@ class SkyrimDownloadedInstaller(mobase.IPluginTool):
                          f"Downloads tab and download it again): {', '.join(result['left_out'][:10])}")
         notes = result.get("options") or []
         picked = [n for n in notes if n["how"] == "picked"]
-        shown = [n for n in notes if n["how"] != "picked"]
+        shown = [n for n in notes if n["how"] == "window"]
+        placed = [n for n in notes if n["how"] == "data"]
+        packs = [n for n in notes if n["how"] == "packages"]
+        if placed:
+            beside = sum(1 for n in placed if n.get("left"))
+            lines.append(f"\nData folder set without a window for {len(placed)} mod(s)"
+                         + (f"; {beside} of them have files beside it that were not installed (programs or "
+                            "DLLs for the game folder, say - the file below names them)" if beside else "") + ".")
+        if packs:
+            lines.append(f"{'' if placed else chr(10)}Packages chosen without a window for {len(packs)} mod(s): "
+                         f"the core of each, and {sum(n['patches'] for n in packs)} for mods in your list.")
         if picked:
             unsure = sum(len(n["unsure"]) for n in picked)
             lines.append(f"\nInstaller options chosen without a window for {len(picked)} mod(s): "
                          f"{sum(n['patches'] for n in picked)} ticked because they go with mods in your list"
                          + (f", {unsure} choice(s) left as the author set them" if unsure else "") + ".")
         if shown:
-            lines.append(f"MO2's own installer window was used for {len(shown)}: "
+            lines.append(f"MO2's own window was used for {len(shown)}: "
                          + "; ".join(f"{n['mod']} ({n['why']})" for n in shown[:5])
                          + (f" and {len(shown) - 5} more" if len(shown) > 5 else ""))
         if PICKING.get("asked") and PARTS_ERROR:
             lines.append("\nInstaller options couldn't be chosen here, so MO2's own windows were used "
                          f"({PARTS_ERROR}).")
         if notes and result.get("options_log"):
-            lines.append(f"What was ticked, mod by mod: {result['options_log']}")
+            lines.append(f"What was decided, mod by mod: {result['options_log']}")
         lines.append("\nThe mods are in your list's order (with its separators) at the bottom of the left pane. "
                      "Run LOOT next to sort the plugins.")
         QMessageBox.information(self._parent, TITLE, "\n".join(lines))
@@ -1118,6 +1231,9 @@ class SkyrimDownloadedInstaller(mobase.IPluginTool):
                                          True),
                     mobase.PluginSetting("hide_installed", "Hide a download in the Downloads tab once its mod "
                                          "is installed (the file stays; Un-Hide All brings it back)", True),
+                    mobase.PluginSetting("data_folder", "Set an archive's data folder without MO2's window, when "
+                                         "one folder in it clearly is the one (off: MO2's window, as always)",
+                                         True),
                     mobase.PluginSetting("pick_options", "Choose a mod's installer options (FOMOD) without its "
                                          "window: what goes with the mods in your list and with My setup, "
                                          "else what the author ticked (off: MO2's window, as always)", True)]
@@ -1318,31 +1434,164 @@ class SkyrimDownloadedOptions(getattr(mobase, "IPluginInstallerSimple", object))
             raise fomod.Unsure("the archive doesn't have what its installer names: " + ", ".join(missing[:3]))
         if not placed:
             raise fomod.Unsure("nothing of it would be installed with what was chosen")
-        policy = getattr(mobase.IFileTree, "InsertPolicy", mobase.IFileTree).REPLACE
-        new = tree.createOrphanTree()
-        for where, source in placed.values():
-            new.copy(entries[source.lower()], where.replace("/", "\\"), policy)
-        # Believe it only if every file is where it was meant to go, and nothing else is there.
-        there = set()
-
-        def check(parent, entry):
-            if not entry.isDir():
-                there.add((parent + entry.name()).replace("\\", "/").lower())
-            return mobase.IFileTree.CONTINUE
-
-        new.walk(check, "/")
-        if there != set(placed):
-            raise RuntimeError("the files didn't come out as laid out")
+        new = _build(tree, [(where, entries[source.lower()]) for where, source in placed.values()])
         return new, {"patches": result.patches, "unsure": result.unsure, "picks": result.picks}
+
+
+class SkyrimDownloadedDataFolder(getattr(mobase, "IPluginInstallerSimple", object)):
+    """MO2 asks this installer after its Quick Install (archives that are fine as they are)
+    and before the windows where you would sort an archive out by hand. While
+    SkyrimDownloaded's add-on is installing:
+    - an archive with one folder that looks like the game's Data folder, somewhere inside:
+      that folder becomes the mod ("Set as data directory", done for you);
+    - an archive of numbered packages (BAIN: "00 Core", "10 Some Patch"), when the plan has
+      installer options chosen for you: the core, and the packages named after a mod of
+      your list.
+    Anything else it leaves alone, and MO2 shows its own window."""
+
+    def __init__(self):
+        super().__init__()
+        self._organizer = None
+
+    def init(self, organizer):
+        self._organizer = organizer
+        return True
+
+    def name(self):
+        return "SkyrimDownloaded Data Folder"
+
+    def author(self):
+        return "SkyrimDownloaded"
+
+    def description(self):
+        return "Sets the data folder of the archives SkyrimDownloaded installs."
+
+    def version(self):
+        return _version()
+
+    def isActive(self):  # MO2 before 2.4
+        return True
+
+    def settings(self):
+        return []
+
+    def priority(self):
+        return 45           # after MO2's Quick Install (50), before its BAIN (40) and manual (0) windows
+
+    def isManualInstaller(self):
+        return False
+
+    def _valid(self):
+        """The game's own test for "this folder looks like a Data folder", or None."""
+        try:
+            checker = self._organizer.gameFeatures().gameFeature(mobase.ModDataChecker)
+        except AttributeError:      # MO2 before 2.5.2
+            checker = self._organizer.managedGame().feature(mobase.ModDataChecker)
+        if checker is None:
+            return None
+        good = mobase.ModDataChecker.CheckReturn.VALID
+        return lambda folder: checker.dataLooksValid(folder) == good
+
+    def _data_name(self):
+        try:
+            return str(self._organizer.managedGame().dataDirectory().dirName()).lower() or "data"
+        except Exception:
+            return "data"
+
+    def _plan(self, tree):
+        """("data", [(path, folder)]) | ("packages", [(path, folder), ...]) | None: not this one's."""
+        if not (PICKING.get("run") and PICKING.get("data")):
+            return None
+        valid = self._valid()
+        if valid is None or valid(tree) or _installer_file(tree)[0] is not None:
+            return None
+        found = _data_folders(tree, valid)
+        if len(found) == 1:
+            return "data", found
+        if len(found) > 1 and PICKING.get("on") and len({path.rpartition("/")[0] for path, _ in found}) == 1:
+            return "packages", found
+        return None
+
+    def isArchiveSupported(self, tree):
+        try:
+            return self._plan(tree) is not None
+        except Exception:
+            return False
+
+    def install(self, name, tree, version, nexus_id):
+        mod = str(name)
+        try:
+            new, what = self._place(tree, nexus_id)
+        except Exception as error:
+            sure = isinstance(error, NotSure)
+            _note(mod, "window", why=str(error) if sure else f"{type(error).__name__}: {error}")
+            return mobase.InstallResult.NOT_ATTEMPTED
+        _note(mod, **what)
+        return new
+
+    def _place(self, tree, nexus_id):
+        plan = self._plan(tree)
+        if plan is None:
+            raise NotSure("its data folder can't be told")
+        kind, found = plan
+        if kind == "data":
+            where, folder = found[0]
+            if not folder.isDir() or not _files(folder):
+                raise NotSure("its data folder is empty")
+            left = sorted(path for path, _ in _files(tree)
+                          if not path.lower().startswith(where.lower() + "/")
+                          and not path.lower().endswith(BORING))
+            # Files beside a folder named Data are for the game folder, as the author laid them
+            # out. Beside any other folder they may as well be part of the mod: your call.
+            if left and folder.name().lower() != self._data_name():
+                raise NotSure(f"besides {where} it has {', '.join(left[:3])}"
+                              + (f" and {len(left) - 3} more" if len(left) > 3 else ""))
+            if len(left) > 12:
+                left = left[:12] + [f"and {len(left) - 12} more"]
+            return folder, {"how": "data", "where": where, "left": left}
+        return self._packages(tree, found, nexus_id)
+
+    def _packages(self, tree, found, nexus_id):
+        """Numbered packages: the ones MO2's own window ticks (names starting "00") and the
+        ones named after a mod of the list; later packages go over earlier ones, as there."""
+        known, setup = PICKING["known"], PICKING["setup"]
+        try:
+            own = int(nexus_id or 0)
+        except (TypeError, ValueError):
+            own = 0
+        chosen, lines, unsure, patches = [], [], [], 0
+        for _, folder in found:
+            name = folder.name()
+            if name[:2] == "00":
+                chosen.append(folder)
+                lines.append((name, True, "the core, as MO2's window ticks it", True))
+                continue
+            verdict, titles = known.names(name, own, True) if setup.tick_patches else (None, [])
+            if verdict == "yes":
+                chosen.append(folder)
+                patches += 1
+                lines.append((name, True, f"for {', '.join(titles)} (in your list)", True))
+            elif verdict == "no":
+                lines.append((name, False, f"for a setup without {', '.join(titles)}", True))
+            else:
+                unsure.append(f"{name}: left out - couldn't tell whether you want it")
+                lines.append((name, False, "couldn't tell whether you want it", False))
+        if not any(took and reason.startswith("the core") for _, took, reason, _ in lines):
+            raise NotSure("it has packages to choose from and none is marked as the core")
+        if unsure and setup.when_unsure == "ask":
+            raise NotSure("not sure about " + unsure[0])
+        new = _build(tree, [item for folder in chosen for item in _files(folder)])
+        return new, {"how": "packages", "patches": patches, "unsure": unsure, "packages": lines}
 
 
 def createPlugins():
     plugins = [SkyrimDownloadedInstaller()]
-    try:
-        if parts is not None and hasattr(mobase, "IPluginInstallerSimple"):
-            plugins.append(SkyrimDownloadedOptions())
-    except Exception:
-        pass
+    if hasattr(mobase, "IPluginInstallerSimple"):
+        for make in ([SkyrimDownloadedOptions] if parts is not None else []) + [SkyrimDownloadedDataFolder]:
+            try:
+                plugins.append(make())
+            except Exception:
+                pass
     return plugins
 '''
 

@@ -122,8 +122,12 @@ class DownloadMixin:
                     said[0] = time.monotonic()
                     self.events.put(("status", "Reading what is in your list's files, for the mods' installer "
                                      f"options: {done:,} of {total:,}"))
+            try:
+                downloads = target.downloads_dir()      # what is downloaded says itself what is in it
+            except Exception:
+                downloads = None
             return mo2addon.installer_options(method, setup, list(listed) + list(jobs), nexuscache.shared(),
-                                              on_progress=progress, cancel=self.cancel)
+                                              on_progress=progress, cancel=self.cancel, downloads=downloads)
         return options
 
     def _installed_in_mo2(self, target) -> dict:

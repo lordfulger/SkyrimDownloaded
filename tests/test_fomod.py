@@ -219,6 +219,100 @@ class ListTests(unittest.TestCase):
         self.assertIn("in your list", result.picks[0].reason.replace("goes with mods", "goes with a mod"))
         self.assertEqual(result.patches, 1)
 
+    def test_a_mod_whose_files_arent_known_goes_by_its_name(self):
+        # Nexus shows no file list for some downloads, and reading a long list's can run out
+        # of time: such a mod of the list is known by name only. ("Keyword Patch Collection".)
+        data = xml(steps(step("Modded KID Patches", group(
+            "Mod Patches", "SelectAny",
+            option("Animated Armoury", folder("aa"), patterns=when(file_dep("NewArmoury.esp"), "Recommended")),
+            option("Brewer", folder("brewer"), patterns=when(file_dep("Brewer.esp"), "Recommended")),
+            option("Footprints", folder("fp"), patterns=when(file_dep("Footprints.esp"), "Recommended")),
+            option("Footprints - Heels Addon", folder("heels"),
+                   patterns=when(file_dep("footprints-heelsAddon.esp"), "Recommended")),
+            option("Keyword Compatibility Framework", folder("kcf"),
+                   patterns=when(file_dep("kcf.esm"), "Recommended")),
+            option("SunHelm", folder("sunhelm"), patterns=when(file_dep("SunHelmSurvival.esp"), "Recommended"))))))
+        listed = [{"id": 1, "name": "Animated Armoury - New Weapons with animations SSE Version", "files": [],
+                   "blind": True},
+                  {"id": 2, "name": "Footprints", "files": [], "blind": True},
+                  {"id": 3, "name": "Keyword Compatibility Framework", "files": ["kcf-extra.dll"], "blind": True},
+                  {"id": 4, "name": "Wordkeys", "files": [], "blind": True},
+                  {"id": 5, "name": "Brewer", "files": []}]         # textures only, and known to be
+        result = choose(data, known=listed)
+        self.assertEqual(sources(result), ["aa", "fp", "kcf"])
+        self.assertEqual(result.patches, 3)
+        self.assertIn("in your list", result.picks[0].reason)
+        # A mod whose files are known says itself which plugins it brings: the name adds nothing.
+        listed[1] = {"id": 2, "name": "Footprints", "files": ["Footprints.esp"]}
+        listed[2] = {"id": 3, "name": "Keyword Compatibility Framework", "files": ["SomethingElse.esp"]}
+        self.assertEqual(sources(choose(data, known=listed)), ["aa", "fp"])
+
+    def test_keyword_patch_collection_as_it_really_is(self):
+        # The installer of Nexus mod 92529 (names, groups, conditions as in its ModuleConfig.xml),
+        # and what a 3,751-file list has of it, read from the downloaded archives.
+        def patch(name, plugin, source):
+            return option(name, f'<file source="Patch\\{source}" destination="{source}"/>',
+                          patterns=when(file_dep(plugin), "Recommended"))
+
+        def rapier(name, plugin, source):
+            both = ('<dependencies operator="And">' + file_dep("Fishing Rods are Rapiers.esp") + file_dep(plugin)
+                    + "</dependencies>")
+            return option(name, f'<file source="Optional\\{source}" destination="{source}"/>',
+                          patterns=f'<pattern>{both}<type name="Recommended"/></pattern>')
+        data = xml(steps(
+            step("Modded KID Patches",
+                 group("Info", "SelectExactlyOne", option("Info")),
+                 group("Mod Patches", "SelectAny",
+                       patch("Animated Armoury", "NewArmoury.esp", "AA.ini"),
+                       option("Auto Bound Weapon (no auto-detect)", '<file source="Patch\\ABW.ini" destination="ABW.ini"/>'),
+                       patch("Automatic Animations", "AutomaticAnimations.esp", "AutoAnim.ini"),
+                       patch("Brewer", "Brewer.esp", "Brewer.ini"),
+                       patch("Cooking Categories Improvement", "NeaterCookingCategories.esp", "Cooking.ini"),
+                       patch("Footprints", "Footprints.esp", "Footprints.ini"),
+                       patch("Footprints - Heels Addon", "footprints-heelsAddon.esp", "Heels.ini"),
+                       patch("Keyword Compatibility Framework", "kcf.esm", "KCF.ini"),
+                       patch("Keywords Fixed", "KeywordsFixed.esp", "KF.ini"),
+                       patch("SunHelm", "SunHelmSurvival.esp", "SunHelm.ini"),
+                       patch("Weapon Keyword Unification Project", "wkup.esm", "WKUP.ini")),
+                 group("Mod Patches (NSFW)", "SelectAny",
+                       patch("Flower Girls", "FlowerGirls SE.esm", "FG.ini"),
+                       patch("SLab", "SexLab.esm", "SL.ini"))),
+            step("Optional Modded KID Tweaks",
+                 group("Info", "SelectAll", option("Info")),
+                 group("Elden Catalyst", "SelectAtMostOne",
+                       option("Bound Weapons", '<file source="Optional\\Elden.ini" destination="Elden.ini"/>')),
+                 group("Fishing Rods count as Rapiers", "SelectAny",
+                       rapier("OCF Keyword", "OCF.esp", "OCF-Rapier.ini"),
+                       rapier("Animated Armoury Keyword", "NewArmoury.esp", "AA-Rapier.ini"),
+                       rapier("Keyword Compatibility Framework Keyword", "kcf.esm", "KCF-Rapier.ini")))))
+        listed = [
+            {"id": 15394, "name": "Animated Armoury - New Weapons with animations SSE Version",
+             "files": ["NewArmoury.esp"]},
+            {"id": 3808, "name": "Footprints", "files": ["Footprints.bsa", "Footprints.esp"]},
+            {"id": 54924, "name": "SPID for Footprints", "files": ["Footprints.esp"]},
+            {"id": 79564, "name": "Keyword Compatibility Framework", "files": ["kcf.esm"]},
+            {"id": 81469, "name": "Object Categorization Framework", "files": ["OCF.esp"]},
+            {"id": 92529, "name": "Keyword Patch Collection", "files": ["OCF-Patch_CACO.esp"]},
+            {"id": 1, "name": "Sensual Needs for Flower Girls or SexLab or Ostim", "files": ["SensualNeeds.esp"]},
+            {"id": 2, "name": "Realistic PBR Footprints", "files": []},
+        ]
+        result = choose(data, known=listed, own=92529)
+        self.assertEqual(sources(result), ["Patch\\AA.ini", "Patch\\Footprints.ini", "Patch\\KCF.ini"])
+        self.assertEqual(result.patches, 3)
+        self.assertEqual(result.unsure, [])
+        # 1.20 and 1.21 knew no file of any mod (Nexus's lists of them had gone): nothing was ticked.
+        self.assertEqual(sources(choose(data, known=[dict(mod, files=[]) for mod in listed], own=92529)), [])
+        # Not downloaded yet, so known by name only: the three named exactly after a mod of the list.
+        result = choose(data, known=[dict(mod, files=[], blind=True) for mod in listed], own=92529)
+        self.assertEqual(sources(result), ["Patch\\AA.ini", "Patch\\Footprints.ini", "Patch\\KCF.ini"])
+
+    def test_a_name_alone_isnt_enough_where_two_mods_are_asked_for(self):
+        both = '<dependencies operator="And">' + file_dep("Other.esp") + file_dep("Lux.esp") + "</dependencies>"
+        data = xml(steps(step("S", group("Patches", "SelectAny", option(
+            "Footprints", folder("p"), patterns=f'<pattern>{both}<type name="Recommended"/></pattern>')))))
+        blind = [{"id": 2, "name": "Footprints", "files": [], "blind": True}]
+        self.assertEqual(sources(choose(data, known=blind)), [])
+
     def test_installed_plugins_count_as_they_do_in_mo2(self):
         result = choose(self.PATCHES, known=[], state=lambda n: "Active" if n == "Other.esp" else "Missing")
         self.assertEqual(sources(result), ["other"])

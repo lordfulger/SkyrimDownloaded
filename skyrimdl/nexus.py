@@ -175,6 +175,21 @@ class ModInfo:
         )
 
 
+def files_path(game: str, mod_id: int) -> str:
+    return f"/games/{game}/mods/{int(mod_id)}/files.json"
+
+
+def file_links(file_updates) -> dict[int, int]:
+    """Nexus's record of which file replaced which: {old file id: new file id}."""
+    links = {}
+    for u in file_updates or ():
+        try:
+            links[int(u["old_file_id"])] = int(u["new_file_id"])
+        except (KeyError, TypeError, ValueError):
+            continue
+    return links
+
+
 class NexusClient:
     def __init__(self, api_key: str, *, base_url: str = API_BASE, timeout: float = 30.0,
                  max_retries: int = 4, disk_cache=None, refresh: bool = False):
@@ -359,7 +374,7 @@ class NexusClient:
     def files_and_updates(self, game: str, mod_id: int, *, fresh: bool = False) -> tuple[list[dict], list[dict]]:
         """The Files tab, plus Nexus's record of which file replaced which
         (``file_updates``: old_file_id -> new_file_id)."""
-        path = f"/games/{game}/mods/{int(mod_id)}/files.json"
+        path = files_path(game, mod_id)
         if fresh:
             self._forget(path)
         data = self._get(path) or {}

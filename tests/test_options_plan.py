@@ -12,7 +12,7 @@ from skyrimdl.setup import Setup
 
 
 def job(mod_id, title, file_id, preview="", name="Main"):
-    plan = SimpleNamespace(title=title, entry=SimpleNamespace(mod_id=mod_id, section=""))
+    plan = SimpleNamespace(title=title, entry=SimpleNamespace(mod_id=mod_id, section=""), older_files=lambda file_id: [])
     option = SimpleNamespace(file_id=file_id, name=name, file_name=f"{title}-{mod_id}-{file_id}.7z",
                              raw={"content_preview_link": preview})
     return SimpleNamespace(plan=plan, option=option)
@@ -225,7 +225,7 @@ class Manager:
     def __init__(self):
         self.prepared = []
 
-    def prepare(self, jobs, install=False, now=False, options=None):
+    def prepare(self, jobs, install=False, now=False, options=None, only=None):
         self.prepared.append(options)
         return list(jobs)
 

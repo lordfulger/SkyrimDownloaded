@@ -33,7 +33,7 @@ class FakeManager(Target):
         self.drop = list(drop)          # file ids whose next link is lost, once per entry
         self.links, self.given_up, self.planned, self.order = [], [], [], None
 
-    def prepare(self, jobs, install=False, now=False, options=None):
+    def prepare(self, jobs, install=False, now=False, options=None, only=None):
         self.planned = [j.option.file_id for j in jobs]
         return self.order(jobs) if self.order else None
 

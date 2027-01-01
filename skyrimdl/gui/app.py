@@ -12,9 +12,10 @@ from .tools import ToolsMixin
 from .downloads import DownloadMixin
 from .discover_panel import DiscoverMixin
 from .run_all import RunMixin
+from .updating import UpdatingMixin
 
 
-class App(AccountMixin, ManagerMixin, PersistMixin, ListMixin, PlanMixin, ToolsMixin, DownloadMixin,
+class App(UpdatingMixin, AccountMixin, ManagerMixin, PersistMixin, ListMixin, PlanMixin, ToolsMixin, DownloadMixin,
           DiscoverMixin, RunMixin):
     def __init__(self, root: tk.Tk, settings: Settings):
         self.root = root
@@ -89,6 +90,9 @@ class App(AccountMixin, ManagerMixin, PersistMixin, ListMixin, PlanMixin, ToolsM
         self.daily_var = tk.BooleanVar(value=bool(self.settings.check_mod_updates))
         help_menu.add_checkbutton(label="Check my mods for new files once a day (1 request)",
                                   variable=self.daily_var, command=self._daily_toggled)
+        self.recycle_var = tk.BooleanVar(value=bool(self.settings.recycle_old_downloads))
+        help_menu.add_checkbutton(label="Move a mod's old download to the Recycle Bin once its update is in (MO2)",
+                                  variable=self.recycle_var, command=self._recycle_toggled)
         help_menu.add_separator()
         help_menu.add_command(label="Copy debug info", command=self.copy_debug_info)
         help_menu.add_command(label="Open log folder", command=self.open_log_folder)
@@ -300,6 +304,8 @@ class App(AccountMixin, ManagerMixin, PersistMixin, ListMixin, PlanMixin, ToolsM
         self.compat_btn.pack(side="left", padx=4)
         self.updates_btn = ttk.Button(tools, text="Check for updates", command=self.check_for_updates)
         self.updates_btn.pack(side="left")
+        self.updates_go_btn = ttk.Button(tools, text="Update mods", command=self.update_mods)
+        self.updates_go_btn.pack(side="left", padx=(4, 0))
         ttk.Button(tools, text="Discover \u25b8", command=self.toggle_discover).pack(side="right", padx=4)
         self.listcheck_btn = ttk.Button(tools, text="Check list", command=self.check_list)
         self.listcheck_btn.pack(side="left", padx=4)
@@ -912,6 +918,7 @@ class App(AccountMixin, ManagerMixin, PersistMixin, ListMixin, PlanMixin, ToolsM
                 "discover-browse": self._browse_done, "discover-suggest": self._suggest_done,
                 "discover-goes": self._goes_done, "mod-updates": self._daily_done,
                 "login-retry": self._login_retry, "updates": self._updates_done,
+                "update-todo": self._update_check, "update-mods": self._update_go, "swept": self._swept,
                 "compat": self._compat_done, "games": self._games_found, "found": self._apply_found,
                 "requirements": self._requirements_done, "finished": self._finished,
                 "app-update": self._app_update_found, "update-ready": self._update_ready, "update-failed": self._update_failed,

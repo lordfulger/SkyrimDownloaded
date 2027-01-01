@@ -17,7 +17,7 @@ from .gameversion import GameTarget
 from .downloader import Cancelled, download, safe_file_name
 from .links import ListEntry
 from .managers import ManagerError, Target, nxm_url
-from .nexus import ModInfo, NexusClient, NexusError, Requirement, StoppedError
+from .nexus import file_links, files_path, ModInfo, NexusClient, NexusError, Requirement, StoppedError
 from .selection import FileOption, choose, human_size, sort_options
 
 
@@ -35,6 +35,22 @@ class ModPlan:
     # "kept" (carried over from before), "" (the app's plain default). Only "hand" is protected.
     picked_by: str = ""
     check: str = ""             # why the pick is uncertain ("Check these"); empty when it isn't
+
+    # Which file took which one's place: {old file id: newer file id}, as Nexus links them and
+    # as you switched them in Check for updates. None: not known yet (a session from before 1.23).
+    newer_than: dict | None = None
+
+    def older_files(self, file_id: int) -> list[int]:
+        """The older versions of this file, oldest links included. Not the ones also picked."""
+        links = self.newer_than or {}
+        found, todo = [], [file_id]
+        while todo:
+            new = todo.pop()
+            for old, newer in links.items():
+                if newer == new and old != file_id and old not in found:
+                    found.append(old)
+                    todo.append(old)
+        return sorted(old for old in found if old not in self.selected)
 
     @property
     def chosen_by_user(self) -> bool:
@@ -77,7 +93,9 @@ def resolve_one(client: NexusClient, entry: ListEntry,
         if not plan.mod.available or plan.mod.status not in ("published", ""):
             plan.error = f"not available on Nexus ({plan.mod.status})"
             return plan
-        plan.options = sort_options([FileOption.from_api(f) for f in client.files(entry.game, entry.mod_id)])
+        files, file_updates = client.files_and_updates(entry.game, entry.mod_id)
+        plan.options = sort_options([FileOption.from_api(f) for f in files])
+        plan.newer_than = file_links(file_updates)
     except StoppedError:
         plan.error = "not looked up - stopped (Look up mods carries on)"
         return plan
@@ -97,6 +115,15 @@ def rechoose(plan: ModPlan, remembered: list[int] | None = None,
     plan.selected, plan.needs_choice, plan.reason = choice.selected, choice.needs_choice, choice.reason
     plan.picked_by = "hand" if choice.by == "list" else choice.by
     plan.check = choice.check
+
+
+def learn_links(plans: list[ModPlan], cache) -> None:
+    """Which file replaced which, for mods looked up before the app kept that: from the saved
+    lookups, without asking Nexus."""
+    for plan in plans:
+        if plan.newer_than is None:
+            data = cache.get(files_path(plan.entry.game, plan.entry.mod_id), max_age=float("inf"))
+            plan.newer_than = file_links(data.get("file_updates")) if isinstance(data, dict) else {}
 
 
 def has_list_rule(entry: ListEntry) -> bool:
@@ -380,14 +407,15 @@ class Runner:
                 job.damaged = True
                 self.target.gave_up(job)
 
-    def run(self, jobs: list[Job], plan: list[Job] | None = None) -> list[Job]:
+    def run(self, jobs: list[Job], plan: list[Job] | None = None, only=None) -> list[Job]:
         """Download / send ``jobs``. ``plan``: everything the list installs, when ``jobs`` is only
-        part of it (trying the failed ones again) - the manager's install plan stays whole."""
+        part of it (trying the failed ones again) - the manager's install plan stays whole.
+        ``only``: the file ids of ``plan`` the manager is to install now."""
         whole = plan if plan is not None else jobs
         self._set_separators(whole)
         order = None
         try:
-            order = self.target.prepare(whole, install=self.install, options=self._options(whole))
+            order = self.target.prepare(whole, install=self.install, options=self._options(whole), only=only)
         except Exception:
             logging.getLogger("skyrimdl").exception("preparing the mod manager")
         if order:

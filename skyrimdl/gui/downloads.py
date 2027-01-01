@@ -91,18 +91,23 @@ class DownloadMixin:
         total = sum(j.option.approx_bytes or 0 for j in self.jobs) or 1
         self.progress.configure(maximum=total, value=0)
         self.new_operation()
-        runner = Runner(self.client, target, mode=mode, install=self.install_var.get(),
-                        parallel=self.settings.parallel,
-                        on_event=lambda job: self.events.put(("job", job)), cancel=self.cancel,
-                        category_separators=target.name == "Mod Organizer 2" and self.category_var.get(),
-                        options=self._installer_options(target))
+        self._run_as = None
+        runner = self._runner(target, self.install_var.get())
         jobs = self.jobs
 
         def work():
             runner.run(jobs)
             self.events.put(("finished", jobs))
+            self._sweep(target)
         self._background(work)
         return True
+
+    def _runner(self, target, install: bool) -> Runner:
+        return Runner(self.client, target, mode=self.mode_var.get(), install=install,
+                      parallel=self.settings.parallel,
+                      on_event=lambda job: self.events.put(("job", job)), cancel=self.cancel,
+                      category_separators=target.name == "Mod Organizer 2" and self.category_var.get(),
+                      options=self._installer_options(target))
 
     def _installer_options(self, target):
         """For a run: what its install plan tells MO2's add-on about the mods' installer
@@ -207,6 +212,7 @@ class DownloadMixin:
                         category_separators=self.category_var.get(), options=options)
 
         def work():
+            self._sweep(target)
             try:
                 runner.install_only(jobs)
             except (OSError, ManagerError) as err:
@@ -235,6 +241,7 @@ class DownloadMixin:
             if folder:
                 text = mo2addon.installing_line(folder)
                 plan_id = (mo2addon.plan_head(folder) or {}).get("id")
+                self._sweep_when_installed(folder, plan_id)
         if text != self.mo2_var.get():
             self.mo2_var.set(text)
             if text:
@@ -309,6 +316,8 @@ class DownloadMixin:
     def _finished(self, jobs: list[Job]) -> None:
         if self._run_finished(jobs):     # a Run (Automatic): retried once, then its report
             return
+        if self._update_finished(jobs):
+            return
         counts = summary(jobs)
         self._refresh_jobs({id(j) for j in jobs})
         text = ", ".join(f"{n} {state}" for state, n in counts.items())
@@ -345,15 +354,13 @@ class DownloadMixin:
         for job in failed:
             job.state, job.note, job.done_bytes = QUEUED, "trying again", 0
         self.new_operation()
-        runner = Runner(self.client, target, mode=self.mode_var.get(), install=self.install_var.get(),
-                        parallel=self.settings.parallel,
-                        on_event=lambda job: self.events.put(("job", job)), cancel=self.cancel,
-                        category_separators=target.name == "Mod Organizer 2" and self.category_var.get(),
-                        options=self._installer_options(target))
+        again = self._run_as or {}
+        runner = self._runner(target, again.get("install", self.install_var.get()))
 
         def work():
-            runner.run(failed, plan=self.jobs)
+            runner.run(failed, plan=again.get("plan", self.jobs), only=again.get("only"))
             self.events.put(("finished", self.jobs))
+            self._sweep(target)
         self._background(work)
 
     def stop(self) -> None:

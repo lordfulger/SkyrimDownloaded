@@ -240,6 +240,7 @@ Tick **Install after download** in step 2 and press **Start downloads**. Then:
    - **setting the data folder for you** when an archive needs it (see *Data folder set for you* below), instead of MO2's window where you would right-click a folder and choose *Set as data directory*
    - a download that isn't a mod archive (a tool's `.exe`, say) is left in the downloads folder for you to run yourself, and listed in the summary
    - **an installed mod's download is hidden in MO2's Downloads tab** (the file stays; right-click > *Un-Hide All* in that tab brings them back), which keeps MO2 quick with thousands of downloads. Switch: MO2's Settings > Plugins > SkyrimDownloaded Installer > `hide_installed`
+   - **an older version you have installed is replaced** by the newer one: same name, same place in the order, still switched on or off as it was. MO2's *Mod Exists* window gets its **Replace** pressed for you, but only for the same Nexus mod; for a different mod that happens to have that name the new one gets another name. Files you added to or changed in the old version's folder go with it. Switch: `replace_older` in the same place
    - a download that isn't the size Nexus gives for it is **not** installed by itself (it's probably damaged): delete it in MO2's Downloads tab and download it again
    - **choosing the installer options (FOMOD) for you** with the *Assisted* and *Automatic* methods (see *Installer options* below); with *The original way* each mod's options window appears and you choose as you go
    - **skipping mods that are already installed**, and installing a mod's extra files as separate mods (no merge or replace questions)
@@ -332,6 +333,15 @@ Command line: `python -m skyrimdl collection <link> -o my-list.txt`
 
 ## Checking for updates
 
+**Update mods** does the whole thing: it finds the newer files, downloads them, and has MO2 install each over the version you have.
+
+- It takes a newer file only when Nexus itself links it as the new version of yours **and** it's for your game version. If the newest one isn't for your game, it takes the newest that is.
+- What it isn't sure of (a guess at a replacement, a file that was removed, one for another game version) is listed at the end and left to you, under **Check for updates**.
+- A mod that isn't installed in MO2 yet only has its download swapped; **Install mods** then installs the newer one.
+- If you looked for updates in the last month, it asks Nexus only about the mods that changed since. Otherwise it asks about every mod (and warns you first if that's more requests than you have left).
+
+**No duplicates in the downloads folder (MO2):** once a mod's newer file is there in full, the old version's download goes to the **Recycle Bin**. If the old version is installed, that waits until MO2 has replaced it. This also clears out old versions left from earlier updates. They keep using disk space until you empty the Recycle Bin. Switch: Help ▾ → *Move a mod's old download to the Recycle Bin once its update is in*.
+
 **Once a day** (Help ▾ → "Check my mods for new files once a day", on by default) the app asks Nexus which mods were updated in the last day, week or month - **one request** for the whole game - and marks the mods in your list that have files newer than any it has seen (⬆ in the list). **Check for updates** then offers to check just those mods instead of all of them.
 
 **Check for updates** asks Nexus again about every file you picked:
@@ -341,7 +351,7 @@ Command line: `python -m skyrimdl collection <link> -o my-list.txt`
 | The author uploaded a newer version | It offers to switch to the newer file. Nexus links each old file to its replacement, so this is exact. |
 | The file moved to *Old versions* or was removed | It suggests the current file from the same section of the Files tab, if there is one. Otherwise it lists the file so you can check the mod's page. |
 
-Tick the ones you want, then **Start downloads** to get them. The command line has `python -m skyrimdl updates my-mods.txt`, and `--apply` switches your saved choices.
+Tick the ones you want, then **Start downloads** to get them. One made for another game version than yours isn't ticked, and says so. The command line has `python -m skyrimdl updates my-mods.txt`, and `--apply` switches your saved choices.
 
 ## Sorting the load order (LOOT)
 
@@ -579,6 +589,7 @@ skyrimdl/
   session.py     save and restore the work in progress
   sharing.py     export a list with every choice locked in
   updates.py     newer files for the ones you picked
+  oldfiles.py    old versions' downloads, to the Recycle Bin
   loot.py        open LOOT (through MO2 for MO2 setups)
   nexuscache.py  keep Nexus answers on disk to save API requests
   logs.py        the log file and "Copy debug info"

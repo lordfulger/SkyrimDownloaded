@@ -122,10 +122,11 @@ class Target:
         self._launch(self.handoff_args(url, install))
         return False
 
-    def prepare(self, jobs, install: bool = False, now: bool = False, options=None):
+    def prepare(self, jobs, install: bool = False, now: bool = False, options=None, only=None):
         """Called before downloads start (MO2 writes its install plan here). May return the
         jobs in the order the manager will install them in. ``now``: nothing is downloaded,
-        the manager is to install what it has (the Install mods button)."""
+        the manager is to install what it has (the Install mods button). ``only``: the file
+        ids to install, out of ``jobs`` (updating a few mods of a list)."""
 
     def gave_up(self, job) -> None:
         """Called when a file's download failed for good (MO2's installer stops waiting for it)."""

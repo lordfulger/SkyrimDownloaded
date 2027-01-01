@@ -828,7 +828,7 @@ class UpdatesDialog(tk.Toplevel):
         self.vars = []
         for u in found:
             if u.new is not None:
-                var = tk.BooleanVar(value=True)
+                var = tk.BooleanVar(value=not u.unfit)      # for another game version: not by itself
                 ttk.Checkbutton(inner, text=u.label, variable=var).pack(anchor="w", pady=1)
                 self.vars.append((var, u))
             else:

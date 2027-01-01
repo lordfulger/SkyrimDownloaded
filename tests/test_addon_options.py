@@ -348,7 +348,7 @@ class PartsTests(unittest.TestCase):
     def test_the_add_on_carries_the_app_s_own_rules(self):
         from skyrimdl import addonparts
         folder_ = Path(mo2addon.__file__).parent
-        for name in ("setup", "decide", "fomod"):
+        for name in ("setup", "gameversion", "decide", "fomod"):
             self.assertEqual(addonparts.PARTS[name], (folder_ / f"{name}.py").read_text(encoding="utf-8"),
                              f"{name}.py changed: run  python tools/pack_addon.py")
         compile(mo2addon.PLUGIN_SOURCE, "SkyrimDownloaded.py", "exec")

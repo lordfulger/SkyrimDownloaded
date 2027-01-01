@@ -899,6 +899,48 @@ class AddonTests(unittest.TestCase):
         p._poll()
         self.assertEqual((states["NotThereYet.esp"], p._unfound), (self.plugin.mobase.PluginState.ACTIVE, []))
 
+    def test_ok_is_pressed_on_mo2_s_load_order_box(self):
+        p, org = self.auto()
+        closed = []
+
+        class Box:
+            def text(self):
+                return "failed to restore load order for Landscape - v1.5.97-Only Fixes.esp"
+
+            def accept(self):
+                closed.append(1)
+        self.plugin.QMessageBox = Box
+        self.plugin.QApplication = types.SimpleNamespace(activeModalWidget=Box)
+        p._press_ok()
+        self.assertEqual(closed, [])                        # not this add-on's doing: yours to read
+        self.plugin.PICKING["run"] = True
+        p._press_ok()
+        self.plugin.stop_picking()
+        self.assertEqual((len(closed), p._unfound, p._pressed), (1, [], 0))
+        self.assertEqual(p._reordered, 1)
+
+        # also while the mods are being switched on, which is when MO2 reads the plugins again
+        during = []
+
+        def work():
+            p._press_ok()
+            during.append((len(closed), p._poll()))         # and no next round starts inside of it
+        with mock.patch.object(p, "check_auto", side_effect=AssertionError("started a round")):
+            self.plugin.after_refresh(org, work)
+        self.assertEqual(during, [(2, None)])
+        p._press_ok()
+        self.assertEqual(len(closed), 2)
+
+    def test_the_report_counts_the_load_order_boxes(self):
+        p, org = self.auto()
+        del p._report
+        p._reordered = 8
+        said = []
+        self.plugin.QMessageBox = types.SimpleNamespace(information=lambda parent, title, text: said.append(text))
+        p._poll()
+        self.assertIn('MO2\'s "failed to restore load order" box came up 8 time(s)', said[0])
+        self.assertEqual(p._reordered, 0)
+
     def test_the_report_counts_the_boxes_it_closed(self):
         p, org = self.auto()
         install = org.installMod

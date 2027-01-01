@@ -254,6 +254,7 @@ Many mods come with an installer window: tick the patches for the mods you have,
   - Those file names are read from **the downloaded archive itself** when it is in MO2's downloads folder (only its index, with Windows' own `tar`; nothing is unpacked), otherwise from Nexus's list of what is in the file (not an API request). Nexus no longer has that list for files uploaded before mid-2026, so for a mod that isn't downloaded yet there may be nothing to read.
   - A mod none of this could tell about is known **by its name**: an option called exactly what that mod is called ("Footprints", in a group of patches) is ticked for it. Press **Install mods** once everything is downloaded and every mod is known by its files.
   - The names are kept for a year; the first time takes a minute or two for a long list, shown above the progress bar.
+- **an option named for a game version goes by your game**, whatever else its name says: on 1.6.1170, "AE 1.6.1130+" is taken over "SE (1.5.97)", and "v1.5.97 .esm-s and USSEP" stays off even with USSEP in your list.
 - where an installer asks for one of several (a texture size, loose files or a BSA, an ESL-flagged plugin), **My setup** decides, the same answers that pick your Nexus files.
 - everything else stays **as the mod's author ticked it**.
 - **Automatic** never shows a window. **Assisted** shows the mod's own window whenever a choice wasn't clear, and you choose there as usual.
@@ -272,7 +273,7 @@ Some archives aren't packed the way MO2 expects: the mod sits in a folder next t
 - nothing in the archive looks like a Data folder, or several do and it isn't a set of packages: MO2's window, as before.
 - Every one of these is written to `%LOCALAPPDATA%\SkyrimDownloaded\mo2-options.txt`. Switch: MO2's Settings > Plugins > SkyrimDownloaded Installer > `data_folder`.
 
-**"Plugin not found: X.esp".** MO2 showed this box, and left the plugin switched off, when a mod was switched on while MO2 was still refreshing after an install. The add-on now waits for MO2 to finish before it switches the mods of a round on. Should the box still come up while the add-on is at work, it presses OK for you and switches that plugin on afterwards; the summary says how often. No other box is touched.
+**"Plugin not found: X.esp".** MO2 showed this box, and left the plugin switched off, when a mod was switched on while MO2 was still refreshing after an install. The add-on now waits for MO2 to finish before it switches the mods of a round on. Should the box still come up while the add-on is at work, it presses OK for you and switches that plugin on afterwards; the summary says how often. It does the same with "failed to restore load order for X.esp", which MO2 shows with every refresh when a new master plugin is read before its own master; it does no harm, and the order comes out right. No other box is touched.
 
 MO2 has to be restarted once after SkyrimDownloaded updates its add-on (it loads add-ons only when it starts).
 

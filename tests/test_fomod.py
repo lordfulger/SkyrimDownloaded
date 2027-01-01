@@ -410,6 +410,87 @@ class ListTests(unittest.TestCase):
         self.assertEqual(sources(result), [])
 
 
+class GameVersionTests(unittest.TestCase):
+    """An option named for a game version goes by the game you have, whatever else it names."""
+
+    AE = {"game": "1.6.1170.0"}
+    SE = {"game": "1.5.97.0"}
+
+    def one(self, *names, kind="SelectExactlyOne", versions=AE, **more):
+        data = xml(steps(step("S", group("Options", kind, *(
+            option(name, folder(f"o{i}")) for i, name in enumerate(names))))))
+        return choose(data, versions=versions, **more)
+
+    def test_an_option_for_another_version_isnt_ticked_for_a_mod_it_names(self):
+        # Skyrim Landscape and Water Fixes, as it really is
+        names = ("Parallax SLaWF meshes", "v1.5.97 .esm-s and USSEP")
+        self.assertEqual(sources(self.one(*names, kind="SelectAny")), [])
+        self.assertEqual(sources(self.one(*names, kind="SelectAny", versions=self.SE)), ["o1"])
+        self.assertEqual(sources(self.one(*names, kind="SelectAny", versions={})), ["o1"])     # can't say
+
+    def test_one_of_several_versions_is_the_one_for_your_game(self):
+        names = ("SE (1.5.97)", "AE 1.6.640", "AE 1.6.1130+")
+        self.assertEqual(sources(self.one(*names)), ["o2"])
+        self.assertEqual(self.one(*names).unsure, [])
+        self.assertEqual(sources(self.one(*names, versions=self.SE)), ["o0"])
+        self.assertEqual(sources(self.one("Skyrim SE", "Skyrim AE", versions=self.SE)), ["o0"])
+        self.assertEqual(sources(self.one("Skyrim SE", "Skyrim AE")), ["o1"])
+        self.assertEqual(sources(self.one("None", "1.5.97", "1.6.1170")), ["o2"])
+        self.assertEqual(sources(self.one("Skyrim VR", "SE and AE")), ["o1"])
+
+    def test_any_of_several_versions_ticks_yours(self):
+        self.assertEqual(sources(self.one("1.5.97", "1.6.1170", "Extras", kind="SelectAny")), ["o1"])
+        self.assertEqual(sources(self.one("1.5.97", "1.6.1170", kind="SelectAtLeastOne")), ["o1"])
+
+    def test_when_none_is_for_your_version_it_says_so(self):
+        result = self.one("1.5.97", "1.6.640")
+        self.assertEqual(sources(result), ["o0"])                       # the author's default
+        self.assertIn("none of them is for your game version (1.6.1170)", result.unsure[0])
+
+    def test_creation_club_content_isnt_a_game_version(self):
+        known = KNOWN + [{"id": 7, "name": "Anniversary Armory", "files": ["AnnArm.esp"]}]
+        self.assertEqual(sources(self.one("Anniversary Armory AE patch", "Other", kind="SelectAny", known=known,
+                                          versions=self.SE)), ["o0"])
+
+    def test_what_the_author_requires_stays(self):
+        data = xml(steps(step("S", group("Options", "SelectAny",
+                                         option("Core (1.5.97)", folder("core"), kind="Required")))))
+        self.assertEqual(sources(choose(data, versions=self.AE)), ["core"])
+
+
+class ShortNameTests(unittest.TestCase):
+    """The short names a mod goes by - not those of the mods its title says it is for."""
+
+    def ticked(self, title, name):
+        data = xml(steps(step("S", group("Patches", "SelectAny", option(name, folder("x"))))))
+        return sources(choose(data, known=[{"id": 1, "name": title, "files": []}])) == ["x"]
+
+    def test_a_mod_for_others_isnt_those_others(self):
+        for title in ("DynDOLOD TexGen Fixes (Beyond Reach-Gray Cowl-Summerset Isle-Extended Cut-ELFX)",
+                      "Rudy ENB SE for Obsidian Weathers - LUX - ELFX", "Better Lanterns for ELFX"):
+            self.assertFalse(self.ticked(title, "ELFX Exteriors"), title)
+
+    def test_a_mod_s_own_short_name_counts(self):
+        for title in ("ELFX - Exteriors", "Enhanced Lights and FX (ELFX)", "Enhanced Lights and FX - ELFX",
+                      "Enhanced Lights and FX - ELFX SE", "ELFX Shadows"):
+            self.assertTrue(self.ticked(title, "ELFX Patch"), title)
+
+
+class PluginKindTests(unittest.TestCase):
+    NAV = ("Navigator (ESL version)", "Navigator (ESPFE version)")
+
+    def pick(self, *files):
+        data = xml(steps(step("S", group("Patches - Navigator", "SelectAtMostOne", option(self.NAV[0], folder("esl")),
+                                         option(self.NAV[1], folder("esp"))))))
+        return choose(data, known=[{"id": 1, "name": "Navigator - Navmesh Fixes", "files": list(files)}])
+
+    def test_the_patch_is_for_the_plugin_the_list_has(self):
+        for name, source in (("Navigator-NavFixes.esl", "esl"), ("Navigator-NavFixes.esp", "esp")):
+            result = self.pick(name)
+            self.assertEqual((sources(result), result.unsure), ([source], []))
+        self.assertTrue(self.pick("Navigator-NavFixes.esl", "Navigator-NavFixes.esp").unsure)   # both: can't tell
+
+
 class SetupTests(unittest.TestCase):
     BODY = xml(steps(step("Body", group("Body type", "SelectExactlyOne",
                                         option("Vanilla", folder("vanilla")),

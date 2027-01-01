@@ -425,7 +425,7 @@ def _load_parts():
     package = types.ModuleType("skyrimdownloaded_parts")
     package.__path__ = []
     sys.modules[package.__name__] = package
-    for name in ("setup", "decide", "fomod"):
+    for name in ("setup", "gameversion", "decide", "fomod"):
         module = types.ModuleType(package.__name__ + "." + name)
         module.__package__ = package.__name__
         sys.modules[module.__name__] = module
@@ -1251,9 +1251,14 @@ def run(organizer, downloads, steps, ask_continue=lambda message: True, set_orde
 #: MO2 is refreshing in the background after each install. A mod switched on meanwhile has
 #: plugins MO2 doesn't know yet: it says "Plugin not found: X.esp" in a box you have to close,
 #: and leaves that plugin off. So switching on waits for MO2 to say it has finished.
-WAITING = {"pending": []}           # [(since when, what to do)]: the next mods wait for these
+WAITING = {"pending": [],           # [(since when, what to do)]: the next mods wait for these
+           "working": False}        # they are being switched on right now
 WAIT_FOR_REFRESH = 120.0            # seconds; an MO2 that never says it has finished isn't waited for longer
 NOT_FOUND = "Plugin not found: "
+#: MO2 2.5.2 says this when a master plugin's own master is the last of the new plugins it reads:
+#: it counts one place past the end of its list. The order comes out right all the same, but
+#: until it is saved the box is back with every refresh, and everything waits for its OK.
+NOT_RESTORED = "failed to restore load order for "
 
 
 def after_refresh(organizer, work):
@@ -1261,7 +1266,11 @@ def after_refresh(organizer, work):
     def done():
         if entry in WAITING["pending"]:         # once only
             WAITING["pending"].remove(entry)
-            work()
+            WAITING["working"] = True
+            try:
+                work()
+            finally:
+                WAITING["working"] = False
 
     entry = (time.time(), done)
     WAITING["pending"].append(entry)
@@ -1300,6 +1309,7 @@ class SkyrimDownloadedInstaller(mobase.IPluginTool):
         self._unfound = []             # plugins MO2 said it couldn't find: switched on afterwards
         self._unfound_tries = {}
         self._pressed = 0              # how often its "Plugin not found" box was closed for you
+        self._reordered = 0            # ...and its "failed to restore load order" box
         try:
             organizer.onUserInterfaceInitialized(lambda window: self._start_watching())
         except Exception:
@@ -1328,6 +1338,7 @@ class SkyrimDownloadedInstaller(mobase.IPluginTool):
     def _press_ok(self):
         """Should MO2 still put up its "Plugin not found" box while this add-on is installing
         or switching mods on: press OK, and remember the plugin to switch it on afterwards.
+        Its "failed to restore load order" box: OK, there is nothing to put right (NOT_RESTORED).
         And its "Mod Exists" box, when a newer version goes over the older one: Replace.
         No other box is touched."""
         if REPLACING["now"] and QApplication is not None:
@@ -1340,13 +1351,17 @@ class SkyrimDownloadedInstaller(mobase.IPluginTool):
                         return
             except Exception:
                 pass
-        if not (PICKING.get("run") or WAITING["pending"]) or QApplication is None:
+        if not (PICKING.get("run") or WAITING["pending"] or WAITING["working"]) or QApplication is None:
             return
         try:
             box = QApplication.activeModalWidget()
             if box is None or not isinstance(box, QMessageBox):
                 return
             text = str(box.text())
+            if text.startswith(NOT_RESTORED):
+                self._reordered += 1
+                box.accept()
+                return
             if not text.startswith(NOT_FOUND):
                 return
             self._unfound.append(text[len(NOT_FOUND):].strip())
@@ -1487,6 +1502,8 @@ class SkyrimDownloadedInstaller(mobase.IPluginTool):
     def _poll(self):
         plan = {}
         pending = WAITING["pending"]
+        if WAITING["working"]:      # called from inside a box of MO2's, halfway through
+            return
         if pending:         # MO2 is still refreshing after the last mods: they are switched on first
             if time.time() - pending[0][0] < WAIT_FOR_REFRESH:
                 return
@@ -1583,7 +1600,8 @@ class SkyrimDownloadedInstaller(mobase.IPluginTool):
                 notes = PICKING.get("notes") or [] if PICKING.get("plan") == plan_id else []
                 PICKING["notes"] = []
                 pressed, self._pressed = self._pressed, 0
-                self._report(dict(result, installed=tally["installed"], failed=tally["failed"], pressed=pressed,
+                reordered, self._reordered = self._reordered, 0
+                self._report(dict(result, installed=tally["installed"], failed=tally["failed"], pressed=pressed, reordered=reordered,
                                   left_out=left_out, not_mods=not_mods, options=notes,
                                   replaced=tally["replaced"], earlier=tally["earlier"],
                                   organized=tally["organized"], order_kept=tally["order_kept"],
@@ -1658,6 +1676,9 @@ class SkyrimDownloadedInstaller(mobase.IPluginTool):
         if result.get("pressed"):
             lines.append(f"\nMO2's \"Plugin not found\" box came up {result['pressed']} time(s): OK was pressed "
                          "for you, and those plugins were switched on afterwards.")
+        if result.get("reordered"):
+            lines.append(f"\nMO2's \"failed to restore load order\" box came up {result['reordered']} time(s): OK was "
+                         "pressed for you. It does no harm.")
         if PICKING.get("asked") and PARTS_ERROR:
             lines.append("\nInstaller options couldn't be chosen here, so MO2's own windows were used "
                          f"({PARTS_ERROR}).")
@@ -2063,6 +2084,6 @@ def createPlugins():
     return plugins
 '''
 
-from .addonparts import PARTS as _PARTS  # noqa: E402  (the text of setup.py, decide.py and fomod.py)
+from .addonparts import PARTS as _PARTS  # noqa: E402  (the text of the modules it carries)
 
 PLUGIN_SOURCE = PLUGIN_SOURCE.replace("@PARTS@", repr(_PARTS))

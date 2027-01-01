@@ -6,7 +6,7 @@ or not), what fits My setup, otherwise what the author would have ticked - and `
 says where each file of the archive ends up. Anything it can't be sure to do the way MO2
 would raises ``Unsure``: MO2's window then appears as it always did.
 
-Imports only ``setup`` and ``decide``: the MO2 add-on carries a copy of the three.
+Imports only ``setup``, ``gameversion`` and ``decide``: the MO2 add-on carries a copy of the four.
 """
 
 from __future__ import annotations
@@ -16,6 +16,7 @@ import xml.etree.ElementTree as ET
 from dataclasses import dataclass, field
 
 from .decide import Opt, decide_each, decide_one
+from .gameversion import GameTarget, _compare, parse_version, read_hints, version_text
 from .setup import Setup
 
 
@@ -300,6 +301,27 @@ def _words(text: str) -> list[str]:
     return [w.replace("'", "") for w in re.findall(r"[A-Za-z0-9']+|&", text.replace("&", " and "))]
 
 
+_BREAK = re.compile(r"\s+[-\u2013\u2014:|]\s+|\s*[(\[]")
+_CAPITALS = re.compile(r"(?<![A-Za-z0-9])[A-Z][A-Z0-9]{2,}(?![A-Za-z0-9])")
+
+
+def _short_names(title: str, head: str) -> list[str]:
+    """The short names a mod goes by: "ELFX - Exteriors", "... Patch - USSEP", "... (ELFX)".
+    Not those of other mods its title says it is for: "... for Obsidian Weathers - LUX - ELFX",
+    "... Fixes (Beyond Reach-Gray Cowl-ELFX)"."""
+    own, others, _ = re.split(r"(\bfor\b.*)", head + " for", maxsplit=1, flags=re.I | re.S)
+    names = _CAPITALS.findall(own)
+    if others == "for":                 # the head names no other mod
+        alone = []
+        for part in _BREAK.split(title)[1:]:
+            part = re.sub(r"(?<![A-Za-z0-9])v?\d[\d.]*(?![A-Za-z0-9])", " ", _EDITION.sub(" ", part)).strip(" )]")
+            if _CAPITALS.fullmatch(part):
+                alone.append(part)
+        if len(alone) == 1:
+            names += alone
+    return [n for n in names if n not in _NOT_A_NAME]
+
+
 def base_name(path: str) -> str:
     return re.split(r"[\\/]+", path.strip())[-1].lower()
 
@@ -316,28 +338,30 @@ class Known:
         self.squashed: dict[str, tuple] = {}    # "immersivearmors"
         self.short: dict[str, tuple] = {}       # "USSEP", as written
         self.blind: set[str] = set()            # titles of the mods whose files aren't known
+        self.kinds: dict[str, set] = {}         # title -> what its plugins are: {"esl"}
         for mod in mods or ():
             if not isinstance(mod, dict):
                 continue
             title = str(mod.get("name") or "").strip()
             who = (mod.get("id") or 0, title)
+            kinds = self.kinds.setdefault(title, set())
             for name in mod.get("files") or ():
                 name = base_name(str(name))
                 if name:
                     self.files.add(name)
                     if _PLUGIN.search(name):
+                        kinds.add(name[-3:])
                         self._phrase(_PLUGIN.sub("", name), who)
             if not title:
                 continue
             if mod.get("blind"):        # a file of it that neither its archive nor Nexus told about
                 self.blind.add(title)
-            head = re.split(r"\s+[-\u2013\u2014:|]\s+|\s*[(\[]", title, maxsplit=1)[0]
+            head = _BREAK.split(title, maxsplit=1)[0]
             for text in {title, head}:
                 self._phrase(text, who)
                 self._phrase(_EDITION.sub(" ", text), who)
-            for token in re.findall(r"(?<![A-Za-z0-9])[A-Z][A-Z0-9]{2,}(?![A-Za-z0-9])", title):
-                if token not in _NOT_A_NAME:
-                    self.short.setdefault(token, who)        # "... - USSEP", "ELFX - Exteriors"
+            for token in _short_names(title, head):
+                self.short.setdefault(token, who)
             initials = "".join(w[0] for w in re.findall(r"[A-Za-z]+", head)).upper()
             if len(initials) >= 4 and initials not in _NOT_A_NAME and len(re.findall(r"[A-Za-z]+", head)) >= 4:
                 self.short.setdefault(initials, who)         # "Legacy of the Dragonborn": LOTD
@@ -468,6 +492,47 @@ def _extras(text: str) -> frozenset:
 def _version(text: str) -> tuple:
     numbers = [int(n) for n in re.findall(r"\d+", text or "")[:4]]
     return tuple(numbers + [0] * (4 - len(numbers)))
+
+
+_SE_WORD = re.compile(r"(?<![A-Za-z])(?:S?SE|special edition)(?![A-Za-z])", re.I)
+
+
+def for_versions(names: list[str], game: str | None, one_only: bool) -> tuple[set, set]:
+    """Which of a group's options say they are for your game version, and which for another
+    one. "AE" alone counts only between alternatives: elsewhere it is often about the
+    Anniversary Edition's Creation Club content."""
+    target = GameTarget(parse_version(game))
+    mine: set[int] = set()
+    other: set[int] = set()
+    if not target.active:
+        return mine, other
+    for i, name in enumerate(names):
+        hints = read_hints(name)
+        hints.stores.clear()
+        if hints.neutral:               # "SE/AE/VR"
+            hints.vr = False
+        if hints.empty or (hints.families and hints.families != {"SE"} and not one_only):
+            continue
+        (mine if _compare(hints, target).status == "ok" else other).add(i)
+    if one_only and mine and target.family.startswith("AE"):
+        other |= {i for i, name in enumerate(names) if i not in mine and _SE_WORD.search(name)}
+    return mine, other
+
+
+def _by_plugin(names: list[str], titles: list[list], known: Known) -> int | None:
+    """Of several patches for the same mod, the one for the kind of plugin the list has of it
+    ("Navigator (ESL version)", "(ESPFE version)"): a patch for the other kind would miss its
+    master. None: that doesn't tell."""
+    if any(t != titles[0] for t in titles) or len(titles[0]) != 1:
+        return None
+    have = known.kinds.get(titles[0][0]) or set()
+    says = []
+    for name in names:
+        m = re.search(r"(?<![A-Za-z])(esp)(?:fe)?(?![A-Za-z])", name, re.I) or re.search(
+            r"(?<![A-Za-z])(esl|esm)(?![A-Za-z])", name, re.I)
+        says.append(m.group(1).lower() if m else None)
+    fits = [i for i, kind in enumerate(says) if kind in have]
+    return fits[0] if len(have) == 1 and len(fits) == 1 and None not in says else None
 
 
 def author_default(kind: str, kinds: list[str]) -> set[int]:
@@ -618,10 +683,38 @@ def choose(installer: Installer, file_state, known: Known | None = None, setup: 
                 done(default, "the installer leaves no choice")
                 continue
 
+            # An option named for a game version goes by your game, whatever else it names.
+            game = str(run.versions.get("game") or "")
+            mine, other = for_versions([o.name for o in options], game, one_only)
+            other -= set(required)
+            wrong_game = False              # all of them are for other versions
+            if other.intersection(usable):
+                left = [i for i in usable if i not in other]
+                if one_only:
+                    left = [i for i in left if i in mine] or left
+                if not left and group.kind in ("SelectExactlyOne", "SelectAtLeastOne"):
+                    wrong_game = True
+                elif not left:
+                    done([], "none of them is for your game version")
+                    continue
+                elif one_only and len(left) == 1:
+                    done(left, "for your game version" if left[0] in mine
+                         else "the only one not for another game version")
+                    continue
+                else:
+                    usable, default = left, default - other
+                    if not one_only:
+                        default |= mine.intersection(left)
+            if wrong_game:
+                done(default or usable[:1], "the author's default - none of them is for your game version ("
+                     + version_text(parse_version(game)) + ")", certain=False)
+                continue
+
             # What the list says about each: "yes" it is for a mod of the list, "no" it isn't.
             among_patches = bool(_PATCHY.search(f"{step.name} {group.name}"))
             evidence: dict[int, str] = {}
             who: dict[int, str] = {}
+            named: dict[int, list] = {}
             for i in usable:
                 by_file, from_list = facts[i][1], facts[i][2]
                 if by_file == "yes":
@@ -640,7 +733,7 @@ def choose(installer: Installer, file_state, known: Known | None = None, setup: 
                     verdict, titles = known.names(options[i].name, own_id,
                                                   among_patches or bool(_PATCHY.search(options[i].name)))
                     if verdict:
-                        evidence[i], who[i] = verdict, _join(titles)
+                        evidence[i], who[i], named[i] = verdict, _join(titles), titles
             for i in usable:
                 if evidence.get(i) == "partial":
                     result.unsure.append(f"{where}: \"{options[i].name}\" names {who[i]} (in your list) and "
@@ -654,6 +747,9 @@ def choose(installer: Installer, file_state, known: Known | None = None, setup: 
 
             if one_only:
                 yes = [i for i in usable if evidence.get(i) == "yes"]
+                if len(yes) > 1 and all(i in named for i in yes):
+                    fits = _by_plugin([options[i].name for i in yes], [named[i] for i in yes], known)
+                    yes = yes if fits is None else [yes[fits]]
                 if len(yes) == 1:
                     result.patches += 1
                     done(yes, f"goes with {who[yes[0]]}" if who[yes[0]].startswith("a file")

@@ -943,6 +943,7 @@ class App(UpdatingMixin, AccountMixin, ManagerMixin, PersistMixin, ListMixin, Pl
                 "update-todo": self._update_check, "update-mods": self._update_go, "swept": self._swept,
                 "compat": self._compat_done, "games": self._games_found, "found": self._apply_found,
                 "requirements": self._requirements_done, "finished": self._finished,
+                "crash-log": self._crash_log_read,
                 "app-update": self._app_update_found, "update-ready": self._update_ready, "update-failed": self._update_failed,
                 "installer-ready": self._installer_ready, "collection": self._collection_loaded,
             }.get(kind)

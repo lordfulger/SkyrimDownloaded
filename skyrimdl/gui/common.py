@@ -26,7 +26,7 @@ from ..links import parse_list
 from .. import finder
 from .. import theme as theme_mod
 from ..managers import ManagerError, make_target
-from ..nexus import AuthError, NexusClient, NexusError
+from ..nexus import AuthError, NexusClient, NexusError, files_path
 from .. import (appupdate, collections, mo2addon, pictures, compat, gameversion, logs, loot, nexuscache, review, session,
                sharing, updates)
 from ..logs import log

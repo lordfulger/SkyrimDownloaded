@@ -35,6 +35,7 @@ class DiskCache:
         self.path = path
         self.max_age = max_age_days * 86400
         self._lock = threading.Lock()
+        self._writing = threading.Lock()
         self._entries: dict[str, dict] = {}
         self._dirty = False
         self._timer: threading.Timer | None = None
@@ -99,20 +100,20 @@ class DiskCache:
         return len(self._entries)
 
     def flush(self) -> None:
-        with self._lock:
-            self._timer = None
-            if not self._dirty:
-                return
-            snapshot = dict(self._entries)  # write it out without holding up lookups
-            self._dirty = False
-        data = json.dumps({"format": FORMAT, "entries": snapshot})
-        try:
-            self.path.parent.mkdir(parents=True, exist_ok=True)
-            tmp = self.path.with_suffix(f".{threading.get_ident()}.tmp")  # two writers never share one
-            tmp.write_text(data, encoding="utf-8")
-            os.replace(tmp, self.path)
-        except OSError:
-            pass
+        from .config import write_whole
+        with self._writing:     # (closing the app waits here for a save that is under way)
+            with self._lock:
+                self._timer = None
+                if not self._dirty:
+                    return
+                snapshot = dict(self._entries)  # write it out without holding up lookups
+                self._dirty = False
+            try:
+                self.path.parent.mkdir(parents=True, exist_ok=True)
+                write_whole(self.path, json.dumps({"format": FORMAT, "entries": snapshot}))
+            except OSError:
+                with self._lock:
+                    self._dirty = True          # still to be saved
 
 
 _shared: DiskCache | None = None

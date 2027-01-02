@@ -115,6 +115,15 @@ def resolve_one(client: NexusClient, entry: ListEntry,
     return plan
 
 
+def keep_known(plan: ModPlan, before: ModPlan | None) -> None:
+    """A lookup that failed (no connection, Stop...) says nothing about the mod's files or your
+    picks: they stay as they were. The mod still shows the error and is looked up again next time."""
+    if plan.error and before is not None and not plan.options:
+        plan.mod = plan.mod or before.mod
+        for name in ("options", "selected", "needs_choice", "reason", "picked_by", "check", "newer_than"):
+            setattr(plan, name, getattr(before, name))
+
+
 def rechoose(plan: ModPlan, remembered: list[int] | None = None,
              target: GameTarget | None = None) -> None:
     """(Re)pick a looked-up mod's files, e.g. after the game version changed."""
@@ -158,21 +167,29 @@ def apply_setup(plans: list[ModPlan], target: GameTarget | None, keep_kept: bool
 def resolve(client: NexusClient, entries: list[ListEntry], *,
             remembered: dict[str, list[int]] | None = None,
             on_progress: Callable[[int, int, ModPlan], None] | None = None,
-            workers: int = 4, target: GameTarget | None = None, hand=None) -> list[ModPlan]:
-    """Look up every mod in the list. Order is kept."""
+            workers: int = 4, target: GameTarget | None = None, hand=None,
+            previous: list[ModPlan] | None = None) -> list[ModPlan]:
+    """Look up every mod in the list. Order is kept. ``previous``: the plans from before this
+    lookup - a mod that can't be looked up now keeps its files and picks from there."""
     plans: list[ModPlan | None] = [None] * len(entries)
+    before = {p.entry.key: p for p in previous or ()}
     with ThreadPoolExecutor(max_workers=max(1, workers)) as pool:
         futures = {pool.submit(resolve_one, client, e, remembered, target, hand): i for i, e in enumerate(entries)}
         done = 0
-        for fut in as_completed(futures):
-            i = futures[fut]
-            try:
-                plans[i] = fut.result()
-            except Exception as err:  # never lose the whole list over one mod
-                plans[i] = ModPlan(entries[i], error=f"unexpected error: {err}")
-            done += 1
-            if on_progress:
-                on_progress(done, len(entries), plans[i])
+        try:
+            for fut in as_completed(futures):
+                i = futures[fut]
+                try:
+                    plans[i] = fut.result()
+                except Exception as err:  # never lose the whole list over one mod
+                    plans[i] = ModPlan(entries[i], error=f"unexpected error: {err}")
+                keep_known(plans[i], before.get(entries[i].key))
+                done += 1
+                if on_progress:
+                    on_progress(done, len(entries), plans[i])
+        except BaseException:
+            pool.shutdown(wait=False, cancel_futures=True)      # Ctrl+C: not the whole list first
+            raise
     return [p for p in plans if p is not None]
 
 
@@ -222,10 +239,12 @@ def requirements_to_add(missing: list[MissingRequirement], add_required: bool,
 
 
 def missing_requirements(client: NexusClient, plans: list[ModPlan], *,
-                         workers: int = 4) -> tuple[list[MissingRequirement], bool]:
+                         workers: int = 4, unasked: list[ModPlan] | None = None
+                         ) -> tuple[list[MissingRequirement], bool]:
     """Requirements of the mods in the list that the list doesn't have.
 
-    Returns (missing, checked): ``checked`` is False when Nexus couldn't be asked.
+    Returns (missing, checked): ``checked`` is False when Nexus couldn't be asked. The mods it
+    gave no answer for are added to ``unasked``.
     """
     wanted = [p for p in plans if p.mod and not p.error and not p.skipped]
     have = {(p.entry.game, p.entry.mod_id) for p in plans}
@@ -235,6 +254,8 @@ def missing_requirements(client: NexusClient, plans: list[ModPlan], *,
         results = list(pool.map(lambda p: (p, client.requirements(p.entry.game, p.entry.mod_id)), wanted))
     for plan, reqs in results:
         if reqs is None:
+            if unasked is not None:
+                unasked.append(plan)
             continue
         checked = True
         for req in reqs:

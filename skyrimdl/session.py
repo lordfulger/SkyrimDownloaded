@@ -10,10 +10,10 @@ from __future__ import annotations
 import json
 import os
 import time
-from dataclasses import asdict
+from dataclasses import asdict, fields
 from pathlib import Path
 
-from .config import config_dir
+from .config import config_dir, read_when_free, write_whole
 from .engine import ModPlan
 from .links import ListEntry, Rule
 from .nexus import ModInfo, Requirement, forward_links
@@ -33,9 +33,14 @@ def _entry_to(e: ListEntry) -> dict:
     return asdict(e)
 
 
+def _known(cls, d: dict) -> dict:
+    """What this version knows of a saved record (a newer one may have saved more)."""
+    return {f.name: d[f.name] for f in fields(cls) if f.name in d}
+
+
 def _entry_from(d: dict) -> ListEntry:
-    d = dict(d)
-    d["rule"] = Rule(**d.get("rule", {}))
+    d = _known(ListEntry, d)
+    d["rule"] = Rule(**_known(Rule, d.get("rule") or {}))
     return ListEntry(**d)
 
 
@@ -103,11 +108,19 @@ def snapshot(*, list_text: str, list_path: str, plans: list[ModPlan], report=Non
     return data
 
 
+def _backup(path: Path) -> Path:
+    return path.with_name(path.name + ".bak")
+
+
 def write(path: Path, data: dict) -> None:
+    """The one before is kept as a backup, for when this one can't be read."""
     path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(".tmp")
-    tmp.write_text(json.dumps(data), encoding="utf-8")
-    os.replace(tmp, path)
+    text = json.dumps(data)
+    try:
+        os.replace(path, _backup(path))
+    except OSError:
+        pass
+    write_whole(path, text)
 
 
 class Restored:
@@ -128,7 +141,7 @@ class Restored:
                         f.get("file_id"), f.get("evidence") or ""))
                 except (IndexError, KeyError):
                     continue
-        self.requirements = {k: [Requirement(**r) for r in v]
+        self.requirements = {k: [Requirement(**_known(Requirement, r)) for r in v]
                              for k, v in (data.get("requirements") or {}).items()}
         self.declined: set[str] = set(data.get("declined") or [])
         self.ui: dict = data.get("ui") or {}
@@ -143,8 +156,12 @@ class Restored:
 
 
 def load(path: Path) -> Restored | None:
+    return _load(path) or _load(_backup(path))
+
+
+def _load(path: Path) -> Restored | None:
     try:
-        data = json.loads(path.read_text(encoding="utf-8"))
+        data = json.loads(read_when_free(path))
     except (OSError, ValueError):
         return None
     if not isinstance(data, dict) or data.get("format") != FORMAT:
@@ -156,7 +173,8 @@ def load(path: Path) -> Restored | None:
 
 
 def clear(path: Path) -> None:
-    try:
-        path.unlink()
-    except OSError:
-        pass
+    for file in (path, _backup(path)):
+        try:
+            file.unlink()
+        except OSError:
+            pass

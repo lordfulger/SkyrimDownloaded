@@ -71,6 +71,7 @@ class NexusError(RuntimeError):
     def __init__(self, message: str, status: int | None = None):
         super().__init__(message)
         self.status = status
+        self.wait: float | None = None      # how long Nexus says to wait before asking again
 
 
 class NotPremiumError(NexusError):
@@ -83,6 +84,10 @@ class AuthError(NexusError):
 
 class StoppedError(NexusError):
     """The user pressed Stop."""
+
+
+class UnreachableError(NexusError):
+    """No answer from Nexus at all (no connection, a time-out)."""
 
 
 @dataclass
@@ -205,7 +210,7 @@ class NexusClient:
     def __init__(self, api_key: str, *, base_url: str = API_BASE, timeout: float = 30.0,
                  max_retries: int = 4, disk_cache=None, refresh: bool = False):
         """``disk_cache`` (a nexuscache.DiskCache) keeps answers between runs; with
-        ``refresh`` it isn't read from (but still updated)."""
+        ``refresh`` everything is asked once more, whatever is known (and saved again)."""
         if not api_key or not api_key.strip():
             raise AuthError("No Nexus API key. Paste your personal API key first.")
         self.api_key = api_key.strip()
@@ -218,11 +223,26 @@ class NexusClient:
         self._cache: dict[str, object] = {}
         self._lock = threading.Lock()
         self._account: Account | None = None
+        self._v2_down_until = 0.0   # no answers about requirements: until when not to wait for one
         self.disk_cache = disk_cache
+        self._renewed: set[str] = set()     # asked again since ``refresh`` was switched on
+        self._old_reqs: set[str] = set()    # requirements to ask again: their mod was refreshed
         self.refresh = refresh
         self.requests_made = 0    # v1 API requests sent (these count against the limit)
         self.requests_saved = 0   # answered from what was saved earlier
         self.cancel = None        # a threading.Event: when set, requests stop ("Stop" button)
+
+    @property
+    def refresh(self) -> bool:
+        return self._refresh
+
+    @refresh.setter
+    def refresh(self, on: bool) -> None:
+        self._refresh = bool(on)
+        self._renewed = set()
+
+    def _may_reuse(self, key: str) -> bool:
+        return not self._refresh or key in self._renewed
 
     # -- plumbing ---------------------------------------------------------
 
@@ -236,19 +256,21 @@ class NexusClient:
             "Protocol-Version": "1.0.0",
         }
 
-    def _get(self, path: str, params: dict | None = None, *, cache: bool = True, form: dict | None = None):
-        """GET (or POST ``form``) a Nexus API path; JSON back."""
+    def _get(self, path: str, params: dict | None = None, *, cache: bool = True, form: dict | None = None,
+             fresh: bool = False):
+        """GET (or POST ``form``) a Nexus API path; JSON back. ``fresh``: asked whatever is known
+        already, which is only replaced once there is an answer."""
         if form is not None:
             cache = False
         url = self.base_url + path
         if params:
             url += "?" + urllib.parse.urlencode({k: v for k, v in params.items() if v is not None})
-        if cache:
+        if cache and not fresh and self._may_reuse(url):
             with self._lock:
                 if url in self._cache:
                     self.requests_saved += 1
                     return self._cache[url]
-            if self.disk_cache is not None and not params and not self.refresh:
+            if self.disk_cache is not None and not params:
                 data = self.disk_cache.get(path)
                 if data is not None:
                     with self._lock:
@@ -278,6 +300,7 @@ class NexusClient:
                 if cache:
                     with self._lock:
                         self._cache[url] = data
+                        self._renewed.add(url)
                     if self.disk_cache is not None and not params:
                         self.disk_cache.put(path, data)
                 return data
@@ -299,6 +322,8 @@ class NexusClient:
                 if err.code >= 500 and attempt <= self.max_retries:
                     self._wait(2 ** attempt)
                     continue
+                if cache and err.code in (404, 410):    # that is an answer too: it's gone
+                    self._forget(path)
                 raise NexusError(f"Nexus API {err.code}: {message}", err.code) from None
             except (urllib.error.URLError, socket.timeout, ConnectionError, TimeoutError,
                     http.client.HTTPException, json.JSONDecodeError) as err:
@@ -356,9 +381,9 @@ class NexusClient:
 
     def mod(self, game: str, mod_id: int, *, fresh: bool = False) -> ModInfo:
         path = f"/games/{game}/mods/{int(mod_id)}.json"
-        if fresh:
-            self._forget(path)
-        return ModInfo.from_api(game, self._get(path))
+        if not self._may_reuse(self.base_url + path):
+            self._old_reqs.add(f"req:{game}/{mod_id}")
+        return ModInfo.from_api(game, self._get(path, fresh=fresh))
 
     def categories(self, game: str) -> dict[int, str]:
         """{category id: name} for a game's mods (one request, then saved)."""
@@ -385,10 +410,7 @@ class NexusClient:
     def files_and_updates(self, game: str, mod_id: int, *, fresh: bool = False) -> tuple[list[dict], list[dict]]:
         """The Files tab, plus Nexus's record of which file replaced which
         (``file_updates``: old_file_id -> new_file_id)."""
-        path = files_path(game, mod_id)
-        if fresh:
-            self._forget(path)
-        data = self._get(path) or {}
+        data = self._get(files_path(game, mod_id), fresh=fresh) or {}
         return list(data.get("files") or []), list(data.get("file_updates") or [])
 
     def download_links(self, game: str, mod_id: int, file_id: int, *,
@@ -425,31 +447,29 @@ class NexusClient:
         """The mod's "Requirements" list (other mods, and DLC / Creations), or None
         if Nexus couldn't say."""
         cache_key = f"req:{game}/{mod_id}"
-        with self._lock:
-            if cache_key in self._cache:
-                return self._cache[cache_key]
-        if self.disk_cache is not None and not self.refresh:
-            saved = self.disk_cache.get(cache_key)
-            if saved is not None:
-                out = [Requirement(**r) for r in saved]
-                with self._lock:
-                    self._cache[cache_key] = out
-                return out
+        if cache_key not in self._old_reqs and self._may_reuse(cache_key):
+            with self._lock:
+                if cache_key in self._cache:
+                    return self._cache[cache_key]
+            if self.disk_cache is not None:
+                saved = self.disk_cache.get(cache_key)
+                if saved is not None:
+                    out = [Requirement(**r) for r in saved]
+                    with self._lock:
+                        self._cache[cache_key] = out
+                    return out
         if self.cancel is not None and self.cancel.is_set():
             return None
-        data = None
         attempts = []
         if game in GAME_IDS:
             ids = {"modId": str(int(mod_id)), "gameId": str(GAME_IDS[game])}
             attempts += [(MOD_REQUIREMENTS_QUERY, ids, "mod"), (MOD_REQUIREMENTS_QUERY_NO_DLC, ids, "mod")]
         old = {"modId": int(mod_id), "gameDomainName": game}  # the older form of the API
         attempts += [(REQUIREMENTS_QUERY, old, "modRequirements"), (REQUIREMENTS_QUERY_NO_DLC, old, "modRequirements")]
-        for query, variables, field_name in attempts:
-            data = self._graphql(query, variables, field_name)
-            if data is not None and field_name == "mod":
-                data = data.get("modRequirements") if isinstance(data.get("modRequirements"), dict) else None
-            if data is not None:
-                break
+        try:
+            data = self._ask_requirements(attempts)
+        except StoppedError:
+            return None
         if data is None:
             return None
         out = []
@@ -482,10 +502,42 @@ class NexusClient:
                                        external=True, dlc=True))
         with self._lock:
             self._cache[cache_key] = out
+            self._renewed.add(cache_key)
+            self._old_reqs.discard(cache_key)
         if self.disk_cache is not None:
             from dataclasses import asdict
             self.disk_cache.put(cache_key, [asdict(r) for r in out])
         return out
+
+    def _ask_requirements(self, forms) -> dict | None:
+        """The answer to the first of these forms of the question that Nexus takes. When it is
+        busy or out of reach, it is asked again a little later - not for each mod of a long list."""
+        tries = 0
+        while True:
+            tries += 1
+            busy = None
+            for query, variables, field_name in forms:
+                try:
+                    data = self._graphql(query, variables, field_name, raise_errors=True)
+                except StoppedError:
+                    raise
+                except NexusError as err:
+                    if err.status == 429 or isinstance(err, UnreachableError):
+                        busy = err
+                        break           # (asking in other words doesn't help)
+                    if (err.status or 0) >= 500:
+                        busy = err
+                    continue
+                if data is not None and field_name == "mod":
+                    data = data.get("modRequirements") if isinstance(data.get("modRequirements"), dict) else None
+                if data is not None:
+                    return data
+            if busy is None or time.time() < self._v2_down_until:
+                return None
+            if tries > (3 if busy.status == 429 else 1):
+                self._v2_down_until = time.time() + 120
+                return None
+            self._wait(2.0 if busy.wait is None else busy.wait)
 
     def collection(self, slug: str, game: str | None = None, revision: int | None = None) -> dict:
         """A Nexus Collection's mod files (latest published revision unless one is given)."""
@@ -506,11 +558,13 @@ class NexusClient:
                 data = json.loads(resp.read().decode("utf-8"))
         except urllib.error.HTTPError as err:
             if raise_errors:
-                raise NexusError(f"Nexus API {err.code}: {_error_message(err)}", err.code) from None
+                failed = NexusError(f"Nexus API {err.code}: {_error_message(err)}", err.code)
+                failed.wait = _retry_after(err, 1) if err.code == 429 else None
+                raise failed from None
             return None
         except Exception as err:
             if raise_errors:
-                raise NexusError(f"Can't reach Nexus Mods: {err}") from None
+                raise UnreachableError(f"Can't reach Nexus Mods: {err}") from None
             return None
         result = (data.get("data") or {}).get(field)
         if not isinstance(result, dict) and raise_errors and data.get("errors"):

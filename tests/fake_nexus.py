@@ -275,6 +275,9 @@ def _post(self):
             return self._json(401, {"message": "Please provide a valid API Key"})
         return self._json(200, {"message": "ok", "status": "Endorsed"})
     body = json.loads(raw or b"{}")
+    if self.server.state.get("graphql_429", 0) > 0:
+        self.server.state["graphql_429"] -= 1
+        return self._json(429, {"message": "slow down"}, {"Retry-After": "0"})
     if self.server.state.get("old_api") is None:  # the current API unless a test asks for the old one
         answered = _post_v2(self, body) if not self.server.state.get("graphql_down") else None
         if answered is not None:

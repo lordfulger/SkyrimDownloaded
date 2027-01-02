@@ -215,10 +215,14 @@ def _check_requirements(client, plans, list_path, remembered, args, settings):
     """Warn about requirements missing from the list, and offer to add them."""
     declined: set[str] = set()
     for _round in range(4):  # requirements of requirements, a few levels deep
-        missing, checked = missing_requirements(client, plans)
+        unasked: list[ModPlan] = []
+        missing, checked = missing_requirements(client, plans, unasked=unasked)
         if not checked:
             _out("(Couldn't ask Nexus for mod requirements; skipping that check.)")
             return plans
+        if _round == 0 and unasked:
+            _out(f"Nexus gave no answer about the requirements of {len(unasked)} mod(s) - run this again to check "
+                 f"them: {', '.join(p.title for p in unasked[:10])}{', ...' if len(unasked) > 10 else ''}")
         addable = [m for m in missing if not m.requirement.external and m.link not in declined]
         external = [m for m in missing if m.requirement.external and not m.requirement.dlc]
         dlc = [m for m in missing if m.requirement.dlc]
@@ -335,7 +339,11 @@ def cmd_updates(args, settings: Settings) -> int:
         _out(("  -> " if u.new else "  !! ") + u.label)
     if args.apply:
         n = updates.apply(found)
-        save_choices(store, plans)
+        try:
+            save_choices(store, plans)
+        except OSError as err:
+            _out(f"Couldn't save your choices in {store.name}: {err}")
+            return 1
         _out(f"Switched {n} file(s) to the newer version in {store.name}. Run the list again to download them.")
     else:
         _out("Add --apply to switch to the newer files.")
@@ -453,7 +461,10 @@ def cmd_run(args, settings: Settings) -> int:
                     plan.needs_choice = False
     if args.compat:
         _compat_report(client, plans, args)
-    save_choices(store, plans)
+    try:
+        save_choices(store, plans)
+    except OSError as err:
+        _out(f"(Couldn't save your choices in {store.name}: {err})")
 
     if args.export:
         Path(args.export).write_text(

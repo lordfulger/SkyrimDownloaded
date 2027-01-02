@@ -111,6 +111,7 @@ class AutoScroll:
 def wheel_scroll(target: tk.Widget, *areas: tk.Widget, include_target: bool = True) -> None:
     """Scroll ``target`` with the mouse wheel whenever the pointer is over any of
     ``areas`` (the canvas and everything inside it)."""
+    carry = [0.0]       # lines not scrolled yet: a touchpad or a smooth wheel sends small bits
 
     def on_wheel(event):
         if getattr(event, "num", None) == 4:
@@ -119,7 +120,12 @@ def wheel_scroll(target: tk.Widget, *areas: tk.Widget, include_target: bool = Tr
             step = 3
         else:
             delta = event.delta if sys.platform != "darwin" else event.delta * 120
-            step = -int(delta / 120) * 3 if delta else 0
+            lines = -delta / 120 * 3
+            if carry[0] * lines < 0:        # turned around
+                carry[0] = 0.0
+            carry[0] += lines
+            step = int(carry[0])
+            carry[0] -= step
         if step:
             target.yview_scroll(step, "units")
         return "break"

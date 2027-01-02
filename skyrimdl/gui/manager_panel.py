@@ -57,19 +57,45 @@ class ManagerMixin:
         setup = json.dumps(target.setup.to_dict(), sort_keys=True) if target.setup is not None else "manual"
         return f"{target.describe()} / textures {target.texture or 'any'} / {setup}"
 
-    def _version_changed(self) -> None:
-        target = self._target_game()
-        if self._target_key(target) == getattr(self, "_last_target", None):
+    FEW = 300       # mods picked for in one go; with more it takes seconds, so off the window's thread
+
+    def _decide(self, decide, done) -> None:
+        """Pick the looked-up mods' files again: ``decide()`` (which mustn't touch the window),
+        then ``done(its answer)`` in the window. One at a time, in the order asked."""
+        if len(self.plans) <= self.FEW and not self._deciding:
+            done(decide())
             return
-        self._last_target = self._target_key(target)
-        if not target.active and self.version_var.get().strip() not in ("", gameversion.PRESETS[0][0]):
-            self.game_note_var.set("Type a version like 1.6.1170, or pick one from the list.")
-            return
-        self.game_note_var.set("Files for other versions are left out." if target.active
-                               else "Showing files for every game version.")
-        self._save_settings()
-        # Re-pick files for mods you haven't chosen by hand.
-        for plan in self.plans:
+        self._deciding.append((decide, done))
+        if len(self._deciding) == 1:
+            self._decide_next()
+
+    def _decide_next(self) -> None:
+        decide, done = self._deciding[0]
+
+        def work():
+            answer = None
+            try:
+                answer = decide()
+            finally:
+                self.events.put(("decided", (done, answer)))
+        self._background(work)
+
+    def _decided(self, done, answer) -> None:
+        try:
+            done(answer)
+        finally:
+            self._deciding.pop(0)
+            if self._deciding:
+                self._decide_next()
+
+    def _say_picking(self, n: int, total: int) -> None:
+        if total > self.FEW and n % 100 == 0:
+            self.events.put(("status", f"Picking files for your setup: {n:,} of {total:,} mods"))
+
+    def _repick(self, plans, target) -> None:
+        """Pick again for this game and setup, except what you chose yourself and still fits."""
+        for n, plan in enumerate(plans):
+            self._say_picking(n, len(plans))
             if plan.error or plan.skipped or not plan.options:
                 continue
             if plan.chosen_by_user:
@@ -84,10 +110,33 @@ class ManagerMixin:
                     plan.reason = "your pick was for another game version - check it"
             else:
                 rechoose(plan, None, target)
-        if self.plans and self.compat is not None:
-            self.auto_tick_patches(self.compat)  # re-picking dropped the ticked patches
-        if self.plans:
-            self._fill_tree()
+
+    def _version_changed(self, then=None) -> None:
+        """``then`` is called once the mods are picked again."""
+        target = self._target_game()
+        if self._target_key(target) == getattr(self, "_last_target", None):
+            return
+        self._last_target = self._target_key(target)
+        if not target.active and self.version_var.get().strip() not in ("", gameversion.PRESETS[0][0]):
+            self.game_note_var.set("Type a version like 1.6.1170, or pick one from the list.")
+            return
+        self.game_note_var.set("Files for other versions are left out." if target.active
+                               else "Showing files for every game version.")
+        self._save_settings()
+        plans, key = self.plans, self._last_target
+
+        def decide():
+            if key == self._last_target:        # (changed again meanwhile: that one does it)
+                self._repick(plans, target)
+
+        def done(_):
+            if self.plans and self.compat is not None:
+                self.auto_tick_patches(self.compat)  # re-picking dropped the ticked patches
+            if self.plans:
+                self._fill_tree()
+            if then:
+                then()
+        self._decide(decide, done)
 
     def detect_game(self, quiet: bool) -> None:
         instance = self.path_vars["mo2_instance"].get().strip() if self.manager_var.get() == "mo2" else ""

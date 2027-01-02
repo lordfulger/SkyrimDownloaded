@@ -7,6 +7,15 @@ from .common import *  # noqa: F401,F403
 from .. import oldfiles
 
 
+MONTH = 27 * 86400      # Nexus tells in one answer which mods changed this last month (with room to spare)
+
+
+def files_known_lately(plan) -> bool:
+    """This mod's files were read from Nexus this last month: that one answer covers it."""
+    age = nexuscache.shared().age(files_path(plan.entry.game, plan.entry.mod_id))
+    return age is not None and age < MONTH
+
+
 class UpdatingMixin:
     _update_left = None         # while an update runs: what it left to you, and how it installs
     _run_as = None              # {"plan": the whole list, "only": ids}: trying failed ones again keeps it
@@ -29,22 +38,23 @@ class UpdatingMixin:
             return
         client, plans, game = self.client, list(self.plans), self.settings.game
         usable = [p for p in plans if p.mod and not p.error and not p.skipped and p.selected]
-        # Nexus tells in one answer which mods changed this last month. Longer ago than that
-        # without a look, and every mod has to be asked about.
-        month = time.time() - self.settings.last_mod_update_check < 27 * 86400
+        # Longer ago than a month without a look: then the mods whose files were read before that
+        # have to be asked about one by one.
+        month = time.time() - self.settings.last_mod_update_check < MONTH
         self.status_var.set("Asking Nexus which of your mods have newer files\u2026")
         self.new_operation()
 
         def work():
             learn_links(plans, nexuscache.shared())
-            todo = usable
-            if month:
+            old = set() if month else {id(p) for p in usable if not files_known_lately(p)}
+            if len(old) < len(usable):
                 updates.newer_on_nexus(usable, client.updated_mods(game, "1m"))
-                todo = [p for p in usable if p.newer_files or updates.behind(p)]
+            todo = [p for p in usable if p.newer_files or updates.behind(p) or id(p) in old]
             self.events.put(("update-todo", (todo, not month)))
         self._background(work)
 
     def _update_check(self, todo, everything: bool) -> None:
+        """``everything``: with these, all of the list is known up to now."""
         if self.cancel.is_set():
             return
         if not todo:
@@ -54,24 +64,25 @@ class UpdatingMixin:
             self.status_var.set("Update mods: not started.")
             return
         client, game = self.client, self._target_game()
-        self.new_operation()
-        cancel = self.cancel
+        cancel = self.new_operation()
+        before = [(p, p.options) for p in todo]
 
         def work():
             found, errors = updates.check_updates(
                 client, todo, game,
                 progress=lambda d, t: self.events.put(("status", f"Update mods: checked {d} of {t} mods")))
             if not cancel.is_set():
-                self.events.put(("update-mods", (todo, found, errors, everything)))
+                # A mod that was checked has a new list of files: the others keep their mark.
+                done = [p for p, files in before if p.options is not files]
+                self.events.put(("update-mods", (done, found, errors, everything)))
         self._background(work)
 
     def _update_go(self, checked, found, errors, everything: bool = False) -> None:
         """The newer files are known: take the ones that fit, download and install them."""
-        if not errors:
-            for p in checked:
-                p.newer_files = False
-            if everything:
-                self.settings.last_mod_update_check = time.time()
+        for p in checked:
+            p.newer_files = False
+        if everything and not errors:
+            self.settings.last_mod_update_check = time.time()
         go, left = updates.ready(found)
         for u in left:
             u.plan.newer_files = u.new is not None      # still marked: there is something to look at
@@ -88,7 +99,8 @@ class UpdatingMixin:
             self._fill_tree()
             self.status_var.set("No updates to install.")
             self._tell("Update mods", "\n\n".join(
-                ["Your mods are up to date." if not left else "No newer files that fit your game."] + notes))
+                ["No newer files that fit your game." if left else "Your mods are up to date." if not errors else
+                 "Nothing newer for the mods that could be checked."] + notes))
             return
         updates.apply(go)
         self._fill_tree()

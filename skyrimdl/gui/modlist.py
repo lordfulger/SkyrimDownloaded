@@ -11,13 +11,63 @@ def running_now(app) -> bool:
     return bool(getattr(app, "_run_stage", ""))
 
 
+def read_list_text(path: Path) -> tuple[str, bool]:
+    """(a list file's text, whether it is UTF-8). Notepad and older programs also save as UTF-16
+    or in Windows' own code page."""
+    raw = path.read_bytes()
+    try:
+        text, utf8 = raw.decode("utf-8-sig"), True
+    except UnicodeDecodeError:
+        utf8 = False
+        if raw[:2] in (b"\xff\xfe", b"\xfe\xff"):
+            text = raw.decode("utf-16", errors="replace")
+        else:
+            import locale
+            for encoding in (locale.getpreferredencoding(False), "cp1252", "latin-1"):
+                try:
+                    text = raw.decode(encoding)
+                    break
+                except (UnicodeDecodeError, LookupError):
+                    continue
+    return text.replace("\r\n", "\n").replace("\r", "\n"), utf8
+
+
 class ListMixin:
+    # -- the picks are kept beside the list's file -----------------------------------------
+
+    def _picks(self) -> dict:
+        return {p.entry.key: (tuple(p.selected), p.picked_by) for p in self.plans
+                if p.selected and not p.needs_choice and not p.error and not p.skipped}
+
+    def _keep_choices(self, everything: bool = False) -> None:
+        """Save the picks beside the list they were made for, when that list is a file and they
+        changed. ``everything``: also what is ticked for mods still waiting for your choice."""
+        if not self.plans or self._plans_file is None or not self._plans_file.is_file():
+            return
+        now = self._picks()
+        if now == self._picks_kept and not everything:
+            return
+        try:
+            save_choices(choices_path(self._plans_file),
+                         [p for p in self.plans if everything or not p.needs_choice])
+        except OSError as err:
+            log.warning("Couldn't save the choices beside %s: %s", self._plans_file, err)
+            return
+        self._picks_kept = now
+
+    def _other_list(self) -> None:
+        """Another list takes this one's place in the window; the looked-up mods are still the
+        old list's until the next lookup."""
+        self._keep_choices()
+        self._plans_here = False
+
     def _read_list(self, path: Path) -> None:
         try:
-            text = path.read_text(encoding="utf-8-sig", errors="replace")
+            text, _ = read_list_text(path)
         except OSError as err:
             messagebox.showerror("SkyrimDownloaded", f"Can't read {path}:\n{err}", parent=self._parent())
             return
+        self._other_list()
         self.list_path = path
         self.list_label.set(str(path))
         self.list_text.delete("1.0", "end")
@@ -53,16 +103,27 @@ class ListMixin:
                 return
             self.list_path = Path(path)
             self.list_label.set(path)
+            if self._plans_here and self.plans:
+                self._plans_file, self._picks_kept = self.list_path, None
+                self._keep_choices()
             self.status_var.set(f"Saved the list to {path}.")
 
     def _list_is_saved(self) -> bool:
         if not self.list_path or not self.list_path.is_file():
             return False
         try:
-            on_disk = self.list_path.read_text(encoding="utf-8-sig", errors="replace")
+            on_disk, _ = read_list_text(self.list_path)
         except OSError:
             return False
         return on_disk.rstrip() == self.list_text.get("1.0", "end-1c").rstrip()
+
+    @staticmethod
+    def _odd_file(path: Path) -> bool:
+        """Not UTF-8: it was read by a good guess, so the app doesn't write over it by itself."""
+        try:
+            return not read_list_text(path)[1]
+        except OSError:
+            return True
 
     def import_collection(self) -> None:
         """Start (or add to) the list from a Nexus Collection's link."""
@@ -120,7 +181,18 @@ class ListMixin:
                                lambda n: n + ("   (the one MO2 has open)" if n == mo2import.current_profile(instance) else ""))
             if not profile:
                 return
-        built = mo2import.build_list(instance, target.mods_dir(), self.settings.game, profile)
+        mods_dir, game = target.mods_dir(), self.settings.game
+        self.status_var.set(f"Reading your mods from MO2's profile {profile}\u2026")
+        self.new_operation()
+
+        def work():     # (reads a file in every mod's folder)
+            self.events.put(("mo2-list", (mo2import.build_list(instance, mods_dir, game, profile), profile)))
+        self._background(work)
+
+    def _mo2_list_built(self, built, profile) -> None:
+        if self.cancel.is_set():
+            return
+        self.status_var.set("Ready")
         if not built.mods and not built.off:
             messagebox.showinfo("Build from MO2", f"The profile \"{profile}\" has no mods from Nexus.",
                                 parent=self._parent())
@@ -135,6 +207,8 @@ class ListMixin:
                 return
             if answer:
                 text = current + "\n\n" + text
+            else:
+                self._other_list()
         self.list_text.delete("1.0", "end")
         self.list_text.insert("1.0", text)
         self.list_path = None
@@ -160,6 +234,8 @@ class ListMixin:
                 return
             if answer:
                 text = current + "\n\n" + text
+            else:
+                self._other_list()
         self.list_text.delete("1.0", "end")
         self.list_text.insert("1.0", text)
         self.list_path = None
@@ -192,15 +268,19 @@ class ListMixin:
                 + "). Your mod manager may refuse them. Carry on?"):
             return
         self._list_was_saved = self._list_is_saved()
+        if not self.fresh_var.get():
+            self._keep_choices()
         store = choices_path(self.list_path) if self._list_was_saved else None
         from ..config import remembered_picks
         remembered, hand = ({}, set()) if self.fresh_var.get() else \
             remembered_picks(store, with_setup=self.settings.method != "manual")
         if not self.fresh_var.get():  # keep what was ticked in this window
-            remembered.update({p.entry.key: list(p.selected) for p in self.plans
+            # (when these mods are another list's, what was picked for this list goes first)
+            mine = [p for p in self.plans if self._plans_here or p.entry.key not in remembered]
+            remembered.update({p.entry.key: list(p.selected) for p in mine
                                if p.chosen_by_user and not p.needs_choice and not p.error})
-            hand |= {p.entry.key for p in self.plans if p.picked_by == "hand"}
-            hand -= {p.entry.key for p in self.plans if p.picked_by == "kept"}
+            hand |= {p.entry.key for p in mine if p.picked_by == "hand"}
+            hand -= {p.entry.key for p in mine if p.picked_by == "kept"}
         client = self.client
         client.refresh = self.refresh_var.get()
         needed = client.estimate_lookup([(e.game, e.mod_id) for e in entries if e.rule.mode != "skip"])
@@ -210,6 +290,8 @@ class ListMixin:
         self._save_settings()
         target = self._target_game()
         made, saved = client.requests_made, client.requests_saved
+        self._lookup_key, self._lookup_fresh = self._target_key(target), self.fresh_var.get()
+        began = time.time()
 
         def work():
             try:
@@ -218,11 +300,49 @@ class ListMixin:
             finally:
                 client.refresh = False
             self._lookup_cost = (client.requests_made - made, client.requests_saved - saved)
+            self._mark_newer_again(plans, client, began)
             self.events.put(("plans", plans))
         self.refresh_var.set(False)
         self.new_operation()
         self._background(work)
         return True
+
+    def _mark_newer_again(self, plans, client, began: float) -> None:
+        """New files on Nexus (the \u2b06 marks) are still new after a lookup that reused the saved
+        answers - not for a mod whose files were asked for just now."""
+        newer = set(self.settings.newer_mod_ids or [])
+        for p in plans:
+            if p.entry.mod_id in newer and not p.error:
+                age = client.disk_cache.age(files_path(p.entry.game, p.entry.mod_id)) \
+                    if client.disk_cache is not None else None
+                p.newer_files = age is None or time.time() - age < began
+
+    def _looked_up(self, plans: list) -> None:
+        """The lookup's answer: these are the list's mods now."""
+        self.plans, self.compat = plans, None
+        self._undo = None                   # it was about the mods before
+        self._plans_file = self.list_path if self._list_was_saved or self._list_is_saved() else None
+        self._plans_here = True
+        # (After "Forget last choices" the new picks take the saved ones' place.)
+        self._picks_kept = None if self._lookup_fresh else self._picks()
+
+        def go(_=None):
+            self._fill_tree()
+            waiting = sum(1 for p in self.plans if p.needs_choice and not p.error)
+            made, saved = getattr(self, "_lookup_cost", (0, 0))
+            cost = f" ({made} Nexus requests, {saved} saved by reusing earlier lookups)" if made or saved else ""
+            log.info("Looked up %d mods%s", len(self.plans), cost)
+            self.status_var.set(f"{len(self.plans)} mods looked up{cost}"
+                                + (f", {waiting} have options to choose" if waiting else "")
+                                + ". Checking requirements\u2026")
+            self._check_requirements()
+        fresh = {p.entry.mod_id for p in plans if not p.error and not p.newer_files}
+        self.settings.newer_mod_ids = [i for i in self.settings.newer_mod_ids or [] if i not in fresh]
+        target = self._target_game()
+        if self._lookup_key in (None, self._target_key(target)):
+            go()
+        else:       # your game version or texture size was changed while it ran
+            self._decide(lambda: self._repick(plans, target), go)
 
     def _offer_shared_setup(self, text: str) -> None:
         """A shared list can carry its author's My setup answers: offer them, once per list."""
@@ -307,7 +427,11 @@ class ListMixin:
 
     def _listed_mods(self) -> set:
         """(game, mod id) of every mod in the list, including ones added but not looked up yet."""
-        entries, _ = parse_list(self.list_text.get("1.0", "end-1c"), self.settings.game)
+        text = self.list_text.get("1.0", "end-1c")
+        kept = getattr(self, "_listed_in", None)
+        if kept is None or kept[0] != (text, self.settings.game):   # asked for each mod you click
+            kept = self._listed_in = ((text, self.settings.game), parse_list(text, self.settings.game)[0])
+        entries = kept[1]
         return {(e.game, e.mod_id) for e in entries} | {(p.entry.game, p.entry.mod_id) for p in self.plans}
 
     def add_requirement_to_list(self, url: str, needed_by: str) -> bool:
@@ -318,6 +442,16 @@ class ListMixin:
             self._pending_lookup = True
             log.info("Added requirement %s (needed by %s)", url, needed_by)
         return bool(added)
+
+    def _add_required(self, missing: list) -> int:
+        """Add these required mods to the list, all at once. Returns how many were added."""
+        added = self.add_to_list([(m.link, f"required by {', '.join(m.needed_by)[:80]}") for m in missing],
+                                 "# Added requirements")
+        if added:
+            self.declined.update(m.link for m in missing)
+            self._pending_lookup = True
+            log.info("Added %d required mod(s) to the list: %s", added, ", ".join(m.requirement.name for m in missing))
+        return added
 
     def add_to_list(self, items: list, header: str) -> int:
         """Add mods (url, comment) to the end of the list under ``header``; ones already in
@@ -331,15 +465,20 @@ class ListMixin:
                 new.append((url, comment))
         if not new:
             return 0
-        body = self.list_text.get("1.0", "end-1c").rstrip("\n")
+        body = self.list_text.get("1.0", "end-1c")
+        in_step = self._list_was_saved and self._list_is_saved() and not self._odd_file(self.list_path)
+        lines = [f"{url}    # {comment}" if comment else url for url, comment in new]
+        gap = 1
         if header not in body:
-            body += f"\n\n{header}"
-        for url, comment in new:
-            body += f"\n{url}    # {comment}" if comment else f"\n{url}"
-        self.list_text.delete("1.0", "end")
-        self.list_text.insert("1.0", body + "\n")
+            lines.insert(0, header)
+            gap = 2
+        ends = len(body) - len(body.rstrip("\n"))
+        # Only the new lines go in, as one step: Ctrl+Z takes back just these.
+        self.list_text.edit_separator()
+        self.list_text.insert("end-1c", "\n" * (max(0, gap - ends) if body.strip() else 0) + "\n".join(lines) + "\n")
+        self.list_text.edit_separator()
         self.list_text.see("end")
-        if self.list_path and getattr(self, "_list_was_saved", False):
+        if in_step:         # the file had what the window had: it still does
             try:
                 self.list_path.write_text(self.list_text.get("1.0", "end-1c"), encoding="utf-8")
             except OSError:
@@ -355,7 +494,7 @@ class ListMixin:
             self._pending_lookup = False
 
             def go():
-                if self.busy:  # downloads or another lookup: wait for them
+                if self._in_the_way():  # downloads, another lookup, an open window: wait for them
                     self.root.after(3000, go)
                 elif not self.lookup() and getattr(self, "_run_stage", ""):
                     # (a Run never waits on a lookup that didn't start: it ends and says why)
@@ -384,14 +523,10 @@ class ListMixin:
         # My setup: mods your mods require are added by themselves (optional ones never are).
         from ..engine import requirements_to_add
         auto, new = requirements_to_add(new, bool(setup is not None and setup.add_required), setup)
-        added = 0
-        for m in auto:
-            added += bool(self.add_requirement_to_list(m.link, ", ".join(m.needed_by)))
+        added = self._add_required(auto)
         if added and running_now(self):
             self._run_notes.append(("required mods added to your list", [m.requirement.name for m in auto]))
         if added:
-            log.info("Added %d required mod(s) to the list: %s", added,
-                     ", ".join(m.requirement.name for m in auto))
             self.status_var.set(f"Added {added} mod(s) your mods require "
                                 f"({', '.join(m.requirement.name for m in auto[:3])}"
                                 f"{'...' if len(auto) > 3 else ''}) - looking them up.")
@@ -400,8 +535,7 @@ class ListMixin:
             dlg = RequirementsDialog(self.root, new)
             dlg.wait_window()
             self.declined.update(m.link for m in new)  # don't ask about these again
-            for m in dlg.chosen:
-                self.add_requirement_to_list(m.link, ", ".join(m.needed_by))
+            self._add_required(dlg.chosen)
         elif new:
             self._run_notes.append(("not added (optional, one of several, not for your setup, another site, or DLC)",
                                     [f"{m.requirement.name} - for {', '.join(m.needed_by)[:60]}" for m in new]))

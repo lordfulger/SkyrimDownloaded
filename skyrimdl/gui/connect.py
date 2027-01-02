@@ -94,9 +94,13 @@ class ConnectMixin:
                     "replaced, so changes you made inside its folder are lost." if again else ""), parent=window):
             return
         ticked = 0
+        now = {p.entry.key: p for p in self.plans}      # a lookup since the scan made new ones
         for r in patches:
-            if r.file_id not in r.plan.selected:
-                compat.tick_patch(r.plan, r.file_id)
+            plan = now.get(r.plan.entry.key)
+            if plan is not None and r.file_id not in plan.selected and plan.option(r.file_id) is not None:
+                compat.tick_patch(plan, r.file_id)
+                plan.chosen_by_user = True              # you asked for it: the next lookup keeps it
+                self.__dict__.setdefault("patch_declined", set()).discard(self._patch_key(plan, r.file_id))
                 ticked += 1
         if ticked:
             self._fill_tree()
@@ -163,6 +167,8 @@ class ConnectMixin:
             self._tell("Mod Organizer 2", str(err), error=True)
             return False
         jobs = jobs_for(self.plans)
+        if self._login_needed(jobs):
+            return False
         redo = self._redo_now()
         redo.update({fid: time.time() for fid in again})
         self.redo = redo
@@ -239,7 +245,7 @@ class ConnectDialog(tk.Toplevel):
         self.head.configure(text=self.verdict(report) + ".")
         note = f"{_mods(report.mods)} of your list are installed in MO2; looked in {report.read:,} of their downloads."
         if report.unread:
-            note += f" {report.unread:,} aren't in the downloads folder any more, so their installers couldn't be read."
+            note += f" {report.unread:,} aren't in the downloads folder any more or can't be read, so their installers weren't looked at."
         if not checked:
             note += " Nexus couldn't be asked what the mods require."
         if report.count("install") > 20:

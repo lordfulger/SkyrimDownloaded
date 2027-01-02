@@ -254,7 +254,9 @@ class ReadyDialog(tk.Toplevel):
     def pick_file(self) -> None:
         picked = self.selected()
         plan = self.app.plan_of_mod(picked[0].mod_id) if picked else None
-        if plan:
+        if plan and self.app.busy_with_list("picking another file"):
+            self.say("Wait until the current job is done (or press Stop) before picking another file.")
+        elif plan:
             self.app.walk_choices([plan], review=True)
 
     def open_page(self) -> None:

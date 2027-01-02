@@ -13,6 +13,9 @@ class DownloadMixin:
         if not self.plans:
             self._tell("SkyrimDownloaded", "Look up the mods in your list first.")
             return
+        if self.client is None:
+            self._tell("SkyrimDownloaded", "Log in to Nexus first (step 1).", error=True)
+            return
         waiting = [p for p in self.plans if p.needs_choice and not p.error]
         if waiting and not self._ask(
                 "options", "Options not chosen",
@@ -54,17 +57,34 @@ class DownloadMixin:
                     "and each shows as done here when it arrives.", box=messagebox.askokcancel):
                 return
         self._save_settings()
-        if self._list_is_saved():
-            try:
-                save_choices(choices_path(self.list_path), self.plans)
-            except OSError:
-                pass
+        self._keep_choices(everything=True)
         self.jobs = jobs_for(self.plans)
         if not self.jobs:
             self._tell("SkyrimDownloaded", "No files ticked.", error=True)
             return
+        if target.name != "Mod Organizer 2":
+            return self._start_these(target, {})
+        # What is installed already? That is read from each mod's folder: off the window's thread.
+        self.status_var.set("Reading what is installed in MO2\u2026")
+        cancel, jobs = self.new_operation(), self.jobs
+
+        def look():
+            self.events.put(("installed", (target, self._installed_in_mo2(target), jobs, cancel)))
+        self._background(look)
+        return True
+
+    def _installed_read(self, target, installed, jobs, cancel) -> None:
+        """start(), once it's known what MO2 has."""
+        if cancel.is_set() or jobs is not self.jobs:
+            return
+        if not self._start_these(target, installed):
+            self.status_var.set("Not started.")
+            if self._run_stage:
+                self._run_end(self._run_problem)
+
+    def _start_these(self, target, installed: dict) -> bool | None:
+        """Download self.jobs, without the ones that are installed. True when it started."""
         # Already installed in MO2 (the same file)? Don't get it again.
-        installed = self._installed_in_mo2(target)
         have = [j for j in self.jobs if (j.plan.entry.mod_id, j.option.file_id) in installed.get("files", {})]
         if have and self._ask(
                 "installed", "Already installed",
@@ -73,12 +93,13 @@ class DownloadMixin:
             if self._run_stage:
                 self._run_notes.append(("already installed in MO2, not downloaded again",
                                         [j.label for j in have]))
-            self.jobs = [j for j in self.jobs if j not in have]
+            skip = {id(j) for j in have}
+            self.jobs = [j for j in self.jobs if id(j) not in skip]
             if not self.jobs:
                 self._tell("SkyrimDownloaded", "Everything ticked is already installed.")
                 return
         # Room on the drives?
-        short = [sp for sp in self._space_for(target, self.jobs) if not sp.enough]
+        short = [sp for sp in self._space_for(target, self.jobs, have=installed) if not sp.enough]
         if short and not self._ask(
                 "space", "Not enough disk space",
                 "Not enough disk space.\n" +
@@ -91,7 +112,7 @@ class DownloadMixin:
         total = sum(j.option.approx_bytes or 0 for j in self.jobs) or 1
         self.progress.configure(maximum=total, value=0)
         self.new_operation()
-        self._run_as = None
+        self._run_as = self._update_left = None     # not an update (one that broke off could be left here)
         runner = self._runner(target, self.install_var.get())
         jobs = self.jobs
         if runner.install:
@@ -148,8 +169,9 @@ class DownloadMixin:
             log.exception("reading MO2's installed mods")
             return {}
 
-    def _space_for(self, target, jobs, install: bool | None = None) -> list:
-        """Disk space for these downloads (and for installing them, with MO2)."""
+    def _space_for(self, target, jobs, install: bool | None = None, have: dict | None = None) -> list:
+        """Disk space for these downloads (and for installing them, with MO2). ``have``: what is
+        installed, when that was read just now."""
         from .. import listcheck, oldfiles
         try:
             downloads = target.downloads_dir()
@@ -157,7 +179,7 @@ class DownloadMixin:
             downloads = None
         install = self.install_var.get() if install is None else install
         mods = target.mods_dir() if hasattr(target, "mods_dir") and install else None
-        have = self._installed_in_mo2(target) if mods else {}
+        have = {} if not mods else self._installed_in_mo2(target) if have is None else have
         done = {id(j.option) for j in jobs if have and oldfiles.is_installed(target, j.plan, j.option.file_id, have)}
 
         class _Plan:  # just the files of these jobs
@@ -170,11 +192,10 @@ class DownloadMixin:
                                       already=lambda o: bool(target.existing(o)), installed=lambda o: id(o) in done)
 
     def _map_job_rows(self) -> None:
+        rows = {(id(plan), fid): row for row, (plan, fid) in self._row_option.items()}
+        at = ((id(job), rows.get((id(job.plan), job.option.file_id))) for job in self.jobs)
         self._job_rows.clear()
-        for row, (plan, fid) in self._row_option.items():
-            for job in self.jobs:
-                if job.plan is plan and job.option.file_id == fid:
-                    self._job_rows[id(job)] = row
+        self._job_rows.update((job, row) for job, row in at if row)
 
     def install_now(self) -> None:
         """Install mods: MO2 installs the list's files that are already downloaded, in the
@@ -196,6 +217,8 @@ class DownloadMixin:
         if not self._mo2_addon_ready(target):
             return
         jobs = jobs_for(self.plans)
+        if self._login_needed(jobs):
+            return
         here = sum(1 for job in jobs if target.existing(job.option))
         if not here:
             self._tell("Install mods", "None of your list's files are in MO2's downloads folder yet: "
@@ -255,10 +278,23 @@ class DownloadMixin:
                 self.mo2_label.pack(side="bottom", fill="x", after=self.go_row, padx=10, pady=(0, 2))
             else:
                 self.mo2_label.pack_forget()
-        if text.startswith("MO2 isn't installing") and getattr(self, "_mo2_warned", None) != plan_id:
+        if text.startswith("MO2 isn't installing") and getattr(self, "_mo2_warned", None) != plan_id \
+                and not self._run_stage:    # (a Run isn't held up: it's said when that is over)
             self._mo2_warned = plan_id      # once for each download run
-            messagebox.showwarning("Install in MO2", text + ".\n\nThe downloads carry on meanwhile; "
-                                   "MO2 installs what has arrived once it's back.", parent=self._parent())
+            self._later(lambda: messagebox.showwarning(
+                "Install in MO2", text + ".\n\nThe downloads carry on meanwhile; "
+                "MO2 installs what has arrived once it's back.", parent=self._parent()))
+
+    def _login_needed(self, jobs) -> bool:
+        """True (and says so) when MO2's separators can't be worked out without Nexus: a mod in a
+        category the app doesn't know, and nobody logged in."""
+        from .. import separators
+        if self.client is not None or not self.separators_var.get() or all(
+                j.plan.entry.section or not j.plan.mod or separators.known(j.plan.mod.category_id) for j in jobs):
+            return False
+        self._tell("Install mods", "Log in to Nexus first (step 1): it says which separator some of your mods go "
+                   "under. Or switch off Organize under separators in step 2.", error=True)
+        return True
 
     def _mo2_addon_ready(self, target) -> bool:
         """Installing in MO2 needs the SkyrimDownloaded add-on: offer to add it."""
@@ -307,20 +343,31 @@ class DownloadMixin:
                 self.tree.item(row, tags=("done",))
             elif job.state == FAILED:
                 self.tree.item(row, tags=("error",))
-        done_bytes = sum(min(j.done_bytes, j.total_bytes or j.done_bytes) for j in self.jobs
-                         if j.state in (WORKING, DONE, SKIPPED, STOPPED))
-        done_bytes += sum(j.option.approx_bytes or 0 for j in self.jobs if j.state == SENT)
+        done_bytes = finished = speed = left = 0
+        for j in self.jobs:             # once through: this runs for every bit of progress
+            state = j.state
+            if state in (WORKING, QUEUED):
+                left += max(0, (j.total_bytes or 0) - j.done_bytes)
+            else:
+                finished += 1
+            if state == WORKING:
+                speed += j.speed
+            if state == SENT:
+                done_bytes += j.option.approx_bytes or 0
+            elif state != QUEUED and state != FAILED:
+                done_bytes += min(j.done_bytes, j.total_bytes or j.done_bytes)
         self.progress.configure(value=done_bytes)
-        finished = sum(1 for j in self.jobs if j.state in (DONE, SENT, SKIPPED, FAILED, STOPPED))
         status = f"{finished} of {len(self.jobs)} files"
-        speed = sum(j.speed for j in self.jobs if j.state == WORKING)
         if speed:
-            left = sum(max(0, (j.total_bytes or 0) - j.done_bytes) for j in self.jobs
-                       if j.state in (WORKING, QUEUED))
             status += f" \u00b7 {human_size(speed)}/s \u00b7 about {human_time(left / speed)} left"
         self.status_var.set(status)
 
     def _finished(self, jobs: list[Job]) -> None:
+        if jobs is self._run_over:
+            self._run_over = None
+            self._refresh_jobs({id(j) for j in jobs})
+            self.status_var.set("Stopped. Run carries on where it left off.")
+            return
         if self._run_finished(jobs):     # a Run (Automatic): retried once, then its report
             return
         if self._update_finished(jobs):

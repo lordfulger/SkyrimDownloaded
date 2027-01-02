@@ -619,9 +619,8 @@ class ChoiceDialog(tk.Toplevel):
         leaving only mods with nothing ticked."""
         waiting = [p for p in self.plans[self.index:] + self.later if p.needs_choice]
         waiting = list({id(p): p for p in waiting}.values())
-        if set(self._ticked()) != set(self.plan.selected):
-            self.plan.selected = self._ticked()
-        ok = [p for p in waiting if p.selected]
+        changed = set(self._ticked()) != set(self.plan.selected)
+        ok = [p for p in waiting if (self._ticked() if p is self.plan else p.selected)]
         if not ok:
             self.sub.set("Nothing to accept: the mods left have nothing ticked.")
             return
@@ -632,13 +631,17 @@ class ChoiceDialog(tk.Toplevel):
                 + (f"\n\n{len(waiting) - len(ok)} with nothing ticked stay waiting." if len(waiting) > len(ok) else ""),
                 parent=self):
             return
+        if changed:             # what you changed on screen is your choice, like with Next
+            self.commit()
         for p in ok:
+            if not p.needs_choice:
+                continue
             p.needs_choice = False
             p.chosen_by_user = True
             if not p.reason.startswith("accepted"):
                 p.reason = "accepted the ticked files"
-            if p in self.later:
-                self.later.remove(p)
+        accepted = {id(p) for p in ok}
+        self.later = [p for p in self.later if id(p) not in accepted]
         self.autoscroll.stop()
         self.grab_release()
         self.destroy()
@@ -716,6 +719,69 @@ class ChoiceDialog(tk.Toplevel):
         self.destroy()
 
 
+class TickList(ttk.Frame):
+    """Rows with a box to tick, in a list that scrolls. (A window full of check boxes ends at 32,767
+    pixels, about 1,200 of them: with thousands of mods the rest couldn't be reached.)"""
+
+    def __init__(self, master, columns: tuple, url=None):
+        super().__init__(master)
+        self.vars: list[tuple[tk.BooleanVar, object]] = []
+        self._var: dict[str, tk.BooleanVar] = {}
+        self._more: dict[str, tuple[str, str]] = {}     # row -> (all of its text, its page)
+        self.tree = ttk.Treeview(self, columns=("get",) + tuple(key for key, _, _ in columns), selectmode="browse")
+        self.tree.heading("#0", text="Mod", anchor="w")
+        self.tree.column("#0", width=260)
+        self.tree.heading("get", text="Get")
+        self.tree.column("get", width=44, stretch=False, anchor="center")
+        for key, title, width in columns:
+            self.tree.heading(key, text=title, anchor="w")
+            self.tree.column(key, width=width)
+        self.about = ttk.Label(self, style="Muted.TLabel", wraplength=740, justify="left")
+        self.about.pack(side="bottom", anchor="w", pady=(6, 0))
+        sb = ttk.Scrollbar(self, orient="vertical", command=self.tree.yview)
+        self.tree.configure(yscrollcommand=sb.set)
+        sb.pack(side="right", fill="y")
+        self.tree.pack(side="left", fill="both", expand=True)
+        AutoScroll(self.tree)
+        self.tree.bind("<ButtonRelease-1>", self._click)
+        self.tree.bind("<space>", lambda e: self.toggle(self.tree.focus()) or "break")
+        self.tree.bind("<Double-1>", self._open)
+        self.tree.bind("<<TreeviewSelect>>", lambda e: self.about.configure(
+            text=self._more.get(self.tree.focus(), ("",))[0]))
+
+    def section(self, title: str, about: str) -> None:
+        self.tree.insert("", "end", text=title, values=("", about), tags=("section",))
+
+    def add(self, name: str, values: tuple, item=None, ticked: bool | None = None, about: str = "", url: str = "",
+            tags: tuple = ()) -> str:
+        """``ticked`` None: a row without a box."""
+        row = self.tree.insert("", "end", text=name, tags=tags,
+                               values=("" if ticked is None else ON if ticked else OFF,) + values)
+        self._more[row] = (about, url)
+        if ticked is not None:
+            self._var[row] = tk.BooleanVar(self, value=ticked)
+            self.vars.append((self._var[row], item))
+        return row
+
+    def toggle(self, row: str) -> None:
+        var = self._var.get(row)
+        if var is not None:
+            var.set(not var.get())
+            self.tree.set(row, "get", ON if var.get() else OFF)
+
+    def _click(self, event) -> None:
+        if self.tree.identify_column(event.x) == "#1":
+            self.toggle(self.tree.identify_row(event.y))
+
+    def _open(self, event) -> None:
+        url = self._more.get(self.tree.identify_row(event.y), ("", ""))[1]
+        if url and self.tree.identify_column(event.x) != "#1":
+            webbrowser.open(url)
+
+    def chosen(self) -> list:
+        return [item for var, item in self.vars if var.get()]
+
+
 class RequirementsDialog(tk.Toplevel):
     """Mods your list requires but doesn't have: a link to each, tick the ones to add."""
 
@@ -732,58 +798,33 @@ class RequirementsDialog(tk.Toplevel):
         head = (f"{len(addable)} mod(s) your mods require but your list doesn't have" if addable
                 else "Your mods require these too")
         ttk.Label(self, text=head, style="Title.TLabel").pack(anchor="w", padx=12, pady=(12, 0))
-        ttk.Label(self, text="Click a name to open its Nexus page. Ticked mods are added to your list and "
-                             "looked up.", style="Muted.TLabel").pack(anchor="w", padx=12)
-        body = ttk.Frame(self)
-        body.pack(fill="both", expand=True, padx=12, pady=8)
-        canvas = tk.Canvas(body, highlightthickness=0, yscrollincrement=18)
-        sb = ttk.Scrollbar(body, orient="vertical", command=canvas.yview)
-        inner = ttk.Frame(canvas)
-        inner.bind("<Configure>", lambda e: canvas.configure(scrollregion=canvas.bbox("all")))
-        canvas.create_window((0, 0), window=inner, anchor="nw")
-        canvas.configure(yscrollcommand=sb.set)
-        canvas.pack(side="left", fill="both", expand=True)
-        sb.pack(side="right", fill="y")
-        self.vars = []
-
-        def section(title):
-            ttk.Label(inner, text=title, font=("TkDefaultFont", 10, "bold")).pack(anchor="w", pady=(8, 2))
+        ttk.Label(self, text="Ticked mods are added to your list and looked up: click a box to change it. Double-click "
+                             "a name to open its page.", style="Muted.TLabel").pack(anchor="w", padx=12)
+        rows = TickList(self, (("why", "Why", 240), ("notes", "The author's note", 240)))
 
         def row(m, ticked: bool | None):
-            line = ttk.Frame(inner)
-            line.pack(anchor="w", fill="x", pady=1)
-            if ticked is not None:
-                var = tk.BooleanVar(value=ticked)
-                ttk.Checkbutton(line, variable=var).pack(side="left")
-                self.vars.append((var, m))
-            else:
-                ttk.Label(line, text="\u25c6" if m.requirement.dlc else "\u2192").pack(side="left", padx=(4, 0))
-            if m.link and not m.link.startswith("dlc:"):
-                link_label(line, m.requirement.name, m.link).pack(side="left", padx=4)
-            else:
-                ttk.Label(line, text=m.requirement.name).pack(side="left", padx=4)
-            optional = compat.optional_note(m.requirement.notes)
-            ttk.Label(line, text=("optional for " if optional else "required by ") + ", ".join(m.needed_by)[:90],
-                      style="Muted.TLabel").pack(side="left")
-            if m.requirement.notes:
-                ttk.Label(inner, text=m.requirement.notes, style="Muted.TLabel", wraplength=740).pack(anchor="w", padx=30)
+            why = ("optional for " if compat.optional_note(m.requirement.notes) else "required by ") + ", ".join(m.needed_by)
+            notes = " ".join((m.requirement.notes or "").split())
+            rows.add(m.requirement.name, (why[:120], notes), m, ticked,
+                     about=f"{m.requirement.name}: {why[:300]}." + (f" {notes}" if notes else ""),
+                     url=m.link if m.link and not m.link.startswith("dlc:") else "")
 
         if addable:
-            section("On Nexus - tick to add to your list (optional ones aren't ticked)")
+            rows.section("On Nexus", "optional ones aren't ticked")
             for m in addable:
                 row(m, not compat.optional_note(m.requirement.notes))
         if outside:
-            section("Not on Nexus - get these yourself")
+            rows.section("Not on Nexus", "get these yourself")
             for m in outside:
                 row(m, None)
         if dlc:
-            section("Game content (DLC / Creations) - make sure you have it")
+            rows.section("Game content", "DLC / Creations: make sure you have it")
             for m in dlc:
                 row(m, None)
-        wheel_scroll(canvas, inner)
-        AutoScroll(canvas, also=tuple(inner.winfo_children()))
+        self.rows, self.vars = rows, rows.vars
         btns = ttk.Frame(self)
-        btns.pack(fill="x", padx=12, pady=(0, 12))
+        btns.pack(side="bottom", fill="x", padx=12, pady=(0, 12))
+        rows.pack(fill="both", expand=True, padx=12, pady=8)
         ttk.Button(btns, text="Not now" if addable else "OK", command=self.destroy).pack(side="right")
         if addable:
             ttk.Button(btns, text="Add ticked to list \u25b6", style="Accent.TButton",
@@ -792,7 +833,7 @@ class RequirementsDialog(tk.Toplevel):
             master._theme.paint(self)
 
     def _add(self) -> None:
-        self.chosen = [m for var, m in self.vars if var.get()]
+        self.chosen = self.rows.chosen()
         self.destroy()
 
 
@@ -813,30 +854,18 @@ class UpdatesDialog(tk.Toplevel):
         ttk.Label(self, text=head, style="Title.TLabel").pack(
             anchor="w", padx=12, pady=(12, 0))
         ttk.Label(self, text="Tick the ones to switch to; Start downloads then gets them. Files with no "
-                             "replacement are listed so you can check the mod's page.",
+                             "replacement are listed so you can check the mod's page (double-click).",
                   style="Muted.TLabel", wraplength=780).pack(anchor="w", padx=12)
-        body = ttk.Frame(self)
-        body.pack(fill="both", expand=True, padx=12, pady=8)
-        canvas = tk.Canvas(body, highlightthickness=0, yscrollincrement=18)
-        sb = ttk.Scrollbar(body, orient="vertical", command=canvas.yview)
-        inner = ttk.Frame(canvas)
-        inner.bind("<Configure>", lambda e: canvas.configure(scrollregion=canvas.bbox("all")))
-        canvas.create_window((0, 0), window=inner, anchor="nw")
-        canvas.configure(yscrollcommand=sb.set)
-        canvas.pack(side="left", fill="both", expand=True)
-        sb.pack(side="right", fill="y")
-        self.vars = []
+        rows = TickList(self, (("what", "Newer file", 480),))
         for u in found:
-            if u.new is not None:
-                var = tk.BooleanVar(value=not u.unfit)      # for another game version: not by itself
-                ttk.Checkbutton(inner, text=u.label, variable=var).pack(anchor="w", pady=1)
-                self.vars.append((var, u))
-            else:
-                ttk.Label(inner, text="⚠ " + u.label, style="Warn.TLabel").pack(anchor="w", pady=1)
-        wheel_scroll(canvas, inner)
-        AutoScroll(canvas, also=tuple(inner.winfo_children()))
+            new = u.new is not None
+            rows.add(u.plan.title, (u.label[len(u.plan.title) + 2:],), u,
+                     (not u.unfit) if new else None,        # for another game version: not by itself
+                     about=u.label, url=u.plan.entry.page_url + "?tab=files", tags=() if new else ("error",))
+        self.rows, self.vars = rows, rows.vars
         btns = ttk.Frame(self)
-        btns.pack(fill="x", padx=12, pady=(0, 12))
+        btns.pack(side="bottom", fill="x", padx=12, pady=(0, 12))
+        rows.pack(fill="both", expand=True, padx=12, pady=8)
         ttk.Button(btns, text="Close", command=self.destroy).pack(side="right")
         if self.vars:
             ttk.Button(btns, text="Use the newer files", style="Accent.TButton",
@@ -845,7 +874,7 @@ class UpdatesDialog(tk.Toplevel):
             master._theme.paint(self)
 
     def _use(self) -> None:
-        self.chosen = [u for var, u in self.vars if var.get()]
+        self.chosen = self.rows.chosen()
         self.destroy()
 
 

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from .common import *  # noqa: F401,F403
 from .dialogs import ChoiceDialog, CompatDialog, UpdatesDialog
+from .updating import MONTH, files_known_lately
 
 
 class ToolsMixin:
@@ -74,7 +75,7 @@ class ToolsMixin:
                 "textured": listcheck.textured_mods(plans),
                 "installed": installed,
                 "exact": exact,
-                "space": self._space_for(target, jobs_for(plans), install) if target else [],
+                "space": self._space_for(target, jobs_for(plans), install, installed) if target else [],
             }
             cache.flush()
             self.events.put(("listcheck", result))
@@ -158,24 +159,36 @@ class ToolsMixin:
         if not path:
             return
         try:
-            text = Path(path).read_text(encoding="utf-8", errors="replace")
-        except OSError as err:
-            messagebox.showerror("Crash log", f"Couldn't read it: {err}", parent=self._parent())
-            return
-        crash = crashlog.parse(text)
-        mo2_files, mo2_ids = {}, {}
-        try:
             target = make_target("mo2", self.settings.game,
                                  **{k: v.get().strip() for k, v in self.path_vars.items()})
-            mods_dir = target.mods_dir()
+            mods_dir, instance = target.mods_dir(), target.instance_dir
         except ManagerError:
-            mods_dir = None
-        if mods_dir and mods_dir.is_dir():
-            mo2_files = crashlog.index_mo2(mods_dir, target.instance_dir)
-            mo2_ids = crashlog.mo2_mod_ids(mods_dir, [mo2_files[n.name.lower()] for n in crash.named
-                                                      if n.name.lower() in mo2_files])
-        crashlog.match(crash, self.plans, mo2_files, mo2_ids,
-                       crashlog.preview_index(self.plans, nexuscache.shared()))
+            mods_dir = instance = None
+        plans = list(self.plans)
+        self.status_var.set("Reading the crash log and what is in your mods\u2026")
+
+        def work():     # (looks through every mod's folder)
+            try:
+                crash = crashlog.parse(Path(path).read_text(encoding="utf-8", errors="replace"))
+                mo2_files, mo2_ids = {}, {}
+                if mods_dir and mods_dir.is_dir():
+                    mo2_files = crashlog.index_mo2(mods_dir, instance)
+                    mo2_ids = crashlog.mo2_mod_ids(mods_dir, [mo2_files[n.name.lower()] for n in crash.named
+                                                              if n.name.lower() in mo2_files])
+                crashlog.match(crash, plans, mo2_files, mo2_ids, crashlog.preview_index(plans, nexuscache.shared()))
+            except Exception as err:
+                log.exception("reading a crash log")
+                self.events.put(("crash-log", (None, path, str(err))))
+                return
+            self.events.put(("crash-log", (crash, path, "")))
+        self._background(work)
+
+    def _crash_log_read(self, crash, path, error: str) -> None:
+        if crash is None:
+            self.status_var.set("The crash log couldn't be read.")
+            messagebox.showerror("Crash log", f"Couldn't read it: {error}", parent=self._parent())
+            return
+        self.status_var.set(f"Read {Path(path).name}.")
         from .dialogs import CrashDialog
         CrashDialog(self.root, crash, Path(path))
 
@@ -201,8 +214,9 @@ class ToolsMixin:
         if not self._requests_ok(2 * len(todo), f"Checking {len(todo)} mods for updates"):
             return
         self.status_var.set("Checking Nexus for newer files…")
-        self._checked_for_updates = list(todo)
-        self.new_operation()
+        # A mod that was checked has a new list of files: the others keep their mark.
+        self._checked_for_updates = [(p, p.options) for p in todo]
+        self._update_cancel = self.new_operation()
 
         def work():
             found, errors = updates.check_updates(
@@ -215,15 +229,16 @@ class ToolsMixin:
 
     def daily_mod_check(self, force: bool = False) -> None:
         s = self.settings
+        newer = set(s.newer_mod_ids or [])
         for p in self.plans:  # marks from today's check, kept across restarts
-            p.newer_files = p.newer_files or p.entry.mod_id in set(s.newer_mod_ids or [])
+            p.newer_files = p.newer_files or p.entry.mod_id in newer
         if not force and (not s.check_mod_updates or time.time() - s.last_mod_update_check < 20 * 3600):
             if any(p.newer_files for p in self.plans):
                 self._fill_tree()
             return
         if self.client is None or not self.plans or self.busy:
             if not force:
-                self.root.after(10 * 60 * 1000, self.daily_mod_check)  # try again in 10 minutes
+                self._daily_later()
             return
         days = (time.time() - s.last_mod_update_check) / 86400
         period = "1d" if days <= 1.2 else "1w" if days <= 7 else "1m"
@@ -234,13 +249,27 @@ class ToolsMixin:
                 updated = client.updated_mods(game, period)
             except NexusError as err:
                 log.warning("Daily update check: %s", err)
+                self.events.put(("mod-updates", (None, period)))
                 return
             self.events.put(("mod-updates", (updates.newer_on_nexus(plans, updated), period)))
         threading.Thread(target=work, daemon=True).start()
 
+    def _daily_later(self) -> None:
+        """Try again in 10 minutes."""
+        if getattr(self, "_daily_job", None):
+            self.root.after_cancel(self._daily_job)
+        self._daily_job = self.root.after(10 * 60 * 1000, self.daily_mod_check)
+
     def _daily_done(self, newer, period) -> None:
+        if newer is None:       # Nexus didn't answer
+            self._daily_later()
+            return
         s = self.settings
-        s.last_mod_update_check = time.time()
+        # After a longer gap this answer (a month back at most) doesn't cover the mods looked up
+        # before that: then the gap stays on record, and Update mods asks about those.
+        if time.time() - s.last_mod_update_check < MONTH or all(
+                files_known_lately(p) for p in self.plans if p.mod and not p.error and not p.skipped):
+            s.last_mod_update_check = time.time()
         s.newer_mod_ids = sorted({p.entry.mod_id for p in self.plans if p.newer_files})
         self._save_settings()
         if newer:
@@ -256,18 +285,27 @@ class ToolsMixin:
             self.daily_mod_check()
 
     def _updates_done(self, found, errors) -> None:
-        for p in getattr(self, "_checked_for_updates", []):
+        asked = getattr(self, "_checked_for_updates", [])
+        done = [p for p, files in asked if p.options is not files]
+        for p in done:
             p.newer_files = False
         self.settings.newer_mod_ids = sorted({p.entry.mod_id for p in self.plans if p.newer_files})
         self._fill_tree()
         if not found:
+            if self._update_cancel.is_set() and errors:
+                self.status_var.set(f"Stopped: {len(done)} of {len(asked)} mods checked, no updates so far.")
+                return
             msg = "Everything you picked is up to date."
             if errors:
-                msg += "\n\nCouldn't check:\n" + "\n".join(errors[:10])
-            self.status_var.set("No updates.")
+                msg = (f"No updates for the {len(done)} mod(s) that could be checked." if done else
+                       "Nexus couldn't be asked about updates.")
+                msg += f"\n\nCouldn't check {len(errors)}:\n" + "\n".join(errors[:10]) \
+                    + (f"\n...and {len(errors) - 10} more" if len(errors) > 10 else "")
+            self.status_var.set(f"No updates; {len(errors)} mod(s) couldn't be checked." if errors else "No updates.")
             messagebox.showinfo("Updates", msg, parent=self._parent())
             return
-        self.status_var.set(f"{len(found)} update(s) found.")
+        self.status_var.set(f"{len(found)} update(s) found"
+                            + (f"; {len(errors)} mod(s) couldn't be checked." if errors else "."))
         dlg = UpdatesDialog(self.root, found)
         dlg.wait_window()
         if dlg.chosen:

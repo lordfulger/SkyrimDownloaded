@@ -33,11 +33,21 @@ class App(UpdatingMixin, AccountMixin, ManagerMixin, PersistMixin, ListMixin, Pl
         self.events: queue.Queue = queue.Queue()
         self.cancel = threading.Event()
         self.busy = False
+        self._stopped = False           # Stop was pressed for what is running now
         self._job_rows: dict[int, str] = {}
         self._row_option: dict[str, tuple[ModPlan, int]] = {}
         self._row_plan: dict[str, ModPlan] = {}
         self.declined: set[str] = set()     # requirement links already offered
         self._list_was_saved = False
+        # The list file the looked-up mods belong to: their picks are kept beside it. And whether
+        # the list in the window is still theirs (it isn't once another one was opened).
+        self._plans_file: Path | None = None
+        self._plans_here = True
+        self._picks_kept: dict | None = None    # the picks as last saved beside it
+        self._undo = None                       # what the last bulk action changed
+        self._deciding: list = []               # picks being worked out off the window's thread
+        self._lookup_key: str | None = None     # the game version and setup the lookup picks for
+        self._lookup_fresh = False
 
         root.title(f"SkyrimDownloaded {__version__}")
         height = max(640, min(940, root.winfo_screenheight() - 90))
@@ -80,9 +90,12 @@ class App(UpdatingMixin, AccountMixin, ManagerMixin, PersistMixin, ListMixin, Pl
         acct.pack(fill="x", **pad)
         top_row = ttk.Frame(acct)
         top_row.pack(fill="x", padx=6, pady=(6, 2))
-        self.nexus_btn = ttk.Button(top_row, text="Log in with Nexus", style="Accent.TButton",
-                                    command=self.nexus_login)
+        self.nexus_btn = ttk.Button(top_row, width=17, command=self._login_pressed)     # (one width for all it says)
         self.nexus_btn.pack(side="left")
+        self.account_menu = tk.Menu(self.nexus_btn, tearoff=False)      # under it once you're connected
+        self.account_menu.add_command(label="Log in with another account", command=self.nexus_login)
+        self.account_menu.add_command(label="Log out", command=self.logout)
+        self._show_login()
         self.account_var = tk.StringVar(value="Not logged in")
         ttk.Label(top_row, textvariable=self.account_var).pack(side="left", padx=10)
         self.requests_var = tk.StringVar(value="")
@@ -486,6 +499,7 @@ class App(UpdatingMixin, AccountMixin, ManagerMixin, PersistMixin, ListMixin, Pl
         return "break"
 
     def stop_all(self) -> None:
+        self._stopped = True
         for event in getattr(self, "_cancels", []) + [self.cancel]:
             event.set()
 
@@ -501,8 +515,11 @@ class App(UpdatingMixin, AccountMixin, ManagerMixin, PersistMixin, ListMixin, Pl
     def _set_busy(self, busy: bool) -> None:
         self._busy_count = max(0, getattr(self, "_busy_count", 0) + (1 if busy else -1))
         busy = self._busy_count > 0
-        if not busy and self.cancel.is_set():
+        if not busy and self._stopped:
+            self._stopped = False
             self.status_var.set("Stopped. Start again to carry on where it left off.")
+            if self.client is not None:     # what you stopped is over: new requests may go out again
+                self.client.cancel = None
         self.busy = busy
         state = "disabled" if busy else "normal"
         self.lookup_btn.configure(state=state)
@@ -594,6 +611,7 @@ class App(UpdatingMixin, AccountMixin, ManagerMixin, PersistMixin, ListMixin, Pl
                 parent=self._parent()):
             return
         self.update_btn.configure(state="disabled")
+        cancel = self.new_operation()
 
         def progress(done, total):
             if total:
@@ -602,11 +620,11 @@ class App(UpdatingMixin, AccountMixin, ManagerMixin, PersistMixin, ListMixin, Pl
 
         def work():
             try:
-                path = appupdate.download_update(found, target.parent, progress=progress)
+                path = appupdate.download_update(found, target.parent, progress=progress, cancel=cancel)
             except Exception as err:
-                self.events.put(("update-failed", str(err)))
+                self.events.put(("update-failed", (str(err), cancel)))
                 return
-            self.events.put(("update-ready", (path, target)))
+            self.events.put(("update-ready", (path, target, cancel)))
         self._background(work)
 
     def install_on_pc(self) -> None:
@@ -632,6 +650,7 @@ class App(UpdatingMixin, AccountMixin, ManagerMixin, PersistMixin, ListMixin, Pl
     def _run_installer(self, found, silent: bool) -> None:
         self.update_btn.configure(state="disabled")
         folder = appupdate.cache_folder()
+        cancel = self.new_operation()
 
         def progress(done, total):
             if total:
@@ -639,14 +658,24 @@ class App(UpdatingMixin, AccountMixin, ManagerMixin, PersistMixin, ListMixin, Pl
 
         def work():
             try:
-                path = appupdate.download_setup(found, folder, progress=progress)
+                path = appupdate.download_setup(found, folder, progress=progress, cancel=cancel)
             except Exception as err:
-                self.events.put(("update-failed", str(err)))
+                self.events.put(("update-failed", (str(err), cancel)))
                 return
-            self.events.put(("installer-ready", (path, silent)))
+            self.events.put(("installer-ready", (path, silent, cancel)))
         self._background(work)
 
-    def _installer_ready(self, path, silent) -> None:
+    def _update_stopped(self, cancel) -> bool:
+        """You pressed Stop while the app's own update downloaded: it isn't put in."""
+        if cancel is None or not cancel.is_set():
+            return False
+        self.update_btn.configure(state="normal")
+        self.status_var.set("The update was stopped.")
+        return True
+
+    def _installer_ready(self, path, silent, cancel=None) -> None:
+        if self._update_stopped(cancel):
+            return
         log.info("Installer downloaded to %s (silent=%s)", path, silent)
         self._save_settings()
         self.save_session(now=True, wait=True)
@@ -659,13 +688,17 @@ class App(UpdatingMixin, AccountMixin, ManagerMixin, PersistMixin, ListMixin, Pl
         self.stop_all()
         self.root.destroy()
 
-    def _update_failed(self, error) -> None:
+    def _update_failed(self, error, cancel=None) -> None:
+        if self._update_stopped(cancel):
+            return
         self.update_btn.configure(state="normal")
         self.status_var.set("The update didn't download.")
         messagebox.showerror("Update", f"The new version didn't download: {error}\n\nTry again, or get it "
                              "from the releases page.", parent=self._parent())
 
-    def _update_ready(self, path, target) -> None:
+    def _update_ready(self, path, target, cancel=None) -> None:
+        if self._update_stopped(cancel):
+            return
         log.info("Update downloaded to %s; swapping into %s", path, target)
         self._save_settings()
         self.save_session(now=True, wait=True)
@@ -810,6 +843,11 @@ class App(UpdatingMixin, AccountMixin, ManagerMixin, PersistMixin, ListMixin, Pl
             pass
         return self.root
 
+    def _in_the_way(self) -> bool:
+        """Work that starts by itself waits: something is running, or a window where you are
+        choosing is open (a lookup would replace the mods it is about)."""
+        return self.busy or self._parent() is not self.root
+
     def _safe(self, fn, *args) -> None:
         try:
             fn(*args)
@@ -894,26 +932,14 @@ class App(UpdatingMixin, AccountMixin, ManagerMixin, PersistMixin, ListMixin, Pl
         self.root.after(0, lambda: self._safe(fn, *args))
 
     def _handle_event(self, kind: str, payload) -> None:
-        if kind == "account":
-            self.account_var.set(payload)
-        elif kind == "status":
+        if kind == "status":
             self.status_var.set(payload)
         elif kind == "lookup-progress":
             done, total = payload
             self.progress.configure(maximum=total, value=done)
             self.status_var.set(f"Looked up {done} of {total} mods")
         elif kind == "plans":
-            self.plans = payload
-            self.compat = None
-            self._fill_tree()
-            waiting = sum(1 for p in self.plans if p.needs_choice and not p.error)
-            made, saved = getattr(self, "_lookup_cost", (0, 0))
-            cost = f" ({made} Nexus requests, {saved} saved by reusing earlier lookups)" if made or saved else ""
-            log.info("Looked up %d mods%s", len(self.plans), cost)
-            self.status_var.set(f"{len(self.plans)} mods looked up{cost}"
-                                + (f", {waiting} have options to choose" if waiting else "")
-                                + ". Checking requirements\u2026")
-            self._check_requirements()
+            self._looked_up(payload)
         elif kind == "picture":
             self._show_picture(*payload)
         elif kind == "where":
@@ -931,6 +957,7 @@ class App(UpdatingMixin, AccountMixin, ManagerMixin, PersistMixin, ListMixin, Pl
         else:
             handler = {
                 "clipboard-login": self._clipboard_login_done, "login-ok": self._login_ok,
+                "login-refused": self._login_failed,
                 "listcheck": self._listcheck_done, "setup-checked": self._setup_checked,
                 "connections": self._connections_done,
                 "unsure": self._unsure_done, "light": self._light_done,
@@ -941,6 +968,8 @@ class App(UpdatingMixin, AccountMixin, ManagerMixin, PersistMixin, ListMixin, Pl
                 "update-todo": self._update_check, "update-mods": self._update_go, "swept": self._swept,
                 "compat": self._compat_done, "games": self._games_found, "found": self._apply_found,
                 "requirements": self._requirements_done, "finished": self._finished,
+                "decided": self._decided, "installed": self._installed_read,
+                "mo2-list": self._mo2_list_built, "crash-log": self._crash_log_read,
                 "app-update": self._app_update_found, "update-ready": self._update_ready, "update-failed": self._update_failed,
                 "installer-ready": self._installer_ready, "collection": self._collection_loaded,
             }.get(kind)

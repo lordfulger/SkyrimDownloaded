@@ -143,7 +143,7 @@ class UnsureDialog(tk.Toplevel):
         if report.stopped:
             note += " Stopped early: this is what was found so far."
         if report.unread:
-            note += f" {report.unread:,} downloads aren't there any more, so those couldn't be read."
+            note += f" {report.unread:,} downloads aren't there any more or can't be read, so those were left out."
         self.note.configure(text=note)
         self.rows: dict = {}        # row -> (item, where)
         self.tree.delete(*self.tree.get_children())
@@ -295,7 +295,7 @@ class UnsureDialog(tk.Toplevel):
         if choice is not None:
             self.about.insert("end", choice.about or "(The author says nothing about it.)")
         self.about.configure(state="disabled")
-        key = (id(item), choice.image) if choice is not None and choice.image else None
+        key = (item.file_id, choice.image) if choice is not None and choice.image else None
         if key == self._wanted:
             return
         self._wanted = key

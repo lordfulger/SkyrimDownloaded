@@ -25,6 +25,7 @@ class RunMixin:
     _run_info = ""
     _run_notes: list = []
     _run_retried = False
+    _run_over: list | None = None       # the downloads of a Run that has had its report
     run_report = None
 
     # -- questions and messages that a Run answers itself ------------------------------------
@@ -130,6 +131,8 @@ class RunMixin:
         if not self._run_stage:
             return
         stage, self._run_stage = self._run_stage, ""
+        # Downloads that are still winding down don't get a second "Finished" of their own.
+        self._run_over = self.jobs if stage == "download" else None
         report = self.run_summary(problem, got_to_downloads=stage == "download")
         log.info("Run.finished: %s", problem or report[0][1][0] if report[0][1] else "done")
         self.status_var.set("Run stopped: " + problem.split("\n")[0] if problem else "Run finished - see the report.")

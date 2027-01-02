@@ -23,6 +23,7 @@ import os
 import re
 import sys
 from dataclasses import dataclass, field
+from functools import lru_cache
 from pathlib import Path
 
 Version = tuple[int, int, int]
@@ -110,6 +111,11 @@ class GameTarget:
 
 #: Builds Skyrim actually had. A "1.5.12" or "1.6.200" in a file name is the mod's own version.
 SE_BUILDS = {3, 16, 23, 39, 50, 53, 62, 73, 80, 97}
+#: The early ones nobody names files for on their own: "Mod v1.5.16" is the mod's version,
+#: "for Skyrim 1.5.39" and "1.5.39 - 1.5.97" are the game's.
+_OWN_TOO = SE_BUILDS - {73, 80, 97}
+#: Builds as they are written short: "AE 1170", "1.6.640/1170".
+AE_BUILDS = {317, 318, 320, 323, 342, 353, 629, 640, 659, 678, 1130, 1170, 1179}
 
 
 def is_game_build(v) -> bool:
@@ -131,23 +137,46 @@ _SEP = r"[._]"
 # Game builds have 2-4 digit build numbers (1.5.97, 1.6.640, 1.6.1170, VR 1.4.15),
 # which keeps a mod's own "v1.6.2" from being read as a game version.
 _FULL_VERSION = re.compile(
-    r"(?<![\d.])1" + _SEP + r"(?:(5)" + _SEP + r"(\d{2})|(6)" + _SEP + r"(\d{3,4})|(4)" + _SEP + r"(\d{2})|(7)" + _SEP + r"(\d{2,3}))"
+    r"(?<!\d)(?<!\d\.)1" + _SEP + r"(?:(5)" + _SEP + r"(\d{2})|(6)" + _SEP + r"(\d{3,4})|(4)" + _SEP + r"(\d{2})|(7)" + _SEP + r"(\d{2,3}))"
     r"(?:" + _SEP + r"\d+)?(?![\d])")
 _AE_BUILD = re.compile(r"\b(?:AE|anniversary(?: edition)?)\W{0,3}(\d{3,4})\b", re.I)
-_LATER = re.compile(r"^\s*(?:\+|and (?:up|later|newer|above|higher)|or (?:later|newer|above|higher)|\(?and newer)", re.I)
-_EARLIER = re.compile(r"^\s*(?:and (?:below|earlier|older|lower)|or (?:below|earlier|older|lower))", re.I)
-_RANGE = re.compile(r"^\s*(?:-|–|to|through)\s*$", re.I)
+_AND_BUILD = re.compile(r"\s*(?:[/,&|\-–]|and|or|to)\s*(?:AE\s*)?(\d{3,4})(?![\d]|[._]\d)", re.I)   # "1.6.640/1170"
+_LATER = re.compile(
+    r"^\s*(?:\+|(?:and|or|&)\s*(?:up(?:wards?)?|onwards?|later|newer|above|higher|beyond)\b|\(?and newer|"
+    r"(?:onwards?|upwards?)\b|(?:-|–|->|to|through|until)\s*(?:the\s+)?(?:latest|newest|current)\b)", re.I)
+_EARLIER = re.compile(r"^\s*(?:and|or|&)\s*(?:below|before|earlier|older|lower|prior)\b", re.I)
+_GAME = r"\W*(?:(?:skyrim|S?SE|AE|version|v)\W*)*$"          # what may stand between such a word and the number
+_FROM = re.compile(r"(?:\b(?P<past>newer than|later than|after|above)|\b(?:from|since|starting (?:with|from))|(?P<more>>)|>=|≥)"
+                   + _GAME, re.I)
+_UNTIL = re.compile(r"(?:\b(?P<under>before|below|under|older than|earlier than|lower than|prior to)|"
+                    r"\b(?:up to|until|till)|(?P<less><)|<=|≤)" + _GAME, re.I)
+_RANGE = re.compile(r"^\s*(?:-|–|~|->|→|\.{2,3}|to|through)\s*$", re.I)
 _NEUTRAL = re.compile(
     r"\b(?:all (?:game )?versions|any (?:game )?version|version[- ]independent|"
-    r"S?SE\s*(?:/|&|and|\+|-|\s)\s*AE|AE\s*(?:/|&|and|\+|-|\s)\s*S?SE)\b", re.I)
+    r"S?SE\s*(?:/|&|and|\+|-|,|\||\s)\s*AE|AE\s*(?:/|&|and|\+|-|,|\||\s)\s*S?SE)\b", re.I)
 _ANY_VERSION = re.compile(r"\b(?:all (?:game )?versions|any (?:game )?version|version[- ]independent)\b", re.I)
 NEWER = "(newer than yours)"
+#: "for Skyrim 1.5.39", "runtime 1.5.50": the game's version, whatever its number.
+_OF_THE_GAME = re.compile(r"\b(?:for|on|with|requires?|skyrim|runtime|game)\W*(?:(?:skyrim|S?SE|special edition|version|game|v)\W*)*$", re.I)
+_AND_AE = re.compile(r"1[._]5[._]\d+(?:[._]\d+)?[\s/&+,()\-–]*(?:(?:and|or|S?SE)[\s/&+,()\-–]*)*(?:skyrim\s+)?"
+                     r"(?:AE|anniversary)\b(?!\s+(?:users?|players?))|"
+                     r"\bAE\s*(?:and|or|/|&)\s*(?:skyrim\s+)?(?:S?SE\s*)?\(?v?1[._]5[._]\d", re.I)
 _SE_ONLY = re.compile(r"\b(?:pre[- ]?AE|non[- ]?AE|SE[- ]only|before AE|old(?:er)? SE)\b", re.I)
 _AE = re.compile(r"\b(?:post[- ]?AE|AE|anniversary(?: edition)?)\b", re.I)
 _VR = re.compile(r"\bVR\b")
+_JOINS = r"(?:[/&+,|]|\band\b|\bor\b|\bincl(?:uding|\.)?)"
+#: VR or a store as one more the file is also for: "SE/AE/VR", "SE, AE and GOG".
+_VR_TOO = re.compile(_JOINS + r"\s*(?:skyrim\s*)?VR\b|\bVR\s*" + _JOINS + r"|\bAE[\s-]+VR\b(?!\s*(?:version|only|edition|port))")
+_STORE_TOO = re.compile(_JOINS + r"\s*(?:GOG|game ?pass)\b|\b(?:GOG|game ?pass)\s*" + _JOINS, re.I)
+_SE_AND_VR = re.compile(r"\bS?SE\s*(?:[/&+,|]|and)\s*VR\b|\bVR\s*(?:[/&+,|]|and)\s*S?SE\b")
+#: "1.6.x", "1.6.11xx"; and a bare "1.6" next to another version or after the game's name.
+_ANY_BUILD = re.compile(r"(?<![\d.])1[._]([567])[._](\d{0,2})x+\b", re.I)
+_AND_16 = re.compile(r"(?:[/&+,\-–]|\b(?:and|or|to|AE|skyrim))\s*\(?v?1[._]6(?![._]?\d)(?![._]x)", re.I)
+_BY_START = {"": {"AE-early", "AE-640", "AE-1130"}, "3": {"AE-early"}, "6": {"AE-640"}, "11": {"AE-1130"}}
 _STORES = {
     "GOG": re.compile(r"\bGOG\b", re.I),
-    "Game Pass": re.compile(r"\bgame ?pass\b|\bMS ?store\b|\bmicrosoft store\b|\bxbox\b", re.I),
+    # ("Xbox" alone is about controller buttons.)
+    "Game Pass": re.compile(r"\bgame ?pass\b|\bMS ?store\b|\bmicrosoft store\b|\bxbox (?:app|store)\b", re.I),
     "Steam": re.compile(r"\bsteam\b", re.I),
 }
 
@@ -160,6 +189,10 @@ class Hints:
     stores: set[str] = field(default_factory=set)
     vr: bool = False
     neutral: bool = False
+    vr_too: bool = False        # VR is named as one of several
+    store_too: bool = False     # so is the store
+    se_and_vr: bool = False     # "SE/VR": says nothing about AE
+    unsure: bool = False        # "AE ... 1.5.97": for which of the two?
 
     @property
     def empty(self) -> bool:
@@ -197,22 +230,36 @@ def read_hints(text: str, *, from_description: bool = False) -> Hints:
             continue  # "Mod v1.5.12" is the mod's own version, not a game version
         found.append((m.start(), m.end(), v))
     for m in _AE_BUILD.finditer(text):
-        if not any(a <= m.start(1) < b for a, b, _ in found):
+        if int(m.group(1)) in AE_BUILDS and not any(a <= m.start(1) < b for a, b, _ in found):
             found.append((m.start(1), m.end(1), (1, 6, int(m.group(1)))))
+    if any(v[:2] == (1, 5) and v[2] in _OWN_TOO for _, _, v in found):
+        sure = any(v[:2] != (1, 5) or v[2] not in _OWN_TOO for _, _, v in found)
+        found = [(a, b, v) for a, b, v in found if sure or v[:2] != (1, 5) or v[2] not in _OWN_TOO
+                 or _OF_THE_GAME.search(text[max(0, a - 30):a])]
+    for start, end, v in list(found):       # "1.6.640/1170", "AE (640, 1130, 1170)"
+        while v[:2] == (1, 6) and (m := _AND_BUILD.match(text, end)) and int(m.group(1)) in AE_BUILDS:
+            if not any(a <= m.start(1) < b for a, b, _ in found):
+                found.append((m.start(1), m.end(1), (1, 6, int(m.group(1)))))
+            end = m.end(1)
     found.sort()
     used_as_range_end = set()
     for i, (start, end, v) in enumerate(found):
         if i in used_as_range_end:
             continue
         after = text[end:end + 16]
-        before = text[max(0, start - 10):start].lower()
+        before = text[max(0, start - 30):start].lower()
         if i + 1 < len(found) and _RANGE.match(text[end:found[i + 1][0]]):
             h.ranges.append((v, found[i + 1][2]))
             used_as_range_end.add(i + 1)
         elif _LATER.match(after) or re.search(r"post[- ]?$", before):
-            h.ranges.append((v, (v[0], v[1], 99999)))
-        elif _EARLIER.match(after) or re.search(r"up to\s*$", before):
+            h.ranges.append((v, _open_end(v)))
+        elif _EARLIER.match(after):
             h.ranges.append(((1, 0, 0), v))
+        elif until := _UNTIL.search(before):
+            h.ranges.append(((1, 0, 0), (v[0], v[1], v[2] - 1) if until["under"] or until["less"] else v))
+        # (A description's "updated from 1.5.97" is history, not what it is for.)
+        elif not from_description and (since := _FROM.search(before)):
+            h.ranges.append(((v[0], v[1], v[2] + 1) if since["past"] or since["more"] else v, _open_end(v)))
         elif re.search(r"pre[- ]?$", before):
             h.ranges.append(((1, 0, 0), (v[0], v[1], max(v[2] - 1, 0))))
         else:
@@ -220,10 +267,23 @@ def read_hints(text: str, *, from_description: bool = False) -> Hints:
     if not from_description:
         if _VR.search(text):
             h.vr = True
+            h.vr_too, h.se_and_vr = bool(_VR_TOO.search(text)), bool(_SE_AND_VR.search(text))
         for store, rx in _STORES.items():
             if rx.search(text):
                 h.stores.add(store)
-    if not (h.exact or h.ranges):
+        h.store_too = bool(_ANY_VERSION.search(text) or _STORE_TOO.search(text))
+    for m in _ANY_BUILD.finditer(text):
+        h.families |= {"5": {"SE"}, "6": _BY_START.get(m.group(2), set()), "7": {"1.7"}}[m.group(1)]
+    if h.exact and all(v[1] != 6 for v in h.exact) and not any(hi[1] >= 6 for _, hi in h.ranges):
+        # "SE 1.5.97 and AE", "1.5.97 - 1.6": the other half has no number of its own.
+        if _AND_16.search(text):
+            h.families |= _BY_START[""]
+        elif all(v[1] == 5 for v in h.exact) and not _SE_ONLY.search(text):
+            joined = _AND_AE.search(text)
+            if joined or (not from_description and _AE.search(text)):
+                h.families |= _BY_START[""] | {"1.7"}
+                h.unsure = not joined
+    if not (h.exact or h.ranges or h.families):
         if _SE_ONLY.search(text):
             h.families.add("SE")
         elif _AE.search(text) and not from_description:
@@ -231,10 +291,16 @@ def read_hints(text: str, *, from_description: bool = False) -> Hints:
     return h
 
 
+def _open_end(v: Version) -> Version:
+    """Where "1.6.640+" ends: with 1.6. "1.5.97+" goes on through 1.6, which came next."""
+    return (1, 6 if v[1] == 5 else v[1], 99999)
+
+
 @dataclass
 class Fit:
     status: str      # "ok" (for your game), "other" (for another version), "unknown"
     note: str = ""
+    unsure: bool = False    # shown, but its name can be read either way
 
     @property
     def hidden(self) -> bool:
@@ -245,6 +311,12 @@ def fit(name: str, file_name: str, description: str, target: GameTarget | None) 
     """Is this file for the target game?"""
     if not target or not target.active:
         return Fit("unknown")
+    return _fit(name, file_name, description, target.version, target.store)
+
+
+@lru_cache(maxsize=100_000)         # the same files are asked about again and again
+def _fit(name: str, file_name: str, description: str, version: Version, store: str) -> Fit:
+    target = GameTarget(version, store)
     # Nexus file names swap spaces/dots for underscores and add -modid-version.
     base = re.sub(r"-\d+-[\d-]+[a-z]*\.\w+$", "", file_name or "", flags=re.I)
     h = read_hints(f"{name} {base}")
@@ -270,8 +342,9 @@ def fit(name: str, file_name: str, description: str, target: GameTarget | None) 
         # A description saying "works on 1.6.1170" isn't proof it won't work on yours -
         # but one saying it's *for* / *requires* a newer version than yours is.
         newer = [x for x in specific_versions(description[:600]) if x > target.version]
-        if newer and not _OLDER_TOO.search(description[:600]) and not any(family(x) == target.family and x <= target.version
-                             for x in specific_versions(description[:600])):
+        if newer and target.family not in h.families and not _OLDER_TOO.search(description[:600]) \
+                and not any(family(x) == target.family and x <= target.version
+                            for x in specific_versions(description[:600])):
             return Fit("other", f"description says it's for {version_text(max(newer))} (newer than yours)")
         return Fit("unknown", f"description mentions {h.describe()}")
     return result
@@ -284,7 +357,7 @@ _EVERY = re.compile(r"\b(?:for|on|with|supports?|supporting)\s+(?:all|every|any)
 _SUPPORTS = re.compile(
     r"\b(?:support(?:s|ed|ing)?(?:\s+for)?|compatible\s+with|works?\s+(?:on|with|for))\s+"
     r"((?:skyrim|special edition|anniversary edition|S?SE|AE|runtimes?|game|versions?|both|and|or|[\s,/&v:]|"
-    r"1[._][4567][._]\d{2,4}(?:[._]\d+)?(?!\d))+)", re.I)
+    r"1[._][4567][._](?:\d{2,4}(?:[._]\d+)?(?!\d)|x+\b))+)", re.I)
 #: "for all versions..." from / before / up to one.
 _BOUND = re.compile(
     r"^\W*(?:(from|since|starting (?:with|from)|(?P<past>after|above|newer than|later than))|(before|below|prior to|older than|earlier than|under)|"
@@ -310,15 +383,20 @@ def _covers(text: str, target: GameTarget) -> bool:
         if mine > edge or (mine == edge and not bound["past"]) if bound.group(1) else \
                 mine < edge or (mine == edge and bool(bound["upto"])):
             return True
-    return any(family(v) == target.family and v <= target.version
-               for m in _SUPPORTS.finditer(text or "") if allowed(m)
-               for v in read_hints(m.group(1), from_description=True).exact)
+    said = [read_hints(m.group(1), from_description=True) for m in _SUPPORTS.finditer(text or "") if allowed(m)]
+    return any(target.family in h.families or any(family(v) == target.family and v <= target.version for v in h.exact)
+               for h in said)
 
 
 #: "Not works for anniversary edition", "doesn't work with AE".
 _NOT_ON = re.compile(
     r"(?:\bnot|n't)\s+(?:work(?:s|ing)?\s+|compatible\s+|supported\s+|usable\s+)?(?:for|with|on)\s+(?:the\s+)?(?:skyrim\s+)?"
-    r"(?:(AE\b|anniversary)|(SE\b|special edition))", re.I)
+    r"(?:(AE\b|anniversary(?:\s+edition)?)|(SE\b|special edition))"
+    # ...but what comes with the Anniversary Edition is not the game's version.
+    r"(?!\s+edition|['\u2019]s\b|\W{0,3}(?:content|creations?|CC\b|upgrade|dlc|add-?ons?|bundle|survival|fishing|saints|"
+    r"camping|farming|armou?rs?|weapons?|items?|mods?|patch|quests?|(?:users?|players?|owners?)\s+without))", re.I)
+#: "Requires BEES for Skyrim SE 1.5.97": what that game needs, not what this file is for.
+_NEEDED_THERE = re.compile(r"\b(?:requires?|needs?|install|use|get)\s+(?!.*\b(?:skse|address library))[\w &()'-]{2,40}\s*$", re.I)
 #: "Compatible only with SkyrimSE.exe 1.6.640".
 _ONLY_WITH = re.compile(
     r"\bonly\s+(?:compatible\s+|works?\s+)?(?:with|for|on)\s+(?:skyrim\w*(?:\.exe)?\s+)?(?:(?:SE|AE|SSE)\s+)?"
@@ -355,6 +433,8 @@ def _plainly_said(text: str, target: GameTarget) -> Fit | None:
         return None
     built = []
     for m in [*_BUILT_FOR.finditer(text), *_SKSE_AND_GAME.finditer(text)]:
+        if re.match(r"for\b", m.group(0), re.I) and _NEEDED_THERE.search(text[max(0, m.start() - 50):m.start()]):
+            continue
         v = (1, int(m.group(1)), int(m.group(2)))
         if is_game_build(v):
             # "1.5.97 and later", or a word to some: "FOR Skyrim SE 1.5.97 USERS: it should work"
@@ -369,7 +449,7 @@ def _plainly_said(text: str, target: GameTarget) -> Fit | None:
     every = mentioned.exact + [v for pair in mentioned.ranges for v in pair]
     if any(family(v) == target.family and v <= target.version for v in built):
         return Fit("ok", "for your version")
-    if all(v[1] != minor for v in every):
+    if target.family not in mentioned.families and all(v[1] != minor for v in every):
         newest = max(built)
         return Fit("other", f"built for {version_text(newest)}" + (f" {NEWER}" if newest > target.version else ""))
     return None
@@ -393,20 +473,26 @@ def specific_versions(text: str) -> list[Version]:
 
 
 def _compare(h: Hints, target: GameTarget) -> Fit:
-    fam = target.family
-    if h.stores and target.store not in h.stores:
-        return Fit("other", f"for {'/'.join(sorted(h.stores))}")
-    if h.vr != (fam == "VR") and (h.vr or h.exact or h.ranges or h.families):
-        return Fit("other", f"for {h.describe()}")
-    if h.neutral and not (h.exact or h.ranges):
-        return Fit("ok", "all versions")
-    v = target.version
+    fam, v = target.family, target.version
     same_family = [e for e in h.exact if family(e) == fam]
     matches = (any(e <= v for e in same_family)
                or any(lo <= v <= hi for lo, hi in h.ranges)
                or fam in h.families)
+    every = h.neutral and not (h.exact or h.ranges)
+    if h.stores and target.store not in h.stores and not (h.store_too and (matches or every)):
+        return Fit("other", f"for {'/'.join(sorted(h.stores))}")
+    numbered = matches and fam not in h.families            # "1.5.97 1.6.1170 VR": VR is one more
+    if h.vr and fam != "VR" and not (numbered or h.vr_too and (matches or every)):
+        if h.se_and_vr and not (h.exact or h.ranges or h.families):
+            return Fit("ok", "for your version") if fam == "SE" else \
+                Fit("unknown", "says SE and VR, not whether AE works", unsure=True)
+        return Fit("other", f"for {h.describe()}")
+    if fam == "VR" and not h.vr and (h.exact or h.ranges or h.families):
+        return Fit("other", f"for {h.describe()}")
+    if every:
+        return Fit("ok", "all versions")
     if matches:
-        return Fit("ok", "for your version")
+        return Fit("ok", "for your version", unsure=h.unsure and fam in h.families)
     newer = [e for e in same_family if e > v]
     if newer:
         # Same group but made for a later build than yours, e.g. "for 1.6.1179" on 1.6.1130.

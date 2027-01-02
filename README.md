@@ -419,6 +419,7 @@ Many mods ask things in their own installer that neither your list nor My setup 
 - Click an option to choose it, or **Fine as it is** to agree with what is there.
 - Your answers are kept, and used every time the mod is installed or updated, also in another list. **Forget my answer** takes one back.
 - **Install again like this** has MO2 install the mods again that differ from what you chose.
+- What is installed comes from the add-on's own record of what it ticked, or from files only that option brings. When neither tells (you installed it in MO2's window, and both options have a file of that name), it says "can't tell what is installed" and shows what the app would pick.
 - It also lists mods that are downloaded and not installed yet, so in the assisted method you can answer before MO2 would ask.
 
 ## Restore points

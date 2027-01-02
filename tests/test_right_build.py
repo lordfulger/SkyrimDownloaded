@@ -214,6 +214,13 @@ class OldFileTests(unittest.TestCase):
         rechoose(plan, None, GameTarget((1, 6, 1170), setup=Setup()))
         self.assertIn("main file", plan.check)
 
+    def test_one_that_does_not_need_the_main_file_stands_alone(self):
+        for said in ("Replacer for Valerica. Does not require the main mod.", "Doesn't need the main file",
+                     "You don\u2019t need the main file", "No longer requires the main file"):
+            plan = self.plan([file(1, "Serana", "", MAIN), file(2, "Valerica", said, MAIN)])
+            annotate(plan.options, AE)
+            self.assertEqual(plan.options[1].category, MAIN, said)
+
     def test_an_update_that_needs_the_main_file(self):
         from skyrimdl.setup import Setup
         said = ("Only update for the SKSE plugin, still needs the main file Install over the main file Supports 1.5.97 to "

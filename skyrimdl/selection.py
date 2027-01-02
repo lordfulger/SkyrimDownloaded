@@ -151,9 +151,13 @@ _ON_TOP = re.compile(
     r"\b(?:only|just)\s+(?:an?\s+)?update\s+for\b|\b(?:only|just)\s+(?:contains?\s+)?the\s+(?:\.?dll|(?:skse\s+)?plugin)\b", re.I)
 
 
+_NOT_NEEDED = re.compile(r"(?:\b(?:not|never|no longer|without)|n['\u2019]t)\s+(?:\w+\s+)?$", re.I)
+
+
 def only_part(f: FileOption) -> bool:
     """Whether a file says it is an addition to the main file, not the whole mod."""
-    return bool(_ON_TOP.search(f.description))
+    return any(not _NOT_NEEDED.search(f.description[max(0, m.start() - 24):m.start()])
+               for m in _ON_TOP.finditer(f.description))
 
 
 def annotate(files: list[FileOption], target: GameTarget | None) -> None:

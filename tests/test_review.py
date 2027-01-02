@@ -52,6 +52,35 @@ class AnswersTests(unittest.TestCase):
         self.assertEqual(told["answers"], {"7": {"a": {"picked": [], "of": []}}})
 
 
+class TickedTests(unittest.TestCase):
+    """What the add-on in MO2 wrote down about the options it ticked."""
+
+    def setUp(self):
+        self.dir = Path(tempfile.mkdtemp())
+
+    def test_out_of_the_log_of_earlier_versions(self):
+        (self.dir / mo2addon.OPTIONS_LOG).write_text(
+            "What SkyrimDownloaded decided (the last run).\n(?) = left.\n\n"
+            "Hair - Mod   [2 for mods in your list]\n"
+            "    Look > Hair: Long, dark   - your setup  (?)\n"
+            "    Options > Extras: nothing   - nothing says so\n"
+            "    note: Look > Hair: something\n"
+            "Other   data folder: Data\n"
+            "By Hand\n    A > B: C   - why\n"
+            "By Hand   -> MO2's own window: broken\n", encoding="utf-8")
+        self.assertEqual(review.ticked(self.dir), {"hair - mod": {"Look > Hair": "Long, dark", "Options > Extras": "nothing"}})
+
+    def test_the_lasting_record_goes_first_and_its_last_line_counts(self):
+        (self.dir / mo2addon.OPTIONS_LOG).write_text("Mod\n    A > B: Old   - x\nAlso\n    A > B: C   - x\n", encoding="utf-8")
+        (self.dir / mo2addon.TICKED_FILE).write_text(
+            '{"mod": "Mod", "ticked": {"A > B": ["One"]}}\n{"mod": "Mod", "ticked": {"A > B": ["Two"]}}\n'
+            '{"mod": "Hand", "ticked": {"A > B": ["Two"]}}\n{"mod": "Hand"}\nnonsense\n[1]\n', encoding="utf-8")
+        self.assertEqual(review.ticked(self.dir), {"mod": {"A > B": ["Two"]}, "also": {"A > B": "C"}})
+
+    def test_nothing_there(self):
+        self.assertEqual(review.ticked(self.dir), {})
+
+
 class ScanTests(unittest.TestCase):
     setUp, add = base.ScanTests.setUp, base.ScanTests.add
 
@@ -134,6 +163,71 @@ class ScanTests(unittest.TestCase):
         answers = {"7": {"Look > Hair": {"picked": ["Long"], "of": ["Short", "Long"], "at": time.time() + 60}}}
         self.assertFalse(self.scan(answers).items[0].differs)
 
+    def colors(self, done, files=("hair.nif",), answers=None, core=""):
+        """What is installed of two colors whose files have the same names."""
+        data = xml(core + steps(step("S", group("Color", "SelectExactlyOne", option("Red", folder("S")),
+                                                option("Blue, dark", folder("B"))))))
+        plan, opt = self.add(9, 90, "Colors", list(files))
+        with zipfile.ZipFile(self.downloads / opt.file_name, "w") as z:
+            for name, text in (("fomod/ModuleConfig.xml", data), ("S/hair.nif", "r"), ("B/hair.nif", "b"), ("All/hair.nif", "a")):
+                z.writestr(name, text)
+        self.name = self.on[0].lstrip("+")
+        item, = self.scan(answers, done=done(self.name) if done else None).items
+        return item
+
+    def test_names_that_do_not_tell_say_so(self):
+        q, = self.colors(None).questions
+        self.assertEqual((q.picked, q.known), ([0], False))
+
+    def test_the_add_on_s_own_record_tells(self):
+        q, = self.colors(lambda name: {name.lower(): {"S > Color": ["Blue, dark"]}}).questions
+        self.assertEqual((q.picked, q.known), ([1], True))
+
+    def test_a_record_whose_files_are_gone_is_an_old_one(self):
+        q, = self.colors(lambda name: {name.lower(): {"S > Color": ["Red"]}}, files=["other.nif"]).questions
+        self.assertFalse(q.known)
+
+    def test_the_record_and_your_answer(self):
+        at = time.time() - 600
+        for picked, differs in (("Red", True), ("Blue, dark", False)):
+            self.setUp()
+            item = self.colors(lambda name: {name.lower(): {"S > Color": ["Blue, dark"]}}, answers={"9": {"S > Color": {
+                "picked": [picked], "of": ["Red", "Blue, dark"], "at": at}}})
+            self.assertEqual(item.differs, differs, picked)
+
+    def test_an_option_you_chose_that_plainly_is_not_there(self):
+        # ...though it can't be told what is, of the others ("Flag" has no files)
+        data = xml(steps(step("S", group("Extras", "SelectAny", option("Flag", ""), option("Hat", folder("S")), option("Cap", folder("B"))))))
+        plan, opt = self.add(9, 90, "Extras", ["cap.nif"])
+        with zipfile.ZipFile(self.downloads / opt.file_name, "w") as z:
+            for name, text in (("fomod/ModuleConfig.xml", data), ("S/hat.nif", "r"), ("B/cap.nif", "a")):
+                z.writestr(name, text)
+        for picked, differs in ((["Hat", "Cap"], True), ([], True), (["Cap"], False)):
+            item, = self.scan({"9": {"S > Extras": {"picked": picked, "of": ["Flag", "Hat", "Cap"], "at": 1}}}).items
+            self.assertEqual(item.differs, differs, picked)
+
+    def test_the_record_is_there_for_the_last_mod_too(self):
+        for n in range(3):
+            self.styled(["a.esp", "hair.nif"], mod_id=20 + n, file_id=200 + n, name=f"Hair {n}")
+
+        def slow(path, cache=None):
+            time.sleep(0.05)            # (the first ones are done and counted by then)
+            return installers.read(path, cache=cache)
+        self.assertEqual(len(self.scan(reader=slow, workers=1).items), 3)
+
+    def test_files_everybody_gets_say_nothing_about_an_option(self):
+        # Extra's file comes with the mod itself: it isn't ticked because it is there
+        data = xml("<requiredInstallFiles>" + folder("All") + "</requiredInstallFiles>" + steps(step("S", group(
+            "Kind", "SelectExactlyOne", option("Plain", ""), option("Extra", folder("S"))))))
+        plan, opt = self.add(9, 90, "Kinds", ["hair.nif"])
+        with zipfile.ZipFile(self.downloads / opt.file_name, "w") as z:
+            for name, text in (("fomod/ModuleConfig.xml", data), ("S/hair.nif", "r"), ("All/hair.nif", "a")):
+                z.writestr(name, text)
+        q, = self.scan().items[0].questions
+        self.assertEqual((q.picked, q.known), ([0], False))
+        answer = {"9": {"S > Kind": {"picked": ["Plain"], "of": ["Plain", "Extra"], "at": time.time() + 60}}}
+        self.assertFalse(self.scan(answer).items[0].differs)
+
     def test_a_picture_out_of_the_archive(self):
         self.styled()
         item, = self.scan().items
@@ -147,8 +241,6 @@ class ScanTests(unittest.TestCase):
         report = self.scan()
         self.assertEqual((report.items, report.unread), ([], 1))
 
-
-del installers
 
 if __name__ == "__main__":
     unittest.main()

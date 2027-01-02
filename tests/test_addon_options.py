@@ -270,6 +270,16 @@ class OptionsTests(unittest.TestCase):
         self.assertIn("Mod", log)
         self.assertIn("Patches > Patches: Immersive Armors", log)
         self.assertIn("Look", log)
+        # and for good, for the app's Unsure choices
+        kept = json.loads((self.tmp / mo2addon.TICKED_FILE).read_text(encoding="utf-8"))
+        self.assertEqual((kept["mod"], kept["ticked"]["Patches > Patches"]), ("Mod", ["Immersive Armors"]))
+
+    def test_one_left_to_mo2_s_window_is_written_down_too(self):
+        self.picking()
+        self.install()
+        self.install(data=b"<config><broken")
+        lines = (self.tmp / mo2addon.TICKED_FILE).read_text(encoding="utf-8").splitlines()
+        self.assertEqual([("ticked" in json.loads(line)) for line in lines], [True, False])
 
     def test_plugins_active_in_mo2_count_too(self):
         self.organizer.plugins = Plugins(["Other.esp"])

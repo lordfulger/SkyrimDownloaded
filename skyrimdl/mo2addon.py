@@ -32,6 +32,11 @@ ADDON_SILENT = 30.0
 ADDON_QUIET = 120.0
 
 
+#: What the add-on ticked in mods' installers, beside its status file (the same names in it).
+OPTIONS_LOG = "mo2-options.txt"
+TICKED_FILE = "mo2-ticked.jsonl"
+
+
 def status_path() -> Path:
     """Where the add-on in MO2 says what it's doing. Not in MO2's downloads folder: MO2
     re-reads its whole downloads list whenever a file in there changes."""
@@ -512,6 +517,7 @@ ASKED_LATELY = 3600     # seconds: a request older than this was for an MO2 that
 TITLE = "SkyrimDownloaded"
 TOOL_NAME = "SkyrimDownloaded Installer"
 OPTIONS_LOG = "mo2-options.txt"     # what was ticked in each mod's installer, next to the status file
+TICKED_FILE = "mo2-ticked.jsonl"    # the same for the app, of every install: one line each
 
 PARTS = @PARTS@
 
@@ -609,6 +615,12 @@ def _note(mod, how, why="", patches=0, unsure=(), picks=(), where="", left=(), p
     path = PICKING.get("log")
     if not path:
         return
+    try:
+        ticked = {"ticked": {p.where: list(p.picked) for p in picks}} if how == "picked" else {}
+        with open(os.path.join(os.path.dirname(path), TICKED_FILE), "a", encoding="utf-8") as handle:
+            handle.write(json.dumps(dict(ticked, mod=mod), ensure_ascii=False) + "\n")
+    except Exception:
+        pass
     lines = []
     if not PICKING.get("logged"):
         lines.append("What SkyrimDownloaded decided while MO2 installed your list, mod by mod (the last run).\n"

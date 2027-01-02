@@ -41,7 +41,7 @@ class UnsureMixin:
                 on_progress=lambda d, t: say(f"Reading what is in your list's files: {d:,} of {t:,}"))
             report = review.scan(
                 instance, mods_dir, downloads, jobs, known=known, setup=game.setup, game=game.version,
-                answers=review.Answers().all(), cache=nexuscache.shared(), cancel=cancel, find=target.existing,
+                answers=review.Answers().all(), done=review.ticked(), cache=nexuscache.shared(), cancel=cancel, find=target.existing,
                 on_progress=lambda d, t: say(f"Looking in the installers of your mods: {d:,} of {t:,}"))
             self.events.put(("unsure", (report,)))
         self._background(work)
@@ -164,7 +164,7 @@ class UnsureDialog(tk.Toplevel):
     def _values(item, q) -> tuple:
         picked = ", ".join(q.options[i].name for i in q.picked) or "nothing"
         state = ("your choice" + (" - not installed like this yet" if item.differs else "")) if q.answered else \
-            "" if item.installed else "not installed yet"
+            "not installed yet" if not item.installed else "" if q.known else "can't tell what is installed"
         return q.where, picked, state
 
     def say(self, text: str) -> None:

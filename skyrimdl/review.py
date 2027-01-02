@@ -7,12 +7,14 @@ from __future__ import annotations
 import json
 import logging
 import os
+import re
 import time
+from collections import Counter
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from . import connections, fomod, installers
+from . import connections, fomod, installers, mo2addon
 from .mo2import import SEPARATOR, current_profile, deep, profiles_dir, read_modlist
 
 log = logging.getLogger(__name__)
@@ -62,6 +64,54 @@ class Answers:
         os.replace(part, self.path)
 
 
+def ticked(folder: Path | None = None) -> dict:
+    """What the add-on in MO2 wrote down when it installed: {mod, lower case: {"step > group":
+    [names], or the names as one text}}. Nothing of the ones MO2's own window did."""
+    if folder is None:
+        folder = mo2addon.status_path().parent
+    out: dict = {}
+
+    def lines(name):
+        try:
+            return (Path(folder) / name).read_text(encoding="utf-8", errors="replace").splitlines()
+        except OSError:
+            return []
+    mine: dict = {}
+    for line in lines(mo2addon.OPTIONS_LOG):        # (only the last run, and before 1.27 all there is)
+        if line and not line[0].isspace():
+            mine = out[re.split(r"   (?:\[|->|data folder: |packages)", line)[0].strip().lower()] = {}
+            continue
+        where, colon, names = line.strip().partition(": ")
+        names, dash, _ = names.partition("   - ")
+        if colon and dash and " > " in where:
+            n = 1 + sum(1 for w in mine if w == where or re.fullmatch(re.escape(where) + r" \(\d+\)", w))
+            mine[where if n == 1 else f"{where} ({n})"] = names
+    for line in lines(mo2addon.TICKED_FILE):
+        try:
+            said = json.loads(line)
+            out[said["mod"].lower()] = dict(said.get("ticked") or {})
+        except (ValueError, KeyError, TypeError, AttributeError):
+            continue
+    return {mod: picks for mod, picks in out.items() if picks}
+
+
+def _places(said, names: list) -> list | None:
+    """The places of the options a record names; None when it doesn't fit this installer."""
+    if isinstance(said, list):
+        return [i for i, name in enumerate(names) if name in said] if set(said) <= set(names) else None
+    if said == "nothing":
+        return []
+    ways = [(said, [])]             # names joined with ", ", which can have commas themselves
+    while ways:
+        rest, at = ways.pop()
+        for i in range(at[-1] + 1 if at else 0, len(names)):
+            if names[i] and rest == names[i]:
+                return at + [i]
+            if names[i] and rest.startswith(names[i] + ", "):
+                ways.append((rest[len(names[i]) + 2:], at + [i]))
+    return None
+
+
 @dataclass
 class Choice:
     name: str
@@ -79,6 +129,7 @@ class Question:
     picked: list            # the places of what is installed, or would be
     reason: str
     answered: bool = False  # by you
+    known: bool = True      # False: installed, but there is no telling with what
 
 
 @dataclass
@@ -92,6 +143,7 @@ class Item:
     found: installers.Found
     files: set = field(default_factory=set)     # what is in the mod's folder
     folder: Path | None = None
+    ticked: dict = field(default_factory=dict)  # what the add-on ticked when it installed it
     questions: list = field(default_factory=list)
     differs: bool = False   # your answers aren't what is installed
 
@@ -125,52 +177,71 @@ def _picture_path(found: installers.Found, image: str) -> str:
     return next((p for p in found.paths if p.lower() == want), "")
 
 
-def _there(option, found: installers.Found, files: set) -> bool | None:
-    """Is what this option installs there? None when it installs nothing."""
-    try:
-        placed, _ = fomod.lay_out(option.files, found.paths, found.base)
-    except fomod.Unsure:
-        return None
-    return all(where in files for where in placed) if placed else None
+class _Files:
+    """What the files in an installed mod's folder say about the options of its installer."""
+
+    def __init__(self, installer, item: Item):
+        self.item, self._laid, self._brought = item, {}, None
+        self.installer = installer
+
+    def of(self, files: list) -> set:
+        """Where these would go."""
+        key = tuple(id(f) for f in files)
+        if key not in self._laid:
+            try:
+                self._laid[key] = set(fomod.lay_out(files, self.item.found.paths, self.item.found.base)[0])
+            except fomod.Unsure:
+                self._laid[key] = set()
+        return self._laid[key]
+
+    def brought(self, where: str) -> int:
+        """By how many parts of the installer this file is put there."""
+        if self._brought is None:
+            self._brought = Counter()
+            for files in [self.installer.required, *(files for _, files in self.installer.conditional),
+                          *(o.files for step in self.installer.steps for group in step.groups for o in group.options)]:
+                self._brought.update(self.of(files))
+        return self._brought[where]
+
+    def there(self, option) -> bool | None:
+        """Whether this option is installed; None when its files don't tell: it has none, or
+        they can be there without it."""
+        names = self.of(option.files)
+        if not names <= self.item.files:
+            return False
+        return True if any(self.brought(name) == 1 for name in names) else None
+
+    def now(self, pick) -> list | None:
+        """The places of the options that are installed; None when there is no telling."""
+        said = self.item.ticked.get(pick.where)
+        if said is not None:
+            at = _places(said, [o.name for o in pick.options])
+            if at is not None and all(self.of(pick.options[i].files) <= self.item.files for i in at):
+                return at         # (else it was installed another way since)
+        there = [self.there(o) for o in pick.options]
+        at = [i for i, yes in enumerate(there) if yes]
+        if pick.kind in ("SelectExactlyOne", "SelectAtMostOne"):
+            if len(at) == 1:
+                return at
+            rest = [i for i, yes in enumerate(there) if yes is None]
+            if not at and len(rest) == 1 and pick.kind == "SelectExactlyOne":
+                return rest      # none of the others
+            return [] if not at and not rest and pick.kind == "SelectAtMostOne" else None
+        return None if None in there else at
 
 
-def _installed_now(pick, found, files: set, one: bool) -> list | None:
-    """The places of the options that are installed; None when the files don't tell."""
-    there = [_there(o, found, files) for o in pick.options]
-    at = [i for i, yes in enumerate(there) if yes]
-    if one and len(at) > 1:     # one's files can be part of another's: the one with the most
-        size = {i: len(fomod.lay_out(pick.options[i].files, found.paths, found.base)[0]) for i in at}
-        most = max(size.values())
-        at = [i for i in at if size[i] == most]
-        if len(at) > 1:
-            return None
-    if not at and (one or None in there):
-        return None
-    return at
-
-
-def _differs(pick, item: Item, answer: dict, before: list | None) -> bool:
-    """Whether what you chose is not what is installed. ``before``: the places it would have
-    ticked without your answer."""
-    found, files = item.found, item.files
-    brings = {}
-    for i, option in enumerate(pick.options):
-        try:
-            brings[i] = set(fomod.lay_out(option.files, found.paths, found.base)[0])
-        except fomod.Unsure:
-            brings[i] = set()
-    chosen = set().union(*(brings[i] for i in pick.at)) if pick.at else set()
-    if not chosen <= files:
+def _differs(pick, item: Item, files: _Files, at: list | None, answer: dict, other: bool) -> bool:
+    """Whether what you chose is not what is installed. ``other``: your answer makes a difference."""
+    if at is not None:
+        return any(pick.options[i].files or pick.options[i].flags for i in set(at) ^ set(pick.at))
+    there = [files.there(o) for o in pick.options]
+    if any(there[i] is False if i in pick.at else there[i] for i in range(len(there))):
         return True
-    if any(names and names <= files and not names <= chosen for i, names in brings.items() if i not in pick.at):
-        return True
-    # Files of the same names from another option can't be told apart: then it goes by whether the
-    # mod was installed since you chose.
-    others = [names for i, names in brings.items() if i not in pick.at and chosen and names >= chosen]
-    if not others or before is None or before == pick.at or item.folder is None:
+    # No telling: then it goes by whether the mod was installed since you chose.
+    if not other or item.folder is None or not item.files:
         return False
     try:
-        installed = os.stat(deep(item.folder / sorted(chosen)[0])).st_ctime
+        installed = max(os.stat(deep(item.folder / name)).st_ctime for name in sorted(item.files)[:3])
     except OSError:
         return False
     return installed < float(answer.get("at") or 0)
@@ -180,35 +251,41 @@ def _look(item: Item, answers: dict, known, setup, state, versions: dict) -> Non
     item.questions, item.differs = [], False
     installer = fomod.parse(item.found.data)
     own = item.plan.entry.mod_id
-    for something in (False, True):         # (as the add-on does it)
-        result = fomod.choose(installer, state, known, setup, own_id=own, versions=versions, something=something,
-                              answers=answers.get(str(own)))
-        placed, missing = fomod.lay_out(result.files, item.found.paths, item.found.base)
-        if placed or missing:
-            break
     mine = answers.get(str(own)) or {}
-    before = {}
+
+    def decide(answers):
+        for something in (False, True):         # (as the add-on does it)
+            result = fomod.choose(installer, state, known, setup, own_id=own, versions=versions, something=something,
+                                  answers=answers)
+            placed, missing = fomod.lay_out(result.files, item.found.paths, item.found.base)
+            if placed or missing:
+                break
+        return result, placed
+    result, placed = decide(mine)
+    files, before, same = _Files(installer, item), {}, True
     if mine and item.installed:
-        before = {p.where: p.at for p in fomod.choose(installer, state, known, setup, own_id=own, versions=versions).picks}
+        without, was = decide(None)
+        before, same = {p.where: p.at for p in without.picks}, was == placed
     for pick in result.picks:
         answered = pick.reason == fomod.YOURS
         if not answered and pick.certain and not any(u.startswith(pick.where + ": ") for u in result.unsure):
             continue
-        one = pick.kind in ("SelectExactlyOne", "SelectAtMostOne")
-        now = _installed_now(pick, item.found, item.files, one) if item.installed else None
-        if answered and item.installed and _differs(pick, item, mine.get(pick.where) or {}, before.get(pick.where)):
+        now = files.now(pick) if item.installed else None
+        if answered and item.installed and _differs(pick, item, files, now, mine.get(pick.where) or {},
+                                                    not same and before.get(pick.where) != pick.at):
             item.differs = True
         item.questions.append(Question(
-            pick.where, one, pick.kind in ("SelectAtMostOne", "SelectAny"),
+            pick.where, pick.kind in ("SelectExactlyOne", "SelectAtMostOne"), pick.kind in ("SelectAtMostOne", "SelectAny"),
             [Choice(o.name, o.about, _picture_path(item.found, o.image), i in pick.able)
              for i, o in enumerate(pick.options)],
-            pick.at if answered or now is None else now, pick.reason, answered))
+            pick.at if answered or now is None else now, pick.reason, answered,
+            answered or not item.installed or now is not None))
 
 
-def scan(instance: Path, mods_dir: Path, downloads: Path, jobs, *, known=(), setup=None, game=None, answers=None,
+def scan(instance: Path, mods_dir: Path, downloads: Path, jobs, *, known=(), setup=None, game=None, answers=None, done=None,
          cache=None, on_progress=None, cancel=None, workers: int = 2, reader=installers.read, find=None) -> Report:
     """Every picked file of the list that is downloaded, installed yet or not. The arguments are
-    connections.scan's; ``answers``: Answers.all()."""
+    connections.scan's; ``answers``: Answers.all(), ``done``: ticked()."""
     mods_dir, downloads = Path(mods_dir), Path(downloads)
     stopped = lambda: cancel is not None and cancel.is_set()     # noqa: E731
     profile = profiles_dir(Path(instance)) / current_profile(Path(instance))
@@ -231,7 +308,8 @@ def scan(instance: Path, mods_dir: Path, downloads: Path, jobs, *, known=(), set
             return True
         item = Item(job.plan, job.option.file_id, name or job.option.name, name is not None, path, found,
                     connections._files(mods_dir / name) if name is not None else set(),
-                    mods_dir / name if name is not None else None)
+                    mods_dir / name if name is not None else None,
+                    (done or {}).get(name.lower()) or {} if name is not None else {})
         try:
             report.again(item, answers or {})
         except fomod.Unsure:
@@ -241,7 +319,7 @@ def scan(instance: Path, mods_dir: Path, downloads: Path, jobs, *, known=(), set
     rows = {}
     with ThreadPoolExecutor(max_workers=max(1, workers), thread_name_prefix="installers") as pool:
         waits = {pool.submit(work, *one): i for i, one in enumerate(what)}
-        for done, future in enumerate(as_completed(waits), 1):
+        for ready, future in enumerate(as_completed(waits), 1):
             i = waits[future]
             try:
                 rows[i] = future.result()
@@ -249,7 +327,7 @@ def scan(instance: Path, mods_dir: Path, downloads: Path, jobs, *, known=(), set
                 log.exception("looking in the installer of %s", what[i][0].option.name)
                 rows[i] = False
             if on_progress and not stopped():
-                on_progress(done, len(what))
+                on_progress(ready, len(what))
     for i in range(len(what)):
         if rows[i] is False:
             report.unread += 1

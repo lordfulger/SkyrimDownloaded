@@ -284,7 +284,11 @@ class Mo2PipeTests(unittest.TestCase):
         got = []
 
         def work():
-            _winapi.ConnectNamedPipe(handle)
+            try:
+                _winapi.ConnectNamedPipe(handle)
+            except OSError as err:
+                if err.winerror != 535:                    # (ERROR_PIPE_CONNECTED: the link's sender was first)
+                    raise
             time.sleep(busy)                               # MO2 is busy before it picks the connection up
             if not read:
                 time.sleep(3)

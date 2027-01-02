@@ -16,6 +16,7 @@ Unofficial Skyrim Special Edition Patch) or by a link to their Nexus page.
 from __future__ import annotations
 
 import re
+from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 
@@ -108,13 +109,12 @@ class Report:
 
     def plans_to_review(self) -> list:
         """Mods worth another look: ones with patches to pick or possible conflicts."""
-        out = []
+        out = {}
         for f in self.findings:
             if f.kind in (PATCH, CONFLICT):
                 for p in (f.plan,) if f.kind == PATCH else (f.plan, f.other):
-                    if p not in out:
-                        out.append(p)
-        return out
+                    out.setdefault(id(p), p)
+        return list(out.values())
 
     def suggestions(self) -> dict[int, dict[int, str]]:
         """{id(plan): {file_id: why}} for patch files."""
@@ -244,47 +244,56 @@ def check(plans, client=None, *, workers: int = 4) -> Report:
     if not active:
         return report
     pats = {id(p): _patterns(p.mod.name) for p in active}
-    # Word index: a mod can only be named in a text that has the first word of one of its names.
-    # Checking just those keeps this fast for lists of hundreds of mods.
-    first_words: dict[str, set] = {}
-    alias_words: dict[int, list] = {}  # id(plan): [set of words of each name]
-    always: list = []
-    for p in active:
-        sets = []
-        for text, _ in aliases(p.mod.name):
-            words = re.findall(r"[a-z0-9]+", text.lower())
-            if not words:
-                sets = None
-                break
-            sets.append(set(words))
-        if not sets:
-            always.append(p)
-            continue
-        alias_words[id(p)] = sets
-        for ws in sets:
-            first_words.setdefault(min(ws), set()).add(id(p))
-    order = {id(p): i for i, p in enumerate(active)}
+    # Word index: a mod can only be named in a text that has all the words of one of its names.
+    # Each name is filed under the word that the fewest have: looking at just those keeps this
+    # fast for lists of thousands of mods.
+    names = [aliases(p.mod.name) for p in active]
+    called = {id(p): {text.lower() for text, _ in own} for p, own in zip(active, names)}
+    as_written: dict[str, list] = {}    # a name of one word, which only counts as written -> [places in active]
+    by_word: dict[str, list] = {}       # a word -> [(place in active, all the words of the name)]
+    always: set = set()
+    several = []
+    for i, own in enumerate(names):
+        for text, exactly in own:
+            if exactly and re.fullmatch(r"[A-Za-z0-9]+", text):
+                as_written.setdefault(text, []).append(i)
+            else:
+                several.append((i, frozenset(re.findall(r"[a-z0-9]+", text.lower()))))
+        if not own or not all(re.search(r"[A-Za-z0-9]", text) for text, _ in own):
+            always.add(i)
+    common = Counter(word for _, words in several for word in words)
+    for i, words in several:
+        if words:
+            by_word.setdefault(min(words, key=lambda w: (common[w], w)), []).append((i, words))
+    with_id: dict[int, list] = {}
+    for i, p in enumerate(active):
+        with_id.setdefault(p.entry.mod_id, []).append(i)
 
     def could_mention(*texts, ids=frozenset()):
         """The mods (in list order) a text could name or link to: all the words of one of
         their names are in it (or it links to their page)."""
-        tokens = set()
+        written, tokens = set(), set()
         for text in texts:
+            written |= set(re.findall(r"[A-Za-z0-9]+", text or ""))
             tokens |= set(re.findall(r"[a-z0-9]+", (text or "").lower()))
-        hit = {id(p) for p in always}
+        hit = set(always)
+        for word in written:
+            hit.update(as_written.get(word, ()))
         for word in tokens:
-            for pid in first_words.get(word, ()):
-                if pid not in hit and any(ws <= tokens for ws in alias_words[pid]):
-                    hit.add(pid)
-        hit |= {id(p) for p in active if p.entry.mod_id in ids}
-        return sorted((p for p in active if id(p) in hit), key=lambda p: order[id(p)])
+            hit.update(i for i, words in by_word.get(word, ()) if words <= tokens)
+        for mod_id in ids:
+            hit.update(with_id.get(mod_id, ()))
+        return [active[i] for i in sorted(hit)]
     by_mod = {(p.entry.game, p.entry.mod_id): p for p in active}
     seen: set = set()
+    needed: set = set()         # (the mod, one it needs)
 
     def add(f: Finding) -> None:
         if f.key not in seen and (f.plan is not f.other or f.kind == DLC):
             seen.add(f.key)
             report.findings.append(f)
+            if f.kind == NEEDS:
+                needed.add((id(f.plan), id(f.other)))
 
     # 1. Requirements listed on Nexus.
     if client is not None:
@@ -348,11 +357,11 @@ def check(plans, client=None, *, workers: int = 4) -> Report:
             continue
         page = bbcode_to_text(raw, keep_links=True)
         ids = nexus_mod_ids(raw, game)
-        own = {a.lower() for a, _ in aliases(plan.mod.name)}
+        own = called[id(plan)]
         for other in could_mention(page, ids=ids):
             if other is plan:
                 continue
-            if own & {a.lower() for a, _ in aliases(other.mod.name)} and other.entry.mod_id not in ids:
+            if own & called[id(other)] and other.entry.mod_id not in ids:
                 continue  # "Apothecary" on Apothecary's page is about itself, not "Apothecary - Patches"
             spots = _mentions(page, pats[id(other)], ids, other.entry.mod_id)
             if not spots:
@@ -374,8 +383,7 @@ def check(plans, client=None, *, workers: int = 4) -> Report:
                 WORKS_WITH: f"{plan.title}'s page says it works with {other.title}",
                 MENTIONS: f"{plan.title}'s page mentions {other.title}",
             }[kind]
-            if kind == NEEDS and any(f.kind == NEEDS and f.plan is plan and f.other is other
-                                     for f in report.findings):
+            if kind == NEEDS and (id(plan), id(other)) in needed:
                 continue
             add(Finding(kind, plan, other, text, evidence=_snippet(page, at)))
 
@@ -441,7 +449,11 @@ def patches_to_tick(report, skip=lambda plan, file_id: False, texture: str = "")
         fit = texture_fit(texture_sizes(opt), want) if want and texture_sizes(opt) else (0, 0)
         return (tuple(-x for x in fit), variant_score(opt), opt.uploaded)
 
-    for f in report.by_kind(PATCH):
+    patches = report.by_kind(PATCH)
+    files_for: dict = {}        # (the mod, the one it is for) -> its patch files
+    for f in patches:
+        files_for.setdefault((id(f.plan), id(f.other)), set()).add(f.file_id)
+    for f in patches:
         plan, fid = f.plan, f.file_id
         opt = plan.option(fid) if hasattr(plan, "option") else None
         if (opt is None or plan.error or plan.skipped or fid in plan.selected or skip(plan, fid)
@@ -458,9 +470,6 @@ def patches_to_tick(report, skip=lambda plan, file_id: False, texture: str = "")
     picks = []
     for plan, opt, other in best.values():
         # Already picked a patch for that mod yourself? Leave it be.
-        mine = [o for o in plan.selected_options()
-                if any(g.kind == PATCH and g.plan is plan and g.other is other and g.file_id == o.file_id
-                       for g in report.findings)]
-        if not mine:
+        if not any(o.file_id in files_for[id(plan), id(other)] for o in plan.selected_options()):
             picks.append((plan, opt.file_id))
     return picks

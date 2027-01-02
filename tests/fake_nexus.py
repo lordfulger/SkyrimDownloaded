@@ -110,6 +110,7 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header(k, v)
         self.end_headers()
         self.wfile.write(body)
+        return True             # answered (or _post answers a second time)
 
     def do_HEAD(self):
         self.do_GET()

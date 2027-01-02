@@ -8,7 +8,7 @@ import os
 import time
 
 import threading
-from concurrent.futures import ThreadPoolExecutor, as_completed
+from concurrent.futures import FIRST_EXCEPTION, ThreadPoolExecutor, as_completed, wait
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable
@@ -495,8 +495,15 @@ class Runner:
             self._arrived(sent)
         else:
             with ThreadPoolExecutor(max_workers=self.parallel) as pool:
-                for fut in [pool.submit(self._direct, job) for job in todo]:
-                    fut.result()
+                left = [pool.submit(self._direct, job) for job in todo]
+                try:
+                    while left:     # (a wait without an end can't be broken off with Ctrl+C on Windows)
+                        ready, left = wait(left, timeout=0.5, return_when=FIRST_EXCEPTION)
+                        for fut in ready:
+                            fut.result()
+                except BaseException:
+                    self.cancel.set()       # or the pool downloads all the rest before it lets go
+                    raise
             try:
                 self.target.partial_dir().rmdir()  # only if empty
             except (OSError, ManagerError):

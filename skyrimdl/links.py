@@ -15,9 +15,12 @@ works too: every Nexus link in it is picked up.
 
 from __future__ import annotations
 
+import codecs
 import copy
+import os
 import re
 from dataclasses import dataclass, field
+from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
 DEFAULT_GAME = "skyrimspecialedition"  # Skyrim Special / Anniversary Edition
@@ -220,6 +223,32 @@ def parse_line(line: str, line_no: int = 0, default_game: str = DEFAULT_GAME) ->
         elif bar and link_part.strip():
             raise ListError(f"line {line_no}: no Nexus link or mod number before '|'")
     return entries
+
+
+def read_list(path: Path) -> str:
+    """A list file's text. UTF-8 as a rule, but older editors on Windows save "ANSI" or UTF-16."""
+    raw = Path(path).read_bytes()
+    if raw.startswith((codecs.BOM_UTF16_LE, codecs.BOM_UTF16_BE)):
+        text = raw.decode("utf-16", "replace")
+    else:
+        text = raw.decode("utf-8-sig", "replace")
+        odd = text.count("\ufffd")
+        if odd and odd >= sum(c > "\x7f" for c in text) - odd:     # (one odd byte doesn't make it ANSI)
+            text = raw.decode("cp1252", "replace")
+    return text.replace("\r\n", "\n").replace("\r", "\n")
+
+
+def add_to_list(path: Path, text: str) -> None:
+    """Add lines to the end of a list file. It is saved as UTF-8, whatever it was before: two
+    encodings in one file can't be read back."""
+    path = Path(path)
+    new = path.with_name(path.name + ".new")
+    new.write_text(read_list(path) + text, encoding="utf-8")
+    try:
+        os.replace(new, path)
+    except OSError:
+        new.unlink()
+        raise
 
 
 def parse_list(text: str, default_game: str = DEFAULT_GAME) -> tuple[list[ListEntry], list[str]]:

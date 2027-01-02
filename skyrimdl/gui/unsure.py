@@ -295,7 +295,7 @@ class UnsureDialog(tk.Toplevel):
         if choice is not None:
             self.about.insert("end", choice.about or "(The author says nothing about it.)")
         self.about.configure(state="disabled")
-        key = (id(item), choice.image) if choice is not None and choice.image else None
+        key = (item.file_id, choice.image) if choice is not None and choice.image else None
         if key == self._wanted:
             return
         self._wanted = key

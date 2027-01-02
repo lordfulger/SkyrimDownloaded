@@ -56,6 +56,9 @@ def default_exe_candidates() -> list[Path]:
 
 class VortexTarget(Target):
     name = "Vortex"
+    #: What Vortex calls a download that isn't finished isn't known for sure: one that isn't seen
+    #: may be on its way all the same.
+    resends = False
 
     def __init__(self, game: str, *, downloads: str | Path | None = None,
                  exe: str | Path | None = None):
@@ -69,9 +72,12 @@ class VortexTarget(Target):
 
     def downloads_dir(self) -> Path:
         if self._downloads:
-            # Accept either the shared downloads folder or the game's own folder.
-            if self._downloads.name.lower() != self.game_id and (self._downloads / self.game_id).is_dir():
-                return self._downloads / self.game_id
+            # Accept either the shared downloads folder or the game's own folder (which isn't
+            # there yet before the first download for the game).
+            own, name = self._downloads / self.game_id, self._downloads.name.lower()
+            if name != self.game_id and (own.is_dir() or name == "downloads"
+                                         or (self._downloads / "__vortex_downloads_folder").is_file()):
+                return own
             return self._downloads
         default = default_downloads(self.game)
         if default is None:
@@ -79,6 +85,18 @@ class VortexTarget(Target):
                 "Pick Vortex's downloads folder for Skyrim SE (Vortex: Settings > Downloads; "
                 "the game's folder is the 'skyrimse' folder inside it).")
         return default
+
+    def find_download(self, option: FileOption) -> tuple[Path | None, Path | None]:
+        """A file that is there under its own name but not all of it is still coming in."""
+        done, part = super().find_download(option)
+        try:
+            return (done, part) if not done or self._complete(done, option) else (None, done)
+        except OSError:
+            return None, part
+
+    def wrong_size(self, option: FileOption) -> Path | None:
+        done, part = self.find_download(option)
+        return part if not done and part and part.suffix.lower() != ".unfinished" else None
 
     def exe(self) -> Path:
         candidates = []

@@ -27,6 +27,7 @@ class CliCase(unittest.TestCase):
         self.fake.__enter__()
         self.addCleanup(self.fake.__exit__, None, None, None)
         real, cache = nexus.NexusClient, DiskCache(self.tmp / "cache.json")
+        self.addCleanup(cache.flush)
         for patch in (mock.patch.object(cli, "NexusClient",
                                         lambda key, **kw: real(key, base_url=self.fake.base, **kw)),
                       mock.patch.object(cli.nexuscache, "shared", lambda: cache),

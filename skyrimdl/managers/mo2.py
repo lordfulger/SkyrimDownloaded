@@ -55,21 +55,49 @@ def find_instances() -> list[Path]:
     return sorted(p for p in root.iterdir() if (p / "ModOrganizer.ini").is_file())
 
 
+def _unquoted(value: str) -> str:
+    return value[1:-1] if len(value) >= 2 and value[0] == value[-1] == '"' else value
+
+
 def _ini_value(raw: str | None) -> str | None:
+    """A value as QSettings writes it: in quotes when it has a comma in it, "\\\\" for a backslash
+    and "\\xe4" for a letter that isn't plain ASCII - in a ByteArray, for each of its UTF-8 bytes."""
     if raw is None:
         return None
-    value = raw.strip()
+    value = _unquoted(raw.strip())
     m = re.fullmatch(r"@ByteArray\((.*)\)", value)
     if m:
-        value = m.group(1)
-    if len(value) >= 2 and value[0] == value[-1] == '"':
-        value = value[1:-1]
-    # QSettings escapes backslashes as \\ inside values.
-    value = value.replace("\\\\", "\\")
+        value = _unquoted(m.group(1))
+    parts = re.split(r'\\(\\|"|x[0-9a-fA-F]+)', value)      # every second one is an escape
+    if m:
+        whole = b"".join(
+            part.encode("utf-8", "replace") if not i % 2 or part[0] != "x" else bytes([int(part[1:], 16) & 0xFF])
+            for i, part in enumerate(parts))
+        value = whole.decode("utf-8", "replace")
+    else:
+        value = "".join(part if not i % 2 or part[0] != "x" else chr(int(part[1:], 16) & 0xFFFF)
+                        for i, part in enumerate(parts))
     return value or None
 
 
+_inis: dict[str, tuple] = {}        # path -> ((size, changed), its settings)
+
+
 def read_instance_ini(path: Path) -> dict[str, str]:
+    """"Section/key" -> value. Read once until MO2 writes it again: it is asked for about every
+    file of a list, and takes several milliseconds to read."""
+    try:
+        st = os.stat(path)
+    except OSError as err:
+        raise ManagerError(f"Can't read {path}: {err}") from None
+    stamp = (st.st_size, st.st_mtime_ns)
+    known = _inis.get(str(path))
+    if known is None or known[0] != stamp:
+        known = _inis[str(path)] = (stamp, _read_ini(path))
+    return dict(known[1])
+
+
+def _read_ini(path: Path) -> dict[str, str]:
     parser = configparser.RawConfigParser(strict=False)
     parser.optionxform = str  # keep case
     try:

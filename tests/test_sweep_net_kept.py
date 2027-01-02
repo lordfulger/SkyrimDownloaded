@@ -202,6 +202,7 @@ class SavedAnswerTests(Case):
     def setUp(self):
         super().setUp()
         self.disk = DiskCache(self.tmp / "cache.json")
+        self.addCleanup(self.disk.flush)
         self.fake, self.client = self.nexus(disk_cache=self.disk, max_retries=0)
         self.client.files_and_updates(SE, 1000)
         self.client.mod(SE, 1000)

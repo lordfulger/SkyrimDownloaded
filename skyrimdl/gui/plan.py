@@ -76,7 +76,8 @@ class PlanMixin:
         pool = [p for p in self.plans if not p.error and not p.skipped and
                 (p.needs_choice or (show_all and len(visible_options(p.options)) > 1))]
         later = [p for p in pool if p.reason.startswith("skipped for now")]
-        plans = [p for p in pool if p not in later] + later
+        put_off = {id(p) for p in later}        # (comparing whole mods takes seconds with hundreds of them)
+        plans = [p for p in pool if id(p) not in put_off] + later
         waiting = [i for i, p in enumerate(plans) if p.needs_choice]
         start = waiting[0] if waiting else 0
         key = getattr(self, "choose_start", "")  # "Start from" in Choose options
@@ -178,6 +179,11 @@ class PlanMixin:
             self.root.after_cancel(self._filter_job)
         self._filter_job = self.root.after(250, self._fill_tree)  # wait for a pause in typing
 
+    def _insert_row(self, parent: str, text: str, values: tuple, tags: tuple = (), open: bool = False) -> str:
+        """tree.insert, without the work ttk does on each value (half the time with thousands of mods)."""
+        return str(self.tree.tk.call(str(self.tree), "insert", parent, "end", "-text", text, "-values", values,
+                                     "-tags", tags, "-open", bool(open)))
+
     def bulk(self, action: str) -> None:
         """Apply one change to every mod shown (all of them, or the ones matching the search)."""
         if self.busy_with_list("changing every mod"):
@@ -245,6 +251,8 @@ class PlanMixin:
 
     def _fill_tree(self) -> None:
         self.save_session()
+        if getattr(self, "_filter_job", None):      # typing in Search was about to do this
+            self.root.after_cancel(self._filter_job)
         self._filter_job = None
         # Keep your place: which mods were open, which row was picked, how far down you were.
         was_open = {p.entry.key for r, p in self._row_plan.items() if self.tree.exists(r) and self.tree.item(r, "open")}
@@ -281,39 +289,33 @@ class PlanMixin:
                 status = "\u26a0 " + "; ".join(warns[:2]) + " \u00b7 " + status
             suggested = all_suggested.get(id(plan), {})
             author = f"  by {plan.mod.author}" if plan.mod and plan.mod.author else ""
-            row = self.tree.insert("", "end", text=f"{plan.title}{author}", open=plan.needs_choice,
-                                   values=("", "", plan.mod.version if plan.mod else "", "", status),
-                                   tags=tags)
+            row = self._insert_row("", f"{plan.title}{author}",
+                                   ("", "", plan.mod.version if plan.mod else "", "", status), tags,
+                                   open=query or plan.needs_choice or plan.entry.key in was_open)
             self._row_plan[row] = plan
+            shown = set()
             for opt in visible_options(plan.options, self.old_var.get(), self.other_var.get()):
                 on = opt.file_id in plan.selected
-                child = self.tree.insert(row, "end", text=opt.name,
-                                         values=(ON if on else OFF, opt.category_label, opt.version,
-                                                 opt.size_text, file_status(opt, suggested.get(opt.file_id))),
-                                         tags=() if on else ("off",))
+                child = self._insert_row(row, opt.name, (ON if on else OFF, opt.category_label, opt.version,
+                                                         opt.size_text, file_status(opt, suggested.get(opt.file_id))),
+                                         () if on else ("off",))
                 self._row_option[child] = (plan, opt.file_id)
+                shown.add(opt.file_id)
             # Selected files that are hidden (e.g. an old version linked in the list).
-            shown = {fid for (_, fid) in (self._row_option[c] for c in self.tree.get_children(row))}
             for fid in plan.selected:
                 opt = plan.option(fid)
                 if opt and fid not in shown:
-                    child = self.tree.insert(row, "end", text=opt.name,
-                                             values=(ON, opt.category_label, opt.version, opt.size_text, ""))
+                    child = self._insert_row(row, opt.name, (ON, opt.category_label, opt.version, opt.size_text, ""))
                     self._row_option[child] = (plan, fid)
         self._update_plan_summary()
         if hasattr(self, "filter_note"):
             self.filter_note.set(f"showing {mods_shown} of {len(self.plans)} mods" if filtered else "")
-        if query:
-            for row in self._row_plan:
-                self.tree.item(row, open=True)
-        elif rebuilt:
-            for row, plan in self._row_plan.items():
-                if plan.entry.key in was_open:
-                    self.tree.item(row, open=True)
         if rebuilt:
             for row, plan in self._row_plan.items():
                 if plan.entry.key == picked_key:
+                    self._reselected = row      # (see _show_details)
                     self.tree.selection_set(row)
+                    self.tree.focus(row)        # the keyboard and Open mod page go by this one
                     break
             self.tree.update_idletasks()
             self.tree.yview_moveto(top)
@@ -370,6 +372,11 @@ class PlanMixin:
     def _show_details(self, _event=None) -> None:
         """Show the Nexus page info for the mod (or file) clicked in the list."""
         row = self.tree.focus()
+        if _event is not None and row == getattr(self, "_reselected", None):
+            # Selected again after the list was filled again: it's on show, so keep your place in it.
+            self._reselected = None
+            if getattr(self, "_info_shown", None) is self._row_plan.get(row):
+                return
         if row in self._row_option:
             plan, fid = self._row_option[row]
             self._render_info(plan, plan.option(fid))
@@ -377,6 +384,7 @@ class PlanMixin:
             self._render_info(self._row_plan[row], None)
 
     def _render_info(self, plan: ModPlan, opt) -> None:
+        self._info_shown = plan
         self._info_plan = plan if opt is None else None  # a picture arriving late only goes to its own mod
         t = self.info
         c = self.theme.colors
@@ -567,11 +575,13 @@ class PlanMixin:
         self.settings.method = self.method_var.get()
         self._show_method()
         before = sum(1 for p in self.plans if p.needs_choice and not p.error)
-        self._version_changed()      # re-picks what you didn't pick by hand
-        after = sum(1 for p in self.plans if p.needs_choice and not p.error)
-        if self.plans:
-            self.status_var.set(f"{dict(METHODS)[self.settings.method]}: {after} mods left to choose "
-                                f"(was {before}).")
+
+        def done():
+            after = sum(1 for p in self.plans if p.needs_choice and not p.error)
+            if self.plans:
+                self.status_var.set(f"{dict(METHODS)[self.settings.method]}: {after} mods left to choose "
+                                    f"(was {before}).")
+        self._version_changed(then=done)      # re-picks what you didn't pick by hand
 
     def open_setup(self) -> None:
         """The My setup questions; saving applies the answers to the looked-up mods."""
@@ -621,16 +631,30 @@ class PlanMixin:
             if answer is True:
                 self.settings.kept_picks = "keep"       # asked once
                 self._save_settings()
-            elif answer is False and getattr(self, "_list_was_saved", False):
+            elif answer is False:
                 # Or the next lookup would bring the old picks straight back.
-                from ..config import forget_kept_picks
-                forget_kept_picks(choices_path(self.list_path))
-        decided, to_check = apply_setup(self.plans, target, keep_kept=keep)
-        if self.compat is not None:
-            self.auto_tick_patches(self.compat)  # re-picking dropped the ticked patches
-        self._fill_tree()
-        self.save_session()
-        self.status_var.set(f"{decided} decided by your setup, {to_check} to check")
+                saved = self._plans_file or (self.list_path if self._list_was_saved and self._plans_here else None)
+                if saved:
+                    from ..config import forget_kept_picks
+                    forget_kept_picks(choices_path(saved))
+        plans = self.plans
+
+        def decide():
+            decided = to_check = 0
+            for at in range(0, len(plans), 100):
+                self._say_picking(at, len(plans))
+                some = apply_setup(plans[at:at + 100], target, keep_kept=keep)
+                decided, to_check = decided + some[0], to_check + some[1]
+            return decided, to_check
+
+        def done(answer):
+            if self.compat is not None:
+                self.auto_tick_patches(self.compat)  # re-picking dropped the ticked patches
+            self._fill_tree()
+            self.save_session()
+            if answer:
+                self.status_var.set(f"{answer[0]} decided by your setup, {answer[1]} to check")
+        self._decide(decide, done)
 
     def _offer_setup(self) -> None:
         """Once, on the first start with My setup: offer the questions."""
@@ -662,6 +686,7 @@ class PlanMixin:
         if plan is None:
             return
         self.tree.selection_set(row)
+        self.tree.focus(row)
         menu = tk.Menu(self.tree, tearoff=False)
         menu.add_command(label=f"Choose options from here ({plan.title[:40]})",
                          command=lambda: self._later(self.choose_from_here, plan))
@@ -711,24 +736,27 @@ class PlanMixin:
                            start_from=self._set_choose_start, start_key=getattr(self, "choose_start", ""),
                            show_all=show_all)   # None (a review, "from here"): no Show all tick
         dlg.wait_window()
-        if dlg.reopen is not None:      # "Show all mods" was ticked or unticked: same mod, other list
-            wanted, at = dlg.reopen
-            again, first = self.choices_to_walk(wanted)
-            if at in again:
-                first = again.index(at)
-            elif again:                  # not in the shorter list: the next one that is
-                after = [i for i, p in enumerate(again) if self.plans.index(p) > self.plans.index(at)]
-                first = after[0] if after else first
-            if again:
-                self._fill_tree()
-                self.walk_choices(plans=again, start=first, show_all=wanted)
-                return
+        self._keep_choices()
         if report:  # suggested patches unticked in the window stay unticked
             declined = self.__dict__.setdefault("patch_declined", set())
             suggested = report.suggestions()
             for plan in plans:
                 for fid in suggested.get(id(plan), {}):
                     (declined.discard if fid in plan.selected else declined.add)(self._patch_key(plan, fid))
+        if dlg.reopen is not None:      # "Show all mods" was ticked or unticked: same mod, other list
+            wanted, at = dlg.reopen
+            again, first = self.choices_to_walk(wanted)
+            place = {id(p): i for i, p in enumerate(self.plans)}
+            here = [i for i, p in enumerate(again) if p is at]
+            if here:
+                first = here[0]
+            elif again:                  # not in the shorter list: the next one that is
+                after = [i for i, p in enumerate(again) if place[id(p)] > place.get(id(at), -1)]
+                first = after[0] if after else first
+            if again:
+                self._fill_tree()
+                self.walk_choices(plans=again, start=first, show_all=wanted)
+                return
         self._fill_tree()
         if self.lookup_if_added():  # requirements were added from the window: look them up
             return

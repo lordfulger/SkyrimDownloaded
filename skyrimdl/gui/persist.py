@@ -7,6 +7,8 @@ from .dialogs import ChoiceDialog, CompatDialog, UpdatesDialog
 
 
 class PersistMixin:
+    _corrected: list = []       # mods whose pick was put right on opening, until you were asked
+
     def _load_settings(self) -> None:
         s = self.settings
         # Fill these in first: logging in below saves settings, which reads them.
@@ -89,6 +91,7 @@ class PersistMixin:
             ui={"show_other": self.other_var.get(), "show_old": self.old_var.get(),
                 "patch_declined": sorted(self.__dict__.get("patch_declined", set())),
                 "choose_start": getattr(self, "choose_start", ""),
+                "plans_file": str(self._plans_file or ""), "plans_here": self._plans_here,
                 "redo": {str(k): v for k, v in (self.__dict__.get("redo") or {}).items()},
                 "geometry": self.root.geometry(), "maximized": self.is_maximized(), "sash": sash})
         if wait:
@@ -143,13 +146,21 @@ class PersistMixin:
             if restored.list_path:
                 self.list_path = Path(restored.list_path)
                 self.list_label.set(restored.list_path)
-            self.plans = restored.plans
+            self.plans, self._picks_kept = restored.plans, None
+            if "plans_here" in restored.ui:
+                self._plans_here = bool(restored.ui["plans_here"])
+                self._plans_file = Path(restored.ui["plans_file"]) if restored.ui.get("plans_file") else None
+            else:       # a session from before this was kept
+                listed = {e.key for e in parse_list(restored.list_text, self.settings.game)[0]}
+                self._plans_here = all(p.entry.key in listed for p in self.plans)
+                self._plans_file = self.list_path if self._plans_here and self._list_is_saved() else None
             threading.Thread(target=learn_links, args=(list(self.plans), nexuscache.shared()), daemon=True).start()
             for plan in self.plans:  # work out the version fit again for the current game
                 annotate(plan.options, self._target_game())
             mended = updates.mend(self.plans, self._target_game())
             if mended:
                 log.info("Picks moved from an old file to the current one: %s", "; ".join(p.title for p in mended))
+            self._corrected = [p for p in mended if p.selected]
             self.compat = restored.report
             self._req_cache = {k: v for k, v in restored.requirements.items()}
             self.declined = restored.declined
@@ -180,7 +191,40 @@ class PersistMixin:
         msg = f"Welcome back - restored your work from {restored.when}"
         if self.plans:
             msg += f" ({len(self.plans)} mods" + (f", {waiting} still to choose" if waiting else "") + ")"
-        self.status_var.set(msg + ".")
+        msg += "."
+        if self._corrected:
+            self.save_session()         # corrected once, and said once
+            n = len(self._corrected)
+            msg += (f" {n} file pick{' was' if n == 1 else 's were'} corrected for your game version: "
+                    "Start downloads gets what isn't there yet.")
+            self.root.after(1500, self._offer_corrected)
+        self.status_var.set(msg)
+
+    def _offer_corrected(self) -> None:
+        """Once, when picks were corrected on opening and the list was downloaded before: MO2
+        waits for files nobody has asked for yet."""
+        if not self._corrected:
+            return
+        if self._in_the_way() or self._run_stage or (self.client is None and self.key_var.get().strip()):
+            self.root.after(2000, self._offer_corrected)        # looking around, logging in, a window is open
+            return
+        here = {id(p) for p in self.plans}
+        mine, self._corrected = [p for p in self._corrected if id(p) in here], []
+        try:
+            target = self._target()
+            folder = target.downloads_dir()
+            wanted = [j for j in jobs_for(mine) if not target.existing(j.option)]
+            before = mo2addon.plan_head(folder) is not None or any(
+                target.existing(j.option) for j in jobs_for(self.plans))
+        except (ManagerError, OSError):
+            return
+        if not wanted or not before:
+            return
+        n = len(wanted)
+        if messagebox.askyesno(
+                "Corrected files", f"{n} file{' was' if n == 1 else 's were'} corrected for your game version and "
+                f"{'isn' if n == 1 else 'aren'}'t downloaded yet.\n\nStart downloads now?", parent=self._parent()):
+            self.start()
 
     def start_over(self) -> None:
         if self.busy_with_list("starting over"):
@@ -189,9 +233,11 @@ class PersistMixin:
                 "Start over", "Clear the mod list, the looked-up mods and your choices?\n\n"
                 "(A list you saved to a file stays on disk.)", parent=self._parent()):
             return
+        self._keep_choices()
         self._restoring = True
         try:
             self.plans, self.compat, self.jobs = [], None, []
+            self._undo, self._plans_file, self._plans_here = None, None, True
             self._req_cache, self.declined = {}, set()
             self.list_text.delete("1.0", "end")
             self.list_path = None

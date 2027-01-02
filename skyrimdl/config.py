@@ -10,6 +10,8 @@ import base64
 import json
 import os
 import sys
+import threading
+import time
 from dataclasses import asdict, dataclass, field, fields
 from pathlib import Path
 
@@ -152,8 +154,6 @@ class Settings:
         return cls()
 
     def save(self, folder: Path | None = None) -> Path:
-        import threading
-        import time
         folder = folder or config_dir()
         folder.mkdir(parents=True, exist_ok=True)
         path = folder / CONFIG_FILE
@@ -189,6 +189,41 @@ def _copy(src: Path, dst: Path) -> None:
     text = src.read_text(encoding="utf-8")
     json.loads(text)
     dst.write_text(text, encoding="utf-8")
+
+
+def write_whole(path: Path, text: str) -> None:
+    """Write a file so that there is never half of one: the new one is swapped in when it is
+    complete, and the old one stays when that fails (a full disk, say)."""
+    tmp = path.with_name(f"{path.name}.{os.getpid()}.{threading.get_ident()}.tmp")
+    try:
+        tmp.write_text(text, encoding="utf-8")
+        for wait in (0.1, 0.2, 0.3, 0.4, 0.5, None):
+            try:
+                os.replace(tmp, path)
+                return
+            except PermissionError:     # Windows: something has the old one open for a moment
+                if wait is None:
+                    raise
+                time.sleep(wait)
+    except BaseException:
+        try:
+            tmp.unlink()
+        except OSError:
+            pass
+        raise
+
+
+def read_when_free(path: Path) -> str:
+    """A file's text. Windows can hold a file for a moment (antivirus, a backup): try again."""
+    for wait in (0.1, 0.2, 0.3, 0.4, None):
+        try:
+            return path.read_text(encoding="utf-8")
+        except FileNotFoundError:
+            raise
+        except OSError:
+            if wait is None:
+                raise
+            time.sleep(wait)
 
 
 # -- protecting the key ------------------------------------------------------
@@ -236,14 +271,24 @@ def choices_path(list_path: Path) -> Path:
     return list_path.with_name(list_path.name + ".choices.json")
 
 
+def _saved_mods(path: Path) -> dict:
+    """What the choices file says about each mod ({} when there is none yet, or it is damaged).
+    OSError when it is there but can't be read: that isn't the same as nothing chosen."""
+    try:
+        data = json.loads(read_when_free(path))
+    except (FileNotFoundError, ValueError):
+        return {}
+    mods = data.get("mods") if isinstance(data, dict) else None
+    return mods if isinstance(mods, dict) else {}
+
+
 def load_choices(path: Path | None) -> dict[str, list[int]]:
     if not path:
         return {}
     try:
-        data = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
+        mods = _saved_mods(path)
+    except OSError:
         return {}
-    mods = data.get("mods", {}) if isinstance(data, dict) else {}
     out = {}
     for key, value in mods.items():
         ids = value.get("files") if isinstance(value, dict) else value
@@ -258,10 +303,9 @@ def load_choice_owners(path: Path | None) -> dict[str, str]:
     if not path:
         return {}
     try:
-        data = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
+        mods = _saved_mods(path)
+    except OSError:
         return {}
-    mods = data.get("mods", {}) if isinstance(data, dict) else {}
     return {key: (str(value.get("by")) if isinstance(value, dict) and "by" in value else "kept")
             for key, value in mods.items()}
 
@@ -284,30 +328,29 @@ def forget_kept_picks(path: Path | None) -> None:
     if not path:
         return
     try:
-        data = json.loads(path.read_text(encoding="utf-8"))
-        mods = data.get("mods", {})
+        mods = _saved_mods(path)
         for value in mods.values():
             if isinstance(value, dict) and value.get("by", "kept") == "kept":
                 value["by"] = "setup"
-        path.write_text(json.dumps({"version": 1, "mods": mods}, indent=2), encoding="utf-8")
-    except (OSError, ValueError, AttributeError):
+        if mods:
+            write_whole(path, json.dumps({"version": 1, "mods": mods}, indent=2))
+    except OSError:
         return
 
 
 def save_choices(path: Path, plans) -> None:
-    """Remember what was picked for each mod (merged with what was saved before)."""
-    try:
-        old = json.loads(path.read_text(encoding="utf-8")).get("mods", {})
-    except (OSError, ValueError, AttributeError):
-        old = {}
-    mods = dict(old) if isinstance(old, dict) else {}
+    """Remember what was picked for each mod (merged with what was saved before). OSError when
+    what was saved before can't be read: writing now would lose it."""
+    mods = _saved_mods(path)
     for plan in plans:
-        if plan.error or plan.skipped or not plan.selected:
+        if plan.error or plan.skipped:
             continue
+        if not plan.selected and (plan.picked_by != "hand" or plan.needs_choice):
+            continue                    # (nothing ticked by hand: you left the mod out)
         mods[plan.entry.key] = {
             "mod": plan.title,
             "files": list(plan.selected),
             "names": [o.name for o in plan.selected_options()],
             "by": plan.picked_by,
         }
-    path.write_text(json.dumps({"version": 1, "mods": mods}, indent=2), encoding="utf-8")
+    write_whole(path, json.dumps({"version": 1, "mods": mods}, indent=2))

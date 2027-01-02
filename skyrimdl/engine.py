@@ -8,13 +8,13 @@ import os
 import time
 
 import threading
-from concurrent.futures import ThreadPoolExecutor, as_completed
+from concurrent.futures import FIRST_EXCEPTION, ThreadPoolExecutor, as_completed, wait
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable
 
 from .gameversion import GameTarget
-from .downloader import Cancelled, download, safe_file_name
+from .downloader import Cancelled, archive_state, disk_full, download, safe_file_name
 from .links import ListEntry
 from .managers import ManagerError, Target, nxm_url
 from .nexus import file_links, files_path, ModInfo, NexusClient, NexusError, Requirement, StoppedError
@@ -115,6 +115,15 @@ def resolve_one(client: NexusClient, entry: ListEntry,
     return plan
 
 
+def keep_known(plan: ModPlan, before: ModPlan | None) -> None:
+    """A lookup that failed (no connection, Stop...) says nothing about the mod's files or your
+    picks: they stay as they were. The mod still shows the error and is looked up again next time."""
+    if plan.error and before is not None and not plan.options:
+        plan.mod = plan.mod or before.mod
+        for name in ("options", "selected", "needs_choice", "reason", "picked_by", "check", "newer_than"):
+            setattr(plan, name, getattr(before, name))
+
+
 def rechoose(plan: ModPlan, remembered: list[int] | None = None,
              target: GameTarget | None = None) -> None:
     """(Re)pick a looked-up mod's files, e.g. after the game version changed."""
@@ -158,21 +167,29 @@ def apply_setup(plans: list[ModPlan], target: GameTarget | None, keep_kept: bool
 def resolve(client: NexusClient, entries: list[ListEntry], *,
             remembered: dict[str, list[int]] | None = None,
             on_progress: Callable[[int, int, ModPlan], None] | None = None,
-            workers: int = 4, target: GameTarget | None = None, hand=None) -> list[ModPlan]:
-    """Look up every mod in the list. Order is kept."""
+            workers: int = 4, target: GameTarget | None = None, hand=None,
+            previous: list[ModPlan] | None = None) -> list[ModPlan]:
+    """Look up every mod in the list. Order is kept. ``previous``: the plans from before this
+    lookup - a mod that can't be looked up now keeps its files and picks from there."""
     plans: list[ModPlan | None] = [None] * len(entries)
+    before = {p.entry.key: p for p in previous or ()}
     with ThreadPoolExecutor(max_workers=max(1, workers)) as pool:
         futures = {pool.submit(resolve_one, client, e, remembered, target, hand): i for i, e in enumerate(entries)}
         done = 0
-        for fut in as_completed(futures):
-            i = futures[fut]
-            try:
-                plans[i] = fut.result()
-            except Exception as err:  # never lose the whole list over one mod
-                plans[i] = ModPlan(entries[i], error=f"unexpected error: {err}")
-            done += 1
-            if on_progress:
-                on_progress(done, len(entries), plans[i])
+        try:
+            for fut in as_completed(futures):
+                i = futures[fut]
+                try:
+                    plans[i] = fut.result()
+                except Exception as err:  # never lose the whole list over one mod
+                    plans[i] = ModPlan(entries[i], error=f"unexpected error: {err}")
+                keep_known(plans[i], before.get(entries[i].key))
+                done += 1
+                if on_progress:
+                    on_progress(done, len(entries), plans[i])
+        except BaseException:
+            pool.shutdown(wait=False, cancel_futures=True)      # Ctrl+C: not the whole list first
+            raise
     return [p for p in plans if p is not None]
 
 
@@ -222,10 +239,12 @@ def requirements_to_add(missing: list[MissingRequirement], add_required: bool,
 
 
 def missing_requirements(client: NexusClient, plans: list[ModPlan], *,
-                         workers: int = 4) -> tuple[list[MissingRequirement], bool]:
+                         workers: int = 4, unasked: list[ModPlan] | None = None
+                         ) -> tuple[list[MissingRequirement], bool]:
     """Requirements of the mods in the list that the list doesn't have.
 
-    Returns (missing, checked): ``checked`` is False when Nexus couldn't be asked.
+    Returns (missing, checked): ``checked`` is False when Nexus couldn't be asked. The mods it
+    gave no answer for are added to ``unasked``.
     """
     wanted = [p for p in plans if p.mod and not p.error and not p.skipped]
     have = {(p.entry.game, p.entry.mod_id) for p in plans}
@@ -235,6 +254,8 @@ def missing_requirements(client: NexusClient, plans: list[ModPlan], *,
         results = list(pool.map(lambda p: (p, client.requirements(p.entry.game, p.entry.mod_id)), wanted))
     for plan, reqs in results:
         if reqs is None:
+            if unasked is not None:
+                unasked.append(plan)
             continue
         checked = True
         for req in reqs:
@@ -358,6 +379,7 @@ class Runner:
         #: The whole list, when the jobs are only what is left of it (for that placing).
         self.listed = listed
         self._found_some = False
+        self._disk_full = False
         #: Asked with the list's jobs before the manager is prepared: what the install plan
         #: says about installer options (mo2addon.installer_options), or None.
         self.options = options
@@ -433,7 +455,7 @@ class Runner:
 
     def install_only(self, jobs: list[Job], only=None) -> None:
         """Nothing is downloaded: the manager is told to install the list's files it already
-        has, in the list's order. One that isn't the size Nexus gives for it is left out."""
+        has, in the list's order. One that isn't all there is left out."""
         self.target.prepare(jobs, install=True, now=True, options=self._options(jobs), only=only,
                             layout=self._layout(jobs), **self._again())
         for job in jobs:
@@ -474,9 +496,11 @@ class Runner:
                 # a second copy under another name.
                 self._found_some = True
                 job.damaged = True
-                self._emit(job, FAILED, f"already in the downloads folder, but it is "
-                           f"{human_size(damaged.stat().st_size)} and Nexus says {job.option.size_text}: "
-                           f"it may be damaged, so it isn't installed by itself. Delete it in "
+                size = f"{human_size(damaged.stat().st_size)} and Nexus says {job.option.size_text}"
+                self._emit(job, FAILED, "already in the downloads folder, but "
+                           + (f"its end is missing (it is {size}): " if archive_state(damaged) == "cut"
+                              else f"it is {size}: ")
+                           + "it may be damaged, so it isn't installed by itself. Delete it in "
                            f"{self.target.name}'s downloads and try again")
             else:
                 todo.append(job)
@@ -495,8 +519,15 @@ class Runner:
             self._arrived(sent)
         else:
             with ThreadPoolExecutor(max_workers=self.parallel) as pool:
-                for fut in [pool.submit(self._direct, job) for job in todo]:
-                    fut.result()
+                left = [pool.submit(self._direct, job) for job in todo]
+                try:
+                    while left:     # (a wait without an end can't be broken off with Ctrl+C on Windows)
+                        ready, left = wait(left, timeout=0.5, return_when=FIRST_EXCEPTION)
+                        for fut in ready:
+                            fut.result()
+                except BaseException:
+                    self.cancel.set()       # or the pool downloads all the rest before it lets go
+                    raise
             try:
                 self.target.partial_dir().rmdir()  # only if empty
             except (OSError, ManagerError):
@@ -535,7 +566,7 @@ class Runner:
         for item in sent:
             if not item.seen and (item.job.state != SENT or self.target.download_state(item.job.option)):
                 item.seen = True
-        if not self._downloads_seen(sent):
+        if not self.target.resends or not self._downloads_seen(sent):
             return          # the manager's downloads can't be seen from here: no way to tell
         log = logging.getLogger("skyrimdl")
         for item in sent:
@@ -570,11 +601,11 @@ class Runner:
             self._arrived(sent)
             self._resend_lost(sent)
             self._give_up_stalled(sent)
-            if not self._downloads_seen(sent) or all(item.seen or item.job.state != SENT for item in sent):
+            if not self.target.resends or not self._downloads_seen(sent) or all(item.seen or item.job.state != SENT for item in sent):
                 return
             self.cancel.wait(0.2 if self.NEVER_STARTED < 5 else 1.0)
 
-    def _moving(self) -> int:
+    def _moving(self, sent: "list[_Sent]" = ()) -> int:
         """How many downloads in the manager's folder are getting data. One that has stopped
         (also one left over from an earlier run) doesn't take up a place."""
         parts = getattr(self, "_parts", None)
@@ -586,6 +617,9 @@ class Runner:
                 names = [e.path for e in entries if e.name.lower().endswith(".unfinished")]
         except (OSError, ManagerError):
             return 0
+        if not self.target.resends:         # Vortex: the ones it writes under their own names
+            parts_there = (self.target.find_download(job.option)[1] for job, _ in sent if job.state == SENT)
+            names += [str(part) for part in parts_there if part and str(part) not in names]
         for path in names:
             try:
                 st = os.stat(path)      # not the folder's own listing: that lags for a file being written
@@ -628,7 +662,7 @@ class Runner:
                            f"(or Pause, then Resume), then try it again")
 
     def _in_progress(self, sent) -> int:
-        downloading = self._moving()
+        downloading = self._moving(sent)
         now = time.monotonic()
         waiting = sum(1 for job, t in sent if job.state == SENT and now - t < self.START_GRACE
                       and not self.target.download_state(job.option))
@@ -671,9 +705,11 @@ class Runner:
             self._emit(job, FAILED, str(err))
             return False
 
+    DISK_FULL = "the disk with the downloads folder is full - free some space, then start again to carry on"
+
     def _direct(self, job: Job) -> None:
-        if self.cancel.is_set():
-            self._emit(job, STOPPED, "")
+        if self.cancel.is_set() or self._disk_full:
+            self._emit(job, STOPPED, self.DISK_FULL if self._disk_full else "")
             return
         entry = job.plan.entry
         try:
@@ -696,15 +732,16 @@ class Runner:
                                         cancel=self.cancel)
                     break
                 except (OSError, RuntimeError) as err:
-                    if attempt > RETRIES or isinstance(err, Cancelled):
+                    here = isinstance(err, OSError)     # it can't be saved: only worth another try if in use
+                    if attempt > RETRIES or (here and not isinstance(err, PermissionError)):
                         raise
                     # A dropped connection or a busy server: wait, then carry on from where it got to.
-                    wait = RETRY_WAIT[min(attempt, len(RETRY_WAIT)) - 1]
-                    self._emit(job, WORKING, f"connection problem ({err}) - trying again in {wait} s "
-                                             f"(try {attempt + 1} of {RETRIES + 1})")
-                    if self.cancel.wait(wait):
+                    pause = RETRY_WAIT[min(attempt, len(RETRY_WAIT)) - 1]
+                    self._emit(job, WORKING, f"{'could not save it' if here else 'connection problem'} ({err}) - "
+                                             f"trying again in {pause} s (try {attempt + 1} of {RETRIES + 1})")
+                    if self.cancel.wait(pause):
                         raise Cancelled() from None
-                    if attempt >= 2:  # the link may have expired: ask for a new one
+                    if attempt >= 2 and not here:  # the link may have expired: ask for a new one
                         urls = self.client.download_links(entry.game, entry.mod_id, job.option.file_id,
                                                           key=key, expires=expires)
             with self._launch_lock:
@@ -713,7 +750,8 @@ class Runner:
         except (Cancelled, StoppedError):
             self._emit(job, STOPPED, "stopped - start again to pick up where it left off")
         except (NexusError, ManagerError, OSError, RuntimeError) as err:
-            self._emit(job, FAILED, str(err))
+            self._disk_full = self._disk_full or disk_full(err)
+            self._emit(job, FAILED, self.DISK_FULL if disk_full(err) else str(err))
 
 
 def summary(jobs: list[Job]) -> dict[str, int]:

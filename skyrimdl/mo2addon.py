@@ -18,7 +18,9 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
+import threading
 import time
 from pathlib import Path
 
@@ -429,23 +431,29 @@ def write_plan(downloads: Path, jobs, auto_install: bool = False, install_now: b
     return path
 
 
+_giving_up = threading.Lock()
+
+
 def write_given_up(downloads: Path, file_id: int, damaged: bool = False) -> None:
     """Tell the add-on that this file of the current plan isn't coming (its download failed),
-    so it doesn't hold up installing the mods below it. ``damaged``: it is there, but not the
-    size Nexus gives for it - the add-on doesn't install that one by itself."""
-    plan_id = json.loads((downloads / PLAN_FILE).read_text(encoding="utf-8")).get("id")
+    so it doesn't hold up installing the mods below it. ``damaged``: it is there, but not all
+    of it - the add-on doesn't install that one by itself."""
+    with open(downloads / PLAN_FILE, encoding="utf-8") as fh:
+        found = re.search(r'"id": "([^"]*)"', fh.read(200))     # (write_plan puts it first; the rest is long)
+    plan_id = found.group(1) if found else None
     path = downloads / SKIP_FILE
-    try:
-        known = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        known = {}
-    same = known.get("plan") == plan_id
-    files = set(known.get("files") or []) if same else set()
-    bad = set(known.get("damaged") or []) if same else set()
-    files.add(int(file_id))
-    if damaged:
-        bad.add(int(file_id))
-    _write_whole(path, json.dumps({"plan": plan_id, "files": sorted(files), "damaged": sorted(bad)}))
+    with _giving_up:            # downloads fail side by side
+        try:
+            known = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            known = {}
+        same = known.get("plan") == plan_id
+        files = set(known.get("files") or []) if same else set()
+        bad = set(known.get("damaged") or []) if same else set()
+        files.add(int(file_id))
+        if damaged:
+            bad.add(int(file_id))
+        _write_whole(path, json.dumps({"plan": plan_id, "files": sorted(files), "damaged": sorted(bad)}))
 
 
 def plugins_folder(mo2_exe: Path) -> Path:

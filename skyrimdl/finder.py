@@ -230,14 +230,14 @@ def vortex_saved_downloads_root() -> Path | None:
     key = b"settings###downloads###path"
     best: tuple[float, int, str] | None = None
     try:
-        files = [p for p in db.iterdir() if p.suffix.lower() in (".log", ".ldb")]
-        stamp = tuple(sorted((p.name, p.stat().st_size, p.stat().st_mtime) for p in files))
+        found = [(p, p.stat()) for p in db.iterdir() if p.suffix.lower() in (".log", ".ldb")]
+        stamp = tuple(sorted((p.name, st.st_size, st.st_mtime) for p, st in found))
     except OSError:
         return None
     if _vortex_memo.get("stamp") == stamp:  # unchanged since last time: don't read it all again
         return _vortex_memo.get("result")
-    files.sort(key=lambda p: p.stat().st_mtime, reverse=True)
-    for f in files[:40]:
+    found.sort(key=lambda item: item[1].st_mtime, reverse=True)     # (Vortex removes old ones as it runs)
+    for f, _ in found[:40]:
         try:
             if f.stat().st_size > 16 * 1024 * 1024:  # the setting lives in the small recent files
                 continue

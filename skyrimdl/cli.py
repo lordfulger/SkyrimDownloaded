@@ -10,10 +10,11 @@ import time
 from pathlib import Path
 
 from . import __version__
-from .config import Settings, choices_path, load_choices, save_choices
+from .config import (Settings, choices_path, load_choice_owners, load_choices, remembered_picks,
+                     save_choices)
 from .engine import (DONE, missing_requirements, FAILED, SENT, SKIPPED, STOPPED, WORKING, Job, ModPlan, Runner,
                      jobs_for, resolve, summary)
-from .links import parse_list
+from .links import add_to_list, parse_list, read_list
 from . import collections, compat, finder, loot, nexuscache, sharing, updates
 from .managers import ManagerError, make_target
 from .nexus import AuthError, NexusClient, NexusError
@@ -214,10 +215,14 @@ def _check_requirements(client, plans, list_path, remembered, args, settings):
     """Warn about requirements missing from the list, and offer to add them."""
     declined: set[str] = set()
     for _round in range(4):  # requirements of requirements, a few levels deep
-        missing, checked = missing_requirements(client, plans)
+        unasked: list[ModPlan] = []
+        missing, checked = missing_requirements(client, plans, unasked=unasked)
         if not checked:
             _out("(Couldn't ask Nexus for mod requirements; skipping that check.)")
             return plans
+        if _round == 0 and unasked:
+            _out(f"Nexus gave no answer about the requirements of {len(unasked)} mod(s) - run this again to check "
+                 f"them: {', '.join(p.title for p in unasked[:10])}{', ...' if len(unasked) > 10 else ''}")
         addable = [m for m in missing if not m.requirement.external and m.link not in declined]
         external = [m for m in missing if m.requirement.external and not m.requirement.dlc]
         dlc = [m for m in missing if m.requirement.dlc]
@@ -247,8 +252,7 @@ def _check_requirements(client, plans, list_path, remembered, args, settings):
         lines = [f"{m.link}    # required by {', '.join(m.needed_by)[:80]}" for m in addable]
         declined.update(m.link for m in addable)
         try:
-            with open(list_path, "a", encoding="utf-8") as fh:
-                fh.write("\n# Added requirements\n" + "\n".join(lines) + "\n")
+            add_to_list(list_path, "\n# Added requirements\n" + "\n".join(lines) + "\n")
             _out(f"Added {len(lines)} to {list_path.name}.")
         except OSError as err:
             _out(f"(Couldn't add them to the list file: {err})")
@@ -307,7 +311,7 @@ def cmd_collection(args, settings: Settings) -> int:
 def cmd_updates(args, settings: Settings) -> int:
     list_path = Path(args.list)
     try:
-        text = list_path.read_text(encoding="utf-8-sig", errors="replace")
+        text = read_list(list_path)
     except OSError as err:
         _out(f"Can't read the list: {err}")
         return 1
@@ -320,7 +324,11 @@ def cmd_updates(args, settings: Settings) -> int:
         return 1
     store = choices_path(list_path)
     target = settings.game_target()
-    plans = resolve(client, entries, remembered=load_choices(store), target=target)
+    saved, owners = load_choices(store), load_choice_owners(store)
+    plans = resolve(client, entries, remembered=saved, target=target)
+    for plan in plans:          # whose pick it is doesn't change by looking for a newer file
+        if plan.selected and plan.selected == saved.get(plan.entry.key):
+            plan.picked_by = owners.get(plan.entry.key, plan.picked_by)
     found, errors = updates.check_updates(client, plans, target)
     for e in errors:
         _out(f"  !! {e}")
@@ -331,7 +339,11 @@ def cmd_updates(args, settings: Settings) -> int:
         _out(("  -> " if u.new else "  !! ") + u.label)
     if args.apply:
         n = updates.apply(found)
-        save_choices(store, plans)
+        try:
+            save_choices(store, plans)
+        except OSError as err:
+            _out(f"Couldn't save your choices in {store.name}: {err}")
+            return 1
         _out(f"Switched {n} file(s) to the newer version in {store.name}. Run the list again to download them.")
     else:
         _out("Add --apply to switch to the newer files.")
@@ -375,7 +387,7 @@ def cmd_run(args, settings: Settings) -> int:
     _apply_overrides(args, settings)
     list_path = Path(args.list)
     try:
-        text = list_path.read_text(encoding="utf-8-sig", errors="replace")
+        text = read_list(list_path)
     except OSError as err:
         _out(f"Can't read the list: {err}")
         return 1
@@ -418,11 +430,10 @@ def cmd_run(args, settings: Settings) -> int:
         return 1
 
     store = choices_path(list_path)
-    from .config import remembered_picks
     remembered, hand = ({}, set()) if args.fresh else remembered_picks(store, settings.method != "manual")
-    target = settings.game_target()
-    _out(f"Looking up {len(entries)} mods on Nexus (your game: {target.describe()})...")
-    plans = resolve(client, entries, remembered=remembered, target=target, hand=hand)
+    game = settings.game_target()
+    _out(f"Looking up {len(entries)} mods on Nexus (your game: {game.describe()})...")
+    plans = resolve(client, entries, remembered=remembered, target=game, hand=hand)
     if not args.no_requirements:
         plans = _check_requirements(client, plans, list_path, remembered, args, settings)
 
@@ -450,7 +461,10 @@ def cmd_run(args, settings: Settings) -> int:
                     plan.needs_choice = False
     if args.compat:
         _compat_report(client, plans, args)
-    save_choices(store, plans)
+    try:
+        save_choices(store, plans)
+    except OSError as err:
+        _out(f"(Couldn't save your choices in {store.name}: {err})")
 
     if args.export:
         Path(args.export).write_text(
@@ -572,6 +586,10 @@ def build_parser() -> argparse.ArgumentParser:
 
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
+    try:        # a mod's name can have letters this console doesn't: show a "?" for those
+        sys.stdout.reconfigure(errors="replace")
+    except (AttributeError, ValueError):        # (no console at all, or not a real one)
+        pass
     settings = Settings.load()
     if args.command in (None, "gui"):
         from .gui import run_gui

@@ -9,6 +9,7 @@ import time
 from pathlib import Path
 from urllib.parse import urlencode
 
+from ..downloader import archive_state, safe_file_name
 from ..nexus import ModInfo
 from ..selection import FileOption
 
@@ -47,6 +48,8 @@ class Target:
     handoff_wait = 15.0
     #: How many downloads to keep going in the manager at once (handoff mode).
     in_flight = 4
+    #: A link whose download isn't seen starting is sent again.
+    resends = True
 
     def __init__(self, game: str):
         self.game = game
@@ -66,25 +69,37 @@ class Target:
             folder = self.downloads_dir()
         except ManagerError:
             return None, None
-        from ..downloader import safe_file_name
         name = safe_file_name(option.file_name)
         done, part = folder / name, folder / (name + ".unfinished")
         return (done if done.is_file() else None), (part if part.is_file() else None)
 
+    @staticmethod
+    def _complete(path: Path, option: FileOption) -> bool:
+        """Is this download all there? Its size says so, or else the archive itself: the size
+        Nexus gives isn't always right, so only a file that is too small, or that says itself
+        that its end is missing, is a download that went wrong."""
+        size = path.stat().st_size
+        if option.size_bytes and size == option.size_bytes:
+            return True
+        state = archive_state(path)
+        if option.size_matches(size):
+            return state != "cut"
+        return state == "whole" or (state == "unknown" and size > (option.approx_bytes or 0))
+
     def _sized(self, option: FileOption) -> tuple[Path | None, bool]:
         done = self.find_download(option)[0]
         try:
-            return done, bool(done) and option.size_matches(done.stat().st_size)
+            return done, bool(done) and self._complete(done, option)
         except OSError:
             return None, False
 
     def existing(self, option: FileOption) -> Path | None:
-        """The archive if it's already in the downloads folder (same size)."""
+        """The archive if it's already in the downloads folder (all of it)."""
         done, right = self._sized(option)
         return done if right else None
 
     def wrong_size(self, option: FileOption) -> Path | None:
-        """The archive if it's in the downloads folder but isn't the size Nexus gives for it
+        """The archive if it's in the downloads folder but not all of it
         (a download that went wrong: the manager would only ask whether to download it again)."""
         done, right = self._sized(option)
         return done if done and not right else None

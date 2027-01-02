@@ -665,6 +665,17 @@ def _FOR_ANOTHER_MOD(name: str) -> bool:
                                              and not _UPDATE_NAME.search(name)))
 
 
+def goes_with_pick(part: FileOption, main: FileOption, target: GameTarget | None) -> bool:
+    """Whether a file that belongs to a picked one (a hotfix, an update) is for you too."""
+    from .decide import goes_with
+    from .setup import recognise
+    setup = getattr(target, "setup", None)
+    if setup is None:
+        return True
+    return not (setup.updates == "off" and part.category == UPDATE) and not _FOR_ANOTHER_MOD(part.name) \
+        and goes_with(_as_opt(part, False), setup, frozenset(recognise(main.name)))
+
+
 def _size(f: FileOption) -> int:
     return f.size_bytes or (f.size_kb or 0) * 1024
 

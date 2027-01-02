@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field
+from functools import lru_cache
 from typing import Callable, NamedTuple
 
 from .setup import Setup, neutral, recognise, wanted
@@ -77,6 +78,29 @@ def answers(setup: Setup) -> dict[str, tuple]:
     return out
 
 
+# What a name says about the form (size, ESL, packed or loose, a version number), not the thing.
+_FORM_WORDS = re.compile(
+    r"\b(?:\d{3,4}\s*x\s*\d{3,4}|(?:\d+(?:\.5)?\s?k)+|512|1024|2048|4096|8192|px|v?\d+(?:\.\d+)+[a-z]?|"
+    r"(?:non|no|not|without)(?=[\s\-]+(?:an?\s+)?(?:esl|espfe|light|bsa|packed))|es[pl]|espfe|(?:esl)?(?:flagged|ified)|light|"
+    r"plugins?|bsa|ba2|(?:un)?packed|archived?|loose|files?|version|edition|ver|textures?|tex|res|resolution|mix(?:ed)?|"
+    r"hd|uhd|performance|quality|low|medium|high|ultra|main|regular|standard|normal|default|original|full|recommended|"
+    r"sse|se|and|or|only|with|in|the|a)\b", re.I)
+
+
+@lru_cache(maxsize=50_000)
+def thing(text: str) -> str:
+    """What is left of a name without the words for its form: "Rocks 2K - BSA" -> "rocks"."""
+    left = _FORM_WORDS.sub(" ", text.replace("_", " ").lower())
+    return " ".join(re.findall(r"[^\W_]+", left))
+
+
+def _own_words(a: str, b: str) -> bool:
+    """Whether both names have words of their own, beyond what My setup's answers settle:
+    "CBBE - Armor" and "3BA - Clothes" are two things, "CBBE" and "3BA - Armor" aren't."""
+    one, two = (set(thing(text).split()) for text in (a, b))
+    return all(any(not recognise(w) for w in own) for own in (one - two, two - one))
+
+
 _VANILLA = re.compile(r"(?<![A-Za-z])vanilla(?![A-Za-z])", re.I)
 
 
@@ -101,7 +125,8 @@ class _Fit(NamedTuple):
 
     @property
     def rank(self) -> tuple:
-        return (len(self.matched), -self.distance, len(self.soft))
+        """How well it fits the answers; the form (size, ESL, packed) is looked at after that."""
+        return (len(self.matched), -self.distance)
 
 
 def _fit(pairs: frozenset, want: dict[str, tuple], skip: dict[str, frozenset] | None = None) -> _Fit:
@@ -144,8 +169,8 @@ def _why(fit: _Fit) -> str:
     return ", ".join(label(k, v) for k, v in fit.matched + fit.soft)
 
 
-def decide_one(options: list[Opt], setup: Setup) -> Decision:
-    """Exactly one of these alternatives."""
+def decide_one(options: list[Opt], setup: Setup, common: frozenset = frozenset()) -> Decision:
+    """Exactly one of these alternatives. ``common``: words that don't tell them apart."""
     if not options:
         return Decision([], True, "nothing to pick")
     if len(options) == 1:
@@ -160,22 +185,33 @@ def decide_one(options: list[Opt], setup: Setup) -> Decision:
         asked = sorted({label(k, v[0]) for k, v in want.items() if v and k not in SOFT
                         and any(kk == k for p in stated for kk, _ in p)})
         return Decision([default.id], False,
-                        "author's default - none of them fits your setup (" + ", ".join(asked[:3]) + ")",
+                        "author's default - none of them fits your setup" + (f" ({', '.join(asked[:3])})" if asked else ""),
                         [_short(o.text) for o in options if o is not default])
     if len(left) == 1:
         only, fit = left[0]
-        if fit.matched or fit.soft or only is default:
+        if fit.matched or only is default:
             return Decision([only.id], True, _why(fit) or "the only one that fits your setup", [])
         # It says nothing itself and isn't what the author would give you: taken, but to check.
         return Decision([only.id], False, f"the only one not for something else: {_short(only.text, 40)}",
                         [_short(o.text) for o in options if o is not only])
     best = max(f.rank for _, f in left)
     top = [(o, f) for o, f in left if f.rank == best]
-    if len(top) == 1 and (best[0] > 0 or best[2] > 0):
+    if len(top) == 1:
         o, fit = top[0]
         return Decision([o.id], True, _why(fit), [])
-    pick = default if any(o is default for o, _ in top) else top[0][0]
-    others = [_short(o.text) for o, _ in top if o is not pick]
+    # Equally fit: your size, ESL or BSA picks between the forms of one thing. It says nothing
+    # about which of two different things you want: that is the author's default, in your form.
+    start = next((o for o, _ in top if o is default), None) or max(top, key=lambda t: len(t[1].soft))[0]
+    of = {o.id: [w for w in thing(o.text).split() if w not in common] for o, _ in top}
+    forms = [(o, f) for o, f in top if of[o.id] == of[start.id]]
+    most = max(len(f.soft) for _, f in forms)
+    nearest = [(o, f) for o, f in forms if len(f.soft) == most]
+    if len(forms) == len(top) and len(nearest) == 1 and most:
+        o, fit = nearest[0]
+        return Decision([o.id], True, _why(fit), [])
+    pick = start if any(o is start for o, _ in nearest) else nearest[0][0]
+    others = [_short(o.text) for o, _ in (top if len(forms) == len(top) else [t for t in top if t not in forms])
+              if o is not pick]
     names = " from ".join([_short(pick.text, 40)] + [_short(t, 40) for t in others[:1]])
     more = f" (and {len(others) - 1} more)" if len(others) > 1 else ""
     return Decision([pick.id], False, f"author's default - couldn't tell {names}{more}", others)
@@ -189,9 +225,20 @@ def decide_each(options: list[Opt], setup: Setup, default_on: Callable[[Opt], bo
     switches one on."""
     want = answers(setup)
     skip = neutral(setup)
-    stated = [p - already for p in _pairs(options)] if options else []
+    whole = _pairs(options)
+    stated = [p - already for p in whole]
     fits = [_fit(p, want, skip) for p in stated]
+    ranks = [_fit(p, want, skip).rank for p in whole]      # the main file's words count here: 3BA beats CBBE
     picked, reasons = [], []
+
+    def beats(j: int, i: int) -> bool:
+        """Whether ``j`` is the same as ``i`` but fits better."""
+        if j == i or fits[j].out or not {k for k, _ in whole[j]} >= {k for k, _ in fits[i].matched}:
+            return False
+        a, b = options[j].text, options[i].text
+        if ranks[j] != ranks[i]:
+            return ranks[j] > ranks[i] and not _own_words(a, b)
+        return len(fits[j].soft) > len(fits[i].soft) and thing(a) == thing(b)
     for i, (o, pairs, fit) in enumerate(zip(options, stated, fits)):
         in_list = {v for k, v in pairs if k == "mod_in_list"}
         if "yes" in in_list:
@@ -201,10 +248,7 @@ def decide_each(options: list[Opt], setup: Setup, default_on: Callable[[Opt], bo
             continue
         elif fit.matched:
             # On, unless another option here answers the same question better.
-            kinds = {k for k, _ in fit.matched}
-            better = any(j != i and not fits[j].out and {k for k, _ in fits[j].matched} >= kinds
-                         and fits[j].rank > fit.rank for j in range(len(options)))
-            if not better:
+            if not any(beats(j, i) for j in range(len(options))):
                 picked.append(o.id)
                 reasons.append(", ".join(label(k, v) for k, v in fit.matched))
         elif default_on(o):

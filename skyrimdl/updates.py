@@ -12,7 +12,8 @@ from dataclasses import dataclass
 
 from .gameversion import GameTarget
 from .nexus import NexusError, file_links
-from .selection import ARCHIVED, CURRENT, OLD, FileOption, annotate, primary_file, sort_options
+from .selection import (ARCHIVED, CURRENT, MAIN, OLD, OPTIONAL, FileOption, annotate, goes_with_pick, only_part,
+                        primary_file, sort_options)
 
 
 @dataclass
@@ -22,6 +23,7 @@ class Update:
     new: FileOption | None     # None: no replacement found
     note: str
     unfit: str = ""            # why it isn't taken by itself: for another game version, say
+    adds: bool = False         # a hotfix or the like: goes with your file, not in its place
 
     @property
     def label(self) -> str:
@@ -30,7 +32,7 @@ class Update:
         old_v = f" v{self.old.version}" if self.old.version else ""
         new_v = f" v{self.new.version}" if self.new.version else ""
         note = "; ".join(x for x in (self.note, self.unfit) if x)
-        return f"{self.plan.title}: {self.old.name}{old_v} → {self.new.name}{new_v} ({note})"
+        return f"{self.plan.title}: {self.old.name}{old_v} {'+' if self.adds else '→'} {self.new.name}{new_v} ({note})"
 
 
 def _line(file_id: int, links: dict[int, int]) -> list[int]:
@@ -48,25 +50,46 @@ def _latest(file_id: int, updates: list[dict]) -> int:
     return ([file_id] + _line(file_id, {k: v for k, v in links.items() if v != file_id}))[-1]
 
 
-def _newest(file_id: int, links: dict[int, int], by_id: dict) -> tuple[FileOption | None, str]:
-    """(the newest file in this one's line, "") - the newest that is current and made for your
-    game. When there is only one that isn't: that one, and why it isn't taken by itself."""
+def _adds(new: FileOption, old: FileOption) -> bool:
+    """Whether a file that Nexus links as the newer version of ``old`` is only a part that goes
+    with it. Authors link a hotfix to the main file it fixes."""
+    if only_part(new):
+        return not only_part(old)
+    if new.category == MAIN:
+        return False
+    if old.category in CURRENT:
+        return old.category == MAIN
+    return bool(new.approx_bytes) and new.approx_bytes * 2 < (old.approx_bytes or 0)
+
+
+def _newest(file_id: int, links: dict[int, int], by_id: dict, old: FileOption | None = None
+            ) -> tuple[FileOption | None, str, FileOption | None]:
+    """(the newest file in this one's line, "", a part that goes with it) - the newest that is
+    current and made for your game. When there is only one that isn't: that one, and why it
+    isn't taken by itself."""
     line = [by_id[i] for i in _line(file_id, links) if i in by_id and i != file_id]
+    old = by_id.get(file_id) or old
     good = [o for o in line if o.category in CURRENT and not o.fit.hidden]
+    new = part = None
+    for o in good:
+        if (new or old) is not None and _adds(o, new or old):
+            part = o
+        else:
+            new, part = o, None
     if good:
-        return good[-1], ""
-    if not line:
-        return None, ""
+        return new, "", part
+    if not line or (old is not None and _adds(line[-1], old)):
+        return None, "", None
     newest = line[-1]
     return newest, ((newest.fit.note or "for another game version") if newest.fit.hidden
-                    else "its author has taken it back")
+                    else "its author has taken it back"), None
 
 
 def behind(plan) -> bool:
     """Is a newer file that fits known already (from the last lookup) for one you picked?"""
     by_id = {o.file_id: o for o in plan.options}
     for fid in plan.selected:
-        new, unfit = _newest(fid, plan.newer_than or {}, by_id)
+        new, unfit, _ = _newest(fid, plan.newer_than or {}, by_id)
         if new is not None and not unfit and new.file_id not in plan.selected:
             return True
     return False
@@ -74,6 +97,7 @@ def behind(plan) -> bool:
 
 NEWER = "newer file uploaded"
 MOVED = "updated to the newer file"
+ADDED = "goes with your file"
 
 
 def ready(found: list[Update]) -> tuple[list[Update], list[Update]]:
@@ -84,7 +108,7 @@ def ready(found: list[Update]) -> tuple[list[Update], list[Update]]:
     for u in found:
         if u.new is not None and u.new.file_id == u.old.file_id:
             continue            # the same file with another label: nothing to download
-        (go if u.new is not None and u.note == NEWER and not u.unfit else left).append(u)
+        (go if u.new is not None and (u.note == NEWER or u.adds) and not u.unfit else left).append(u)
     return go, left
 
 
@@ -107,7 +131,7 @@ def check_plan(client, plan, target: GameTarget | None = None) -> list[Update]:
         if old is None:
             continue
         now = by_id.get(fid)
-        newest, unfit = _newest(fid, links, by_id)
+        newest, unfit, part = _newest(fid, links, by_id, old)
         if newest is not None:
             found.append(Update(plan, old, newest, NEWER, unfit))
         elif now is None or now.category in (OLD, ARCHIVED):
@@ -119,6 +143,14 @@ def check_plan(client, plan, target: GameTarget | None = None) -> list[Update]:
             found.append(Update(plan, old, guess, why + ("; is this its replacement?" if guess else "")))
         elif (now.version and old.version and now.version != old.version) or now.uploaded > old.uploaded:
             found.append(Update(plan, old, now, "same file, updated"))
+        # One you have seen before and didn't pick stays off. When an older one of it is picked,
+        # that one's own line has it.
+        if part is not None and part.file_id not in old_by_id and goes_with_pick(part, newest or old, target) \
+                and not any(f in plan.selected for f in _line(fid, links)):
+            base = newest or now or old
+            other = part.category == OPTIONAL and (part.approx_bytes or 0) * 2 >= (base.approx_bytes or 0) > 0
+            found.append(Update(plan, base, part, ADDED, adds=True, unfit=(
+                "as big as your file: another form of it?" if other else "")))
     plan.options = fresh  # show what's on Nexus now
     return found
 
@@ -145,12 +177,16 @@ def check_updates(client, plans, target: GameTarget | None = None, *, workers: i
 
 
 def apply(updates: list[Update]) -> int:
-    """Swap old files for their replacements in each mod's picks."""
+    """Swap old files for their replacements in each mod's picks, and add what goes with them."""
     n = 0
     for u in updates:
-        if u.new is None or u.old.file_id not in u.plan.selected:
-            continue
         sel = u.plan.selected
+        if u.adds and sel and u.new.file_id not in sel:
+            sel.append(u.new.file_id)
+            u.plan.reason = "added the part that goes with your file"
+            n += 1
+        if u.adds or u.new is None or u.old.file_id not in sel:
+            continue
         if u.new.file_id == u.old.file_id:  # the same file, re-uploaded: nothing to swap
             u.plan.reason = "updated file (same file on Nexus)"
             n += 1
@@ -168,14 +204,25 @@ def apply(updates: list[Update]) -> int:
 def mend(plans, target: GameTarget | None = None) -> list:
     """Put right the picks that an update moved to an old or archived file (1.23 followed links
     that are the wrong way round on Nexus), or that are built for another game version while the
-    build for yours is known by now. Returns the mods whose pick changed."""
+    build for yours is known by now, or that lost their main file to its own hotfix (up
+    to 1.28). Returns the mods whose pick changed."""
     from .engine import has_list_rule, rechoose
     from .selection import choose
     out = []
     for p in plans:
-        if p.error or p.skipped or p.chosen_by_user or has_list_rule(p.entry):
+        if p.error or p.skipped or has_list_rule(p.entry):
             continue
         by_id = {o.file_id: o for o in p.options}
+        picked = [by_id[f] for f in p.selected if f in by_id]
+        if p.reason == MOVED and not any(o.category == MAIN for o in picked):
+            whole = [old for old, new in (p.newer_than or {}).items() if old in by_id and new in p.selected and new in by_id
+                     and by_id[old].category == MAIN and not by_id[old].fit.hidden and _adds(by_id[new], by_id[old])]
+            if whole:
+                p.selected = whole[:1] + p.selected
+                out.append(p)
+                continue
+        if p.chosen_by_user:
+            continue
         lost = lambda: [f for f in p.selected if f in by_id and by_id[f].category not in CURRENT]  # noqa: E731
         if any(by_id[f].fit.hidden for f in p.selected if f in by_id):
             now = choose(p.entry, p.options, None, target)
@@ -188,7 +235,7 @@ def mend(plans, target: GameTarget | None = None) -> list:
             continue
         before = list(p.selected)
         for fid in bad:
-            new, unfit = _newest(fid, p.newer_than or {}, by_id)
+            new, unfit, _ = _newest(fid, p.newer_than or {}, by_id)
             if new is not None and not unfit:
                 apply([Update(p, by_id[fid], new, NEWER)])
         if lost():

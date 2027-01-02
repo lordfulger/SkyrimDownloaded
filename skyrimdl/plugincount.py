@@ -8,11 +8,12 @@ Skyrim loads at most 254 regular plugins (.esm / .esp) and 4096 light ones (.esl
 from __future__ import annotations
 
 import os
+import re
 import struct
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from .mo2import import profiles_dir, read_modlist
+from .mo2import import deep, overwrite_dir, profiles_dir, read_modlist
 from .gameversion import mo2_game_path
 
 REGULAR_LIMIT = 254
@@ -22,6 +23,9 @@ MASTER_FLAG = 0x1
 #: Loaded by the game itself, whatever plugins.txt says.
 GAME_MASTERS = ["Skyrim.esm", "Update.esm", "Dawnguard.esm", "HearthFires.esm", "Dragonborn.esm"]
 _EXTS = (".esp", ".esm", ".esl")
+_MASTERS = {name.lower() for name in GAME_MASTERS}
+#: "ccBGSSSE001-Fish.esm". Not "CCOR - Patch.esp", or a mod's patch for one of these.
+_CREATION = re.compile(r"cc[a-z]{3}sse\d{3}-.*\.es[ml]$", re.I)
 
 
 @dataclass
@@ -50,10 +54,16 @@ class Count:
         return len(self.light)
 
 
+def the_game_s(name: str) -> bool:
+    """One of the game's own plugins (Creation Club's too), also when a mod has a cleaned copy of it."""
+    low = name.lower()
+    return low in _MASTERS or low == "_resourcepack.esl" or bool(_CREATION.match(low))
+
+
 def read_header(path: Path) -> tuple[bool, bool] | None:
     """(light, master) from a plugin's TES4 header, or None if it can't be read."""
     try:
-        with open(path, "rb") as fh:
+        with open(deep(path), "rb") as fh:
             head = fh.read(12)
     except OSError:
         return None
@@ -81,14 +91,14 @@ def profile_plugins(profile: Path) -> list[tuple[str, bool]]:
     enabled = {ln[1:].lower() for ln in lines("plugins.txt") if ln.startswith("*")}
     listed = [ln.lstrip("*") for ln in lines("plugins.txt")]
     order = lines("loadorder.txt") or listed
+    known = {name.lower() for name in listed}
     out, seen = [], set()
     for name in GAME_MASTERS + order + listed:
         low = name.lower()
         if low in seen or not low.endswith(_EXTS):
             continue
         seen.add(low)
-        is_game = name in GAME_MASTERS or low.startswith("cc") or low == "_resourcepack.esl"
-        out.append((name, low in enabled or (is_game and low not in {x.lower() for x in listed})))
+        out.append((name, low in enabled or (the_game_s(low) and low not in known)))
     return out
 
 
@@ -102,11 +112,11 @@ def plugin_files(instance: Path, mods_dir: Path, profile: Path) -> dict[str, tup
     for name, on in read_modlist(profile):   # top of the left pane (lowest priority) first
         if on and not name.endswith("_separator"):
             sources.append((Path(mods_dir) / name, name))
-    sources.append((instance / "overwrite", "Overwrite"))
+    sources.append((overwrite_dir(instance), "Overwrite"))
     files: dict[str, tuple[Path, str]] = {}
     for folder, label in sources:
         try:
-            names = os.listdir(folder)
+            names = os.listdir(deep(folder))
         except OSError:
             continue
         for n in names:

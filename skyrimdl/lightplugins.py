@@ -13,13 +13,14 @@ import json
 import logging
 import mmap
 import os
+import re
 import struct
 from dataclasses import dataclass, field
 from pathlib import Path
 
 from . import selection
 from .mo2import import current_profile, deep, profiles_dir
-from .plugincount import GAME_MASTERS, LIGHT_FLAG, MASTER_FLAG, REGULAR_LIMIT, plugin_files, profile_plugins
+from .plugincount import LIGHT_FLAG, MASTER_FLAG, REGULAR_LIMIT, plugin_files, profile_plugins, the_game_s
 from .setupcheck import _Ids, _words, read_plugin
 
 log = logging.getLogger(__name__)
@@ -27,6 +28,8 @@ KEPT_FILE = "light-plugins.json"
 LAST = 0xFFF            # the highest number of a record in a light plugin
 FIRST = 0x800           # the lowest, before header version 1.71
 NEW_HEADER = 1.709
+NEW_GAME = (1, 6, 1130)    # the first that takes the lower numbers
+_KIND = re.compile(rb"[A-Z0-9_]{4}")     # of a record: "WEAP", "NPC_"
 ROOM = LAST - FIRST + 1
 #: {kind: (heading, what it means)}, in the order they are shown.
 KINDS = {
@@ -111,7 +114,7 @@ def look_inside(path: Path) -> Inside | None:
                 at += 24
                 continue
             at += 24 + size
-            if at > end or not kind.isalnum():
+            if at > end or not _KIND.fullmatch(kind):
                 return None
             number, place = form & 0xFFFFFF, form >> 24
             if place >= own:
@@ -158,13 +161,9 @@ class _Kept:
         os.replace(part, self.path)
 
 
-def _the_game_s(low: str) -> bool:
-    """One of the game's own plugins, also when a mod has a cleaned copy of it."""
-    return low in {name.lower() for name in GAME_MASTERS} or low.startswith("cc") or low == "_resourcepack.esl"
-
-
-def _judge(inside: Inside | None, others: list, master: bool) -> tuple[str, str]:
-    """(kind, why). ``others``: [(plugin, [highest number, changes a cell])] of the ones that change it."""
+def _judge(inside: Inside | None, others: list, master: bool, unread=(), game=None) -> tuple[str, str]:
+    """(kind, why). ``others``: [(plugin, [highest number, changes a cell])] of the ones that change it;
+    ``unread``: the ones that may, and can't be read."""
     if inside is None:
         return "no", "it can't be read: it is damaged, or still being installed"
     first = 1 if inside.version >= NEW_HEADER else FIRST
@@ -181,6 +180,11 @@ def _judge(inside: Inside | None, others: list, master: bool) -> tuple[str, str]
     if wrong:
         return "no", f"{_words(wrong)} change{'s' if len(wrong) == 1 else ''} records it doesn't have (made for another " \
                      "version of it), and the game would take those for others"
+    if unread:
+        return "no", f"{_words(unread)} may change it and can't be read (damaged?), so there is no telling"
+    if inside.new and inside.lowest < FIRST and game and tuple(game) < NEW_GAME:
+        return "risk", "it has records with numbers below 800: on your version of the game that takes the mod BEES " \
+                       "(Backported Extended ESL Support)"
     cells = [name for name, (_, cell) in others if cell]
     if master and inside.cells and cells:
         return "risk", f"it is a master with new places in it that {_words(cells)} change{'s' if len(cells) == 1 else ''}: " \
@@ -188,8 +192,8 @@ def _judge(inside: Inside | None, others: list, master: bool) -> tuple[str, str]
     return "ready", news if inside.new else "it only changes what other plugins have"
 
 
-def check(instance: Path, mods_dir: Path, *, kept: Path | None = None, on_progress=None, cancel=None) -> Report:
-    """Look at every plugin that is on in MO2. Only reads."""
+def check(instance: Path, mods_dir: Path, *, game=None, kept: Path | None = None, on_progress=None, cancel=None) -> Report:
+    """Look at every plugin that is on in MO2. Only reads. ``game``: its version, (1, 6, 1170), when known."""
     instance, mods_dir = Path(instance), Path(mods_dir)
     stopped = lambda: cancel is not None and cancel.is_set()     # noqa: E731
     name = current_profile(instance)
@@ -210,14 +214,14 @@ def check(instance: Path, mods_dir: Path, *, kept: Path | None = None, on_progre
             made.add(low)
         else:
             report.regular += 1
-        if mod != "game" and not _the_game_s(low):
+        if mod != "game" and not the_game_s(low):
             regular.append(low)
 
     # Theirs, and the ones that change them.
     wanted = set(regular)
     to_read = regular + [low for low, head in heads.items()
                          if low not in wanted and head and wanted & {m.lower() for m in head[1]}]
-    inside, others, stamps = {}, {}, {}
+    inside, others, unread, stamps = {}, {}, {}, {}
     for done, low in enumerate(to_read, 1):
         if stopped():
             report.stopped = True
@@ -229,6 +233,9 @@ def check(instance: Path, mods_dir: Path, *, kept: Path | None = None, on_progre
         except (OSError, ValueError, struct.error) as err:
             log.info("reading %s: %s", path, err)
             inside[low] = None
+        if inside[low] is None and heads[low]:
+            for master in heads[low][1]:
+                unread.setdefault(master.lower(), []).append(path.name)
         for place, change in (inside[low].changes.items() if inside[low] else ()):
             others.setdefault(inside[low].masters[place].lower(), []).append((path.name, change))
         if on_progress:
@@ -236,7 +243,7 @@ def check(instance: Path, mods_dir: Path, *, kept: Path | None = None, on_progre
     for low in regular:
         path, mod = files[low]
         master = low.endswith(".esm") or bool(heads[low] and heads[low][0] & MASTER_FLAG)
-        kind, why = _judge(inside[low], others.get(low, []), master)
+        kind, why = _judge(inside[low], others.get(low, []), master, unread.get(low, ()), game)
         report.rows.append(Row("made" if low in made else kind, path.name, mod, path, why, inside[low].new if inside[low] else 0,
                                ids.of(mod) if mod != "Overwrite" else 0, stamps.get(low, ()), kind))
     report.sort()

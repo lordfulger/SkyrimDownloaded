@@ -26,7 +26,7 @@ class LightMixin:
         if not instance or not mods_dir:
             self._tell(TITLE, "Pick your MO2 folder in step 2 first.")
             return
-        cancel, said = self.new_operation(), [0.0]
+        cancel, said, game = self.new_operation(), [0.0], self._target_game().version
         self.status_var.set("Looking at your plugins\u2026")
 
         def say(done, total):
@@ -35,7 +35,7 @@ class LightMixin:
                 self.events.put(("status", f"Looking in your plugins: {done:,} of {total:,}"))
 
         def work():
-            self.events.put(("light", (lightplugins.check(instance, mods_dir, on_progress=say, cancel=cancel),)))
+            self.events.put(("light", (lightplugins.check(instance, mods_dir, game=game, on_progress=say, cancel=cancel),)))
         self._background(work)
 
     def _light_done(self, report) -> None:

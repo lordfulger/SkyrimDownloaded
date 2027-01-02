@@ -154,11 +154,13 @@ class ReadyDialog(tk.Toplevel):
 
     @staticmethod
     def verdict(report) -> str:
-        crash = report.count("master", "limit")
+        crash = sum(p.stops for p in report.problems)
         skse = [p.what for p in report.problems if p.kind == "skse"]
-        broken = report.count("off", "version", "path")
+        broken = sum(not p.stops for p in report.problems if p.kind in ("damaged", "off", "version", "path"))
         coming = report.count("coming")
         bits = [f"{' and '.join(skse)} not there for your game version"] if skse else []
+        if report.count("game"):
+            bits.insert(0, "your game folder wasn't found")
         bits += [text for n, text in (
             (crash, f"{crash:,} thing{'s' if crash != 1 else ''} that would stop the game"),
             (broken, f"{broken:,} that {'quietly does' if broken == 1 else 'quietly do'} nothing"),
@@ -199,7 +201,7 @@ class ReadyDialog(tk.Toplevel):
         if on:
             self.say("Asked MO2: it does this within a few seconds\u2026")
         self.again_btn.configure(state="disabled" if on else "normal")
-        todo = [p for p in self.report.problems if p.do]
+        todo = [p for p in self.report.problems if p.do and p.in_all]
         self.all_btn.configure(text=f"Fix all {len(todo):,}" if todo else "Fix all",
                                state="normal" if todo and not on else "disabled")
         self._selected()
@@ -219,7 +221,7 @@ class ReadyDialog(tk.Toplevel):
         one = picked[0] if len(picked) == 1 else None
         if one and not self._waiting:
             p = one
-            self.say(p.what + (": " if p.kind in ("skse", "limit", "version", "path") else " ")
+            self.say(p.what + (": " if p.kind in ("game", "skse", "limit", "version", "path") else " ")
                      + ("is off: " if p.kind == "off" else "") + p.why + ".")
         able = lambda yes: "normal" if yes and not self._waiting else "disabled"  # noqa: E731
         self.fix_btn.configure(state=able(any(p.do or p.kind == "limit" for p in picked)))
@@ -247,7 +249,7 @@ class ReadyDialog(tk.Toplevel):
             self.app.fix_setup(picked)
 
     def fix_all(self) -> None:
-        self.app.fix_setup(self.report.problems)
+        self.app.fix_setup([p for p in self.report.problems if p.in_all])
 
     def pick_file(self) -> None:
         picked = self.selected()

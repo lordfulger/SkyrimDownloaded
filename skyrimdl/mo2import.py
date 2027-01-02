@@ -23,11 +23,20 @@ def deep(path, windows: bool | None = None) -> str:
     return "\\\\?\\" + text.replace("/", "\\")
 
 
-def profiles_dir(instance: Path) -> Path:
+def _folder(instance: Path, setting: str, name: str) -> Path:
+    """One of the folders that MO2's settings can put elsewhere."""
     settings = read_instance_ini(instance / "ModOrganizer.ini") if (instance / "ModOrganizer.ini").is_file() else {}
     base = (settings.get("Settings/base_directory") or str(instance)).replace("%BASE_DIR%", str(instance))
-    folder = (settings.get("Settings/profiles_directory") or "%BASE_DIR%/profiles").replace("%BASE_DIR%", base)
+    folder = (settings.get(f"Settings/{setting}") or f"%BASE_DIR%/{name}").replace("%BASE_DIR%", base)
     return Path(os.path.expandvars(folder))
+
+
+def profiles_dir(instance: Path) -> Path:
+    return _folder(instance, "profiles_directory", "profiles")
+
+
+def overwrite_dir(instance: Path) -> Path:
+    return _folder(instance, "overwrite_directory", "overwrite")
 
 
 def current_profile(instance: Path) -> str:

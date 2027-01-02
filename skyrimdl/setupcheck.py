@@ -4,6 +4,7 @@ breaks a mod:
 - a plugin that needs another one (its master) that isn't there, or is there but switched off:
   the game closes before the main menu;
 - a mod that is on while its plugin is off: it's installed and does nothing;
+- a plugin that is empty or damaged;
 - an SKSE plugin (DLL) built for another game version, which SKSE refuses to load - by the
   rules in SKSE's own source (PluginManager::CheckPluginCompatibility);
 - SKSE itself, or the Address Library, not there for this game version;
@@ -17,25 +18,29 @@ from __future__ import annotations
 
 import os
 import struct
+import time
 from dataclasses import dataclass, field
 from pathlib import Path
 
 from .gameversion import GameTarget, fit, mo2_game_path, version_text
 from .mo2addon import NAME_MOST, shorten
-from .mo2import import SEPARATOR, current_profile, deep, profiles_dir, read_modlist
-from .plugincount import LIGHT_FLAG, REGULAR_LIMIT, profile_plugins
+from .mo2import import SEPARATOR, current_profile, deep, overwrite_dir, profiles_dir, read_modlist
+from .plugincount import LIGHT_FLAG, REGULAR_LIMIT, profile_plugins, the_game_s
 
 _EXTS = (".esp", ".esm", ".esl")
 #: What is listed, the worst first: {kind: (heading, what it means)}.
 KINDS = {
+    "game": ("Game folder not found", "so what is in it couldn't be checked"),
     "skse": ("SKSE files missing", "your SKSE mods need these"),
     "limit": ("Too many plugins", "more than the game can load"),
     "path": ("Path too long", "MO2 can't read these where they are"),
     "master": ("Needs a missing plugin", "the game closes before the main menu"),
+    "damaged": ("Damaged plugins", "empty or cut short: install their mods again"),
     "off": ("Switched off", "installed, but the game doesn't load it"),
     "version": ("Wrong game version", "SKSE won't load these"),
     "coming": ("Waiting for a mod", "what it needs is in your list, and not installed yet"),
 }
+LATELY = 120.0      # seconds: a file written since may be one that MO2 is still installing
 TOO_LONG = 260      # characters in a path, with the one Windows keeps for itself
 SKSE_PAGE = "https://www.nexusmods.com/skyrimspecialedition/mods/30379"
 ADDRESS_LIBRARY_PAGE = "https://www.nexusmods.com/skyrimspecialedition/mods/32444"
@@ -51,6 +56,13 @@ class Problem:
     fix: str = ""       # ...in words
     mod_id: int = 0
     url: str = ""
+    in_all: bool = True     # "Fix all" does it too, not only when you select it
+    needed: bool = False    # another plugin that is on can't do without
+
+    @property
+    def stops(self) -> bool:
+        """The game doesn't start with this."""
+        return self.kind in ("master", "limit") or self.needed
 
 
 @dataclass
@@ -67,8 +79,10 @@ class Report:
 
 
 def to_do(problems) -> list:
-    """Everything there is to do about these, each once; a mod is switched on before its plugins."""
-    return sorted(dict.fromkeys(step for p in problems for step in p.do), key=lambda step: step[0] != "mod_on")
+    """Everything there is to do about these, each once; a mod is switched on before its plugins,
+    and gets another name last: the other steps go by the one it has."""
+    return sorted(dict.fromkeys(step for p in problems for step in p.do),
+                  key=lambda step: {"mod_on": 0, "mod_rename": 2}.get(step[0], 1))
 
 
 # -- reading the files --------------------------------------------------------------------------
@@ -210,6 +224,14 @@ def _entries(folder: Path) -> list:
         return []
 
 
+def _just_written(path: Path) -> bool:
+    try:
+        st = os.stat(deep(path))
+    except OSError:
+        return True         # gone again
+    return any(-LATELY < time.time() - at < LATELY for at in (st.st_mtime, st.st_ctime))
+
+
 class _Ids:
     """The Nexus mod id of an installed mod, from its meta.ini."""
 
@@ -251,7 +273,7 @@ def check(instance: Path, mods_dir: Path, game=None, known=(), on_progress=None)
     game_dir = mo2_game_path(instance)
     mods = [(mod, on) for mod, on in read_modlist(profile) if not mod.endswith(SEPARATOR)]
     sources = [(Path(game_dir) / "Data", "")] if game_dir else []
-    sources += [(mods_dir / mod, mod) for mod, on in mods if on] + [(instance / "overwrite", "Overwrite")]
+    sources += [(mods_dir / mod, mod) for mod, on in mods if on] + [(overwrite_dir(instance), "Overwrite")]
     files, dlls, libraries, skse, root = {}, {}, set(), [], []
     copies: dict = {}           # DLL -> every copy of it, the one that wins last
     for folder, mod in sources:
@@ -278,6 +300,14 @@ def check(instance: Path, mods_dir: Path, game=None, known=(), on_progress=None)
                 if entry.lower().endswith(_EXTS):
                     switched_off.setdefault(entry.lower(), (mods_dir / mod / entry, mod, entry))
 
+    # Without the game's folder its own plugins count as there: that is one problem, not one for
+    # every plugin.
+    no_game = "skyrim.esm" not in files
+    if no_game:
+        report.problems.append(Problem("game", "Your game folder", "", (
+            f"there is no Skyrim.esm in {Path(game_dir) / 'Data'}" if game_dir else "MO2 doesn't say where it is")
+            + ": is the drive connected, and is the game's folder right in MO2's settings?"))
+
     # Plugins
     said("Reading your plugins\u2026")
     state = {plugin.lower(): on for plugin, on in profile_plugins(profile)}
@@ -290,14 +320,16 @@ def check(instance: Path, mods_dir: Path, game=None, known=(), on_progress=None)
         return headers[low]
 
     def is_on(low):
-        return low in files and state.get(low, files[low][1] == "")
+        if low not in files:
+            return no_game and the_game_s(low)
+        return state.get(low, files[low][1] == "")
 
     fine: dict = {}
 
     def can_work(low) -> bool:
         """It is there, and so is everything it needs (whether that is on or not)."""
         if low not in files and low not in switched_off:
-            return False
+            return no_game and the_game_s(low)
         if low not in fine:
             fine[low] = True            # (two that need each other)
             head = header(low)
@@ -309,12 +341,20 @@ def check(instance: Path, mods_dir: Path, game=None, known=(), on_progress=None)
               for mod in known for f in mod.get("files") or ()}
     installed: set = set()
     missing = []
+    if no_game:
+        own = [low for low, on in state.items() if on and low not in files and the_game_s(low)]
+        report.plugins, report.regular = len(own), sum(not low.endswith(".esl") for low in own)
     for low in sorted(files, key=lambda n: files[n][2].lower()):
         if not is_on(low):
             continue
         head = header(low)
         report.plugins += 1
-        if head is None:                # being installed this moment, or not a plugin
+        if head is None:
+            report.regular += not low.endswith(".esl")
+            path, mod, plugin = files[low]
+            if not _just_written(path):
+                report.problems.append(Problem("damaged", plugin, mod or "the game", "can't be read: it is empty or damaged "
+                                               "(or in use). Install its mod again", mod_id=ids.of(mod) if mod else 0))
             continue
         if not (low.endswith(".esl") or head[0] & LIGHT_FLAG):
             report.regular += 1
@@ -369,15 +409,25 @@ def check(instance: Path, mods_dir: Path, game=None, known=(), on_progress=None)
         stem = files[low][2].rpartition(".")[0]
         return not stem.strip() or bool(game) and fit(stem, "", "", GameTarget(tuple(game))).hidden
 
-    for low in [n for n in files if files[n][1] and not is_on(n) and n not in wanted and can_work(n)
-                and not rightly_off(n)] + list(wanted):
+    def regular(low) -> bool:
+        head = header(low)
+        return not (low.endswith(".esl") or head and head[0] & LIGHT_FLAG)
+
+    room = REGULAR_LIMIT - report.regular - sum(map(regular, wanted))
+    idle = [n for n in files if files[n][1] and not is_on(n) and n not in wanted and can_work(n) and not rightly_off(n)]
+    for low in sorted(idle, key=lambda n: files[n][2].lower()) + list(wanted):
         path, mod, plugin = files.get(low) or switched_off[low]
+        fits = low in wanted or not regular(low) or room > 0
+        room -= low not in wanted and regular(low) and fits
         do = ([] if low in files else [("mod_on", mod)]) + [("plugin_on", plugin)]
         needers = [files[n][2] for n in wanted.get(low, ())]
         why = (f"{_words(needers)} need{'s' if len(needers) == 1 else ''} it" if needers else
-               "its mod is on, so it was probably meant to be on")
+               "its mod is on, so it was probably meant to be on" if fits else
+               f"its mod is on. \u201cFix all\u201d leaves it off: with it, more than the {REGULAR_LIMIT} regular plugins that "
+               "the game loads would be on")
         report.problems.append(Problem("off", plugin, mod or "the game", why, do,
-                                       "Switch the mod on" if len(do) > 1 else "Switch it on", ids.of(mod) if mod else 0))
+                                       "Switch the mod on" if len(do) > 1 else "Switch it on", ids.of(mod) if mod else 0,
+                                       in_all=fits, needed=low in wanted))
 
     # Windows and MO2 open nothing past 259 characters
     named = {mod.lower() for mod, _ in mods}
@@ -424,7 +474,7 @@ def check(instance: Path, mods_dir: Path, game=None, known=(), on_progress=None)
                 by_address.append(entry)
         numbers = "{}_{}_{}".format(*game)
         beside = [e.lower() for e in (_entries(Path(game_dir)) if game_dir else []) + root]
-        if report.dlls and game_dir and not any(e.startswith(f"skse64_{numbers}") and e.endswith(".dll")
+        if report.dlls and not no_game and not any(e.startswith(f"skse64_{numbers}") and e.endswith(".dll")
                                                 for e in beside):
             report.problems.append(Problem(
                 "skse", "SKSE", "", f"skse64_{numbers}.dll isn't in your game folder, and your SKSE mods ({report.dlls:,} DLLs) need it: "

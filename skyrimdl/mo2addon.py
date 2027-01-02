@@ -358,6 +358,14 @@ def shorten(name: str, most: int = NAME_MOST) -> str:
     return f"{first} - {last}" if last else first
 
 
+def mo2_name(name: str) -> str:
+    """A mod's name as MO2 makes a folder of it: without what Windows doesn't take in a name.
+    (The add-on's clean_name is the same.)"""
+    import re
+    name = " ".join(re.sub(r'[<>:"/\\|?*\x00-\x1f]', "", " ".join(name.split())).split()).rstrip(". ")
+    return "" if re.fullmatch(r"(?i)con|prn|aux|nul|com[1-9]|lpt[1-9]", name) else name
+
+
 def write_plan(downloads: Path, jobs, auto_install: bool = False, install_now: bool = False,
                options: dict | None = None, only=None, layout: dict | None = None,
                redo: dict | None = None) -> Path:
@@ -380,7 +388,7 @@ def write_plan(downloads: Path, jobs, auto_install: bool = False, install_now: b
         # A mod with several files (e.g. main file + patch) becomes one MO2 mod per file,
         # so installing the second doesn't ask to merge/replace the first.
         name = job.plan.title if per_mod[id(job.plan)] == 1 else f"{job.plan.title} - {job.option.name}"
-        name = shorten(name)
+        name = shorten(mo2_name(name)) or f"Mod {job.plan.entry.mod_id}"
         # Each gets a name of its own: MO2 installs under it without asking (two mods with one
         # name would make it ask whether to merge or replace).
         for more in (f" ({job.plan.entry.mod_id})", f" ({job.plan.entry.mod_id}-{job.option.file_id})"):
@@ -520,6 +528,10 @@ TOOL_NAME = "SkyrimDownloaded Installer"
 OPTIONS_LOG = "mo2-options.txt"     # what was ticked in each mod's installer, next to the status file
 TICKED_FILE = "mo2-ticked.jsonl"    # the same for the app, of every install: one line each
 
+HISTORY_FILE = "mo2-history.txt"    # what every round did, across MO2's restarts
+HISTORY_MOST = 2_000_000            # bytes: then the older half goes
+QUICK_NOTE = "quick_install_changed"    # kept in MO2's own settings, beside the one it is about
+
 PARTS = @PARTS@
 
 
@@ -561,6 +573,48 @@ class NotSure(Exception):
     """This one is for MO2's own window."""
 
 
+HISTORY = {"path": None, "held": []}
+
+
+def history(text):
+    """One line in the log of this add-on's own (MO2 starts its log anew each time)."""
+    held = HISTORY["held"]
+    held.append(time.strftime("%Y-%m-%d %H:%M:%S  ") + " ".join(str(text).split()))
+    if not HISTORY["path"]:
+        del held[:-200]         # until a list says where it goes
+        return
+    try:
+        with open(HISTORY["path"], "a", encoding="utf-8") as fh:
+            fh.write("\n".join(held) + "\n")
+    except Exception:
+        pass
+    held.clear()
+
+
+def history_of(plan):
+    """Where the log goes: next to the status file. One that got long loses its older half."""
+    if not plan.get("status"):
+        return
+    path = HISTORY["path"] = os.path.join(os.path.dirname(plan["status"]), HISTORY_FILE)
+    try:
+        if os.path.getsize(path) > HISTORY_MOST:
+            with open(path, "rb") as fh:
+                fh.seek(-(HISTORY_MOST // 2), 2)
+                fh.readline()
+                rest = fh.read()
+            with open(path + ".new", "wb") as fh:
+                fh.write(rest)
+            os.replace(path + ".new", path)
+    except OSError:
+        pass
+
+
+def clean_name(name):
+    """A mod's name as MO2 makes a folder of it (SkyrimDownloaded's mo2_name)."""
+    name = " ".join(re.sub(r'[<>:"/\\|?*\x00-\x1f]', "", " ".join(str(name or "").split())).split()).rstrip(". ")
+    return "" if re.fullmatch(r"(?i)con|prn|aux|nul|com[1-9]|lpt[1-9]", name) else name
+
+
 def start_picking(organizer, plan, later=False):
     """From here to stop_picking this add-on is installing, and its own installers answer MO2:
     the one that sets an archive's data folder (unless switched off), and - when the plan says
@@ -569,6 +623,7 @@ def start_picking(organizer, plan, later=False):
     installed now (see _window)."""
     PICKING["on"] = False
     PICKING.update(later=bool(later), why="")
+    history_of(plan)
     PICKING["asked"] = bool(plan.get("options"))
     if PICKING.get("plan") != plan.get("id"):
         status = plan.get("status")
@@ -647,6 +702,11 @@ def _note(mod, how, why="", patches=0, unsure=(), picks=(), where="", left=(), p
                   for name, took, reason, sure in packages]
     else:
         lines.append(f"{mod}   -> MO2's own window: {why}")
+    if not PICKING.get("logged"):
+        try:
+            os.replace(path, path.replace(".txt", "-old.txt"))      # the run before this one
+        except OSError:
+            pass
     try:
         with open(path, "a" if PICKING.get("logged") else "w", encoding="utf-8") as handle:
             handle.write("\n".join(lines) + "\n")
@@ -743,14 +803,25 @@ def _own_installer(tree):
     return ""
 
 
+_PLAN = {}      # path -> (which file it was, what it says): 2 MB for a long list, looked at every few seconds
+
+
 def read_plan_file(downloads):
-    with open(os.path.join(downloads, PLAN_FILE), encoding="utf-8") as fh:
+    path = os.path.join(downloads, PLAN_FILE)
+    stat = os.stat(path)
+    stamp = (stat.st_size, stat.st_mtime_ns, stat.st_ino)
+    if _PLAN.get(path, (None,))[0] == stamp:
+        return _PLAN[path][1]
+    with open(path, encoding="utf-8") as fh:
         plan = json.load(fh)
     again = [entry for entry in plan.get("mods") or () if entry.get("redo")]
     done = redone(plan) if again else {}
     for entry in again:         # done already, for this plan or the one before it
         if float(done.get(str(entry.get("file_id"))) or 0) >= float(entry["redo"]):
             del entry["redo"]
+    _PLAN.clear()
+    if not any(entry.get("redo") for entry in again):       # (those change while they're done)
+        _PLAN[path] = (stamp, plan)
     return plan
 
 
@@ -1161,10 +1232,9 @@ def _read_meta(path):
     return mod_id, file_id, flags["removed"] == "true"
 
 
-def meta_index(downloads, hidden=False):
-    """{(mod_id, file_id): archive name} from the .meta files MO2 keeps beside downloads.
-    ``hidden``: the hidden downloads instead."""
-    index = {}
+def scan_downloads(downloads):
+    """[((mod_id, file_id), archive name, hidden)] from the .meta files MO2 keeps beside downloads."""
+    found = []
     files, metas = set(), []
     with os.scandir(downloads) as entries:
         for item in entries:
@@ -1183,44 +1253,95 @@ def meta_index(downloads, hidden=False):
         cached = _META_CACHE.get(path)
         if cached is None or cached[0] != stamp:
             cached = _META_CACHE[path] = (stamp, _read_meta(path))
-        if cached[1] is not None and cached[1][2] == hidden and name[:-5] in files:
-            index[cached[1][:2]] = name[:-5]
+        if cached[1] is not None and name[:-5] in files:
+            found.append((cached[1][:2], name[:-5], cached[1][2]))
     prefix = os.path.join(downloads, "")
     for path in [p for p in _META_CACHE if p.startswith(prefix) and p not in seen]:
         del _META_CACHE[path]
-    return index
+    return found
 
 
-def installed_archives(organizer):
-    """Download names already installed as mods."""
-    done = set()
+def meta_index(downloads, hidden=False):
+    """{(mod_id, file_id): archive name} of the downloads. ``hidden``: the hidden ones instead."""
+    return {key: archive for key, archive, hid in scan_downloads(downloads) if hid == hidden}
+
+
+def _known_meta(path):
+    """_read_meta, read again only when the file changed."""
+    try:
+        stat = os.stat(path)
+    except OSError:
+        return None
+    stamp = (stat.st_size, stat.st_mtime_ns)
+    if _META_CACHE.get(path, (None,))[0] != stamp:
+        _META_CACHE[path] = (stamp, _read_meta(path))
+    return _META_CACHE[path][1]
+
+
+def growing(downloads):
+    """How much of the downloads on their way is here: MO2's own and SkyrimDownloaded's."""
+    total = 0
+    for folder, ending in ((downloads, ".unfinished"), (os.path.join(downloads, ".skyrimdl-partial"), ".part")):
+        try:
+            for name in os.listdir(folder):
+                if name.lower().endswith(ending):
+                    # (asked of the file itself: the folder's own listing is behind while it is written)
+                    total += os.stat(os.path.join(folder, name)).st_size
+        except OSError:
+            pass
+    return total
+
+
+def find_installed(organizer, found):
+    """A function that says as which mod a download of the list is installed: (its entry, its
+    archive) -> the mod's name or None. Known by the archive it came from, by another copy of
+    that download (MO2 calls the second one "1_..."), or by the Nexus file in the mod's own
+    meta.ini. ``found``: see scan_downloads. MO2's backups of mods don't count."""
+    by_archive, by_file, copies = {}, {}, {}
     mod_list = organizer.modList()
     for name in mod_list.allMods():
-        get = getattr(mod_list, "getMod", None)
-        mod = get(name) if get else organizer.getMod(name)
+        mod = _get_mod(organizer, mod_list, name)
+        if not mod or name.endswith(SEPARATOR) or _is(mod, "isBackup"):
+            continue
         try:
-            source = mod.installationFile() if mod else ""
+            source = os.path.basename(mod.installationFile() or "")
         except Exception:
             source = ""
         if source:
-            done.add(os.path.basename(source).lower())
-    return done
+            by_archive[source.lower()] = name
+        folder = _mod_folder(mod)
+        for key in _read_mod(os.path.join(folder, "meta.ini"))[2] if folder else ():
+            by_file.setdefault(key, name)
+    for key, archive, _ in found:
+        copies.setdefault(key, []).append(archive.lower())
+
+    def where(entry, archive):
+        key = _key(entry)
+        for copy in (str(archive).lower(), *copies.get(key, ())):
+            if copy in by_archive:
+                return by_archive[copy]
+        return by_file.get(key)
+    return where
+
+
+def _key(entry):
+    return int(entry.get("mod_id") or 0), int(entry.get("file_id") or 0)
 
 
 def make_steps(organizer, downloads, plan):
     """What to do: [(entry, archive or None, already_installed)] in list order."""
-    index = meta_index(downloads)
-    hidden = meta_index(downloads, hidden=True)
-    installed = installed_archives(organizer)
+    found = scan_downloads(downloads)
+    shown = {key: archive for key, archive, hid in found if not hid}
+    hidden = {key: archive for key, archive, hid in found if hid}
+    where = find_installed(organizer, found)
     steps = []
     for entry in plan:
-        key = (int(entry.get("mod_id") or 0), int(entry.get("file_id") or 0))
         # A hidden download is still a download: hidden once installed, as a rule (by this
         # add-on, or by MO2's own "hide downloads after installation").
-        archive = index.get(key) or hidden.get(key)
+        archive = shown.get(_key(entry)) or hidden.get(_key(entry))
         if archive is None and os.path.isfile(os.path.join(downloads, entry.get("archive") or "")):
             archive = entry["archive"]
-        steps.append((entry, archive, bool(archive) and archive.lower() in installed and not entry.get("redo")))
+        steps.append((entry, archive, bool(archive) and not entry.get("redo") and where(entry, archive) is not None))
     return steps
 
 
@@ -1241,37 +1362,38 @@ _MOD_CACHE = {}     # meta.ini path -> ((size, changed), what it says): thousand
 
 
 def _read_mod(path):
-    """(Nexus mod id, {its file ids}) in an installed mod's meta.ini."""
-    mod_id, files = 0, set()
+    """(Nexus mod id, {its file ids}, {(the page each is from, file id)}) in an installed mod's
+    meta.ini: one merged from several pages has files of each."""
     try:
         stat = os.stat(path)
         stamp = (stat.st_size, stat.st_mtime_ns)
         if _MOD_CACHE.get(path, (None,))[0] == stamp:
-            mod_id, files = _MOD_CACHE[path][1]
-            return mod_id, set(files)
+            return _MOD_CACHE[path][1]
+        mod_id, pairs = 0, set()
         parser = configparser.RawConfigParser(strict=False)
         with open(path, encoding="utf-8", errors="replace") as fh:
             parser.read_file(fh)
         mod_id = int(parser.get("General", "modid", fallback="0").strip('"') or 0)
-        for key, value in (parser.items("installedFiles") if parser.has_section("installedFiles") else ()):
+        lines = dict(parser.items("installedFiles")) if parser.has_section("installedFiles") else {}
+        for key, value in lines.items():
             if key.replace("/", "\\").endswith("\\fileid") and int(value) > 0:
-                files.add(int(value))
-        _MOD_CACHE[path] = (stamp, (mod_id, frozenset(files)))
+                pairs.add((int(lines.get(key[:-len("fileid")] + "modid") or 0) or mod_id, int(value)))
+        _MOD_CACHE[path] = (stamp, (mod_id, frozenset(f for _, f in pairs), frozenset(pairs)))
+        return _MOD_CACHE[path][1]
     except Exception:
-        pass
-    return mod_id, files
+        return 0, frozenset(), frozenset()
 
 
 def mod_source(mod, downloads=None):
     """(Nexus mod id, {its file ids}, its archive's name) of an installed mod, from its meta.ini -
     which doesn't always have the file id: then from its download's .meta, if that is still there."""
-    mod_id, files = _read_mod(os.path.join(_mod_folder(mod), "meta.ini"))
+    mod_id, files, _ = _read_mod(os.path.join(_mod_folder(mod), "meta.ini"))
     try:
         archive = os.path.basename(str(mod.installationFile() or "").replace("\\", "/"))
     except Exception:
         archive = ""
     if archive and not files and downloads:
-        meta = _read_meta(os.path.join(downloads, archive + ".meta"))
+        meta = _known_meta(os.path.join(downloads, archive + ".meta"))
         if meta and meta[1] > 0 and mod_id in (0, meta[0]):
             mod_id, files = meta[0], {meta[1]}
     return mod_id, files, archive.lower()
@@ -1295,9 +1417,10 @@ def older_mods(organizer, plan, downloads=None):
     if wanted:
         mod_list = organizer.modList()
         for name in mod_list.allMods():
-            if name.endswith(SEPARATOR):
+            mod = _get_mod(organizer, mod_list, name)
+            if name.endswith(SEPARATOR) or _is(mod, "isBackup"):
                 continue
-            mod_id, files, _ = mod_source(_get_mod(organizer, mod_list, name), downloads)
+            mod_id, files, _ = mod_source(mod, downloads)
             for i in {wanted[(mod_id, f)] for f in files if (mod_id, f) in wanted}:
                 # A mod that also holds the newer file (merged into it) isn't an older one.
                 if int(plan[i].get("file_id") or 0) not in files:
@@ -1308,6 +1431,26 @@ def older_mods(organizer, plan, downloads=None):
 def _get_mod(organizer, mod_list, name):
     get = getattr(mod_list, "getMod", None)
     return get(name) if get else organizer.getMod(name)
+
+
+def holds_others(mod, entry, downloads=None):
+    """The Nexus files this mod holds that the one being installed doesn't take the place of:
+    something was merged into it, and installing over it would take that away."""
+    own = {int(entry.get("file_id") or 0), *(int(f) for f in entry.get("replaces") or ())}
+    return set(mod_source(mod, downloads)[1]) - own
+
+
+def _top(mod):
+    """What is in a mod's folder, each with its number on the disk: another one is another file."""
+    found = set()
+    try:
+        with os.scandir(_mod_folder(mod)) as entries:
+            for item in entries:
+                if item.name.lower() != "meta.ini":
+                    found.add((item.name, item.inode()))
+    except OSError:
+        pass
+    return found
 
 
 def may_replace(mod, entry, plan, downloads=None):
@@ -1324,6 +1467,8 @@ def may_replace(mod, entry, plan, downloads=None):
     if not mod_id or mod_id != int(entry.get("mod_id") or 0):
         return bool(archive) and archive == str(entry.get("archive") or "").lower()
     others = [e for e in plan if e is not entry and e.get("file_id") != entry.get("file_id")]
+    if len(holds_others(mod, entry, downloads)) > 1:
+        return False        # merged
     return not (files & {int(e.get("file_id") or 0) for e in others}
                 or archive in {str(e.get("archive") or "").lower() for e in others if e.get("archive")})
 
@@ -1335,37 +1480,71 @@ def is_on(mod_list, name):
         return False
 
 
+def switch_mods_on(organizer, names):
+    """Switch these mods on all at once: for each time it is asked, MO2 reads its whole plugin list
+    again, twice. Returns the plugins to switch on afterwards: one that two of these mods bring is
+    left off by MO2, which takes it for one you had already."""
+    names = list(dict.fromkeys(names))
+    if not names:
+        return []
+    mod_list = organizer.modList()
+    brought, left = {}, []
+    for name in names:
+        for plugin in plugins_of(_get_mod(organizer, mod_list, name)):
+            brought.setdefault(plugin.lower(), []).append(plugin)
+    for plugins in brought.values():
+        if len(plugins) > 1 and plugin_state(organizer, plugins[0]) == int(mobase.PluginState.MISSING):
+            left.append(plugins[0])
+    try:
+        mod_list.setActive(names, True)
+    except Exception:           # an MO2 that only takes them one by one
+        pass
+    for name in names:
+        if not is_on(mod_list, name):
+            try:
+                mod_list.setActive(name, True)
+            except Exception:
+                pass
+    return left
+
+
+def plugin_state(organizer, name):
+    try:
+        return int(organizer.pluginList().state(name))
+    except Exception:
+        return None
+
+
 def run(organizer, downloads, steps, ask_continue=lambda message: True, set_order=True, finish=True,
         on_install=lambda entry: None, hide=False, replace=True, plan=None, listed=None,
         new_plugins=lambda names: None, layout=None, after_install=lambda name: None, all_on=lambda: None,
-        put_off=None, on_redone=lambda entry: None):
+        put_off=None, on_redone=lambda entry: None, left_off=()):
     """Install the steps, then order and enable the mods. Returns a summary dict.
-    ``finish=False`` is one round of installing while the rest downloads: only the mods
-    just installed are switched on, and MO2 isn't asked to refresh.
+    Only the mods just installed are switched on, and ``left_off``: those an earlier round didn't
+    get to. ``finish=False`` is one round while the rest downloads: MO2 isn't asked to refresh.
     ``replace``: a newer version takes the older one's place in MO2, under the name and in
     the place that one has; ``plan`` is then everything being installed and ``listed`` the
     whole list, when that is more. ``new_plugins`` is told the
-    plugins such an update brought along (MO2 leaves those off). ``after_install`` is told each
+    plugins such an update brought along (MO2 leaves those off), and those that were on before.
+    ``after_install`` is told each
     new mod that is to be switched on (None: one that stays as it was), ``all_on`` when they are.
     ``put_off`` is told (entry, archive, why) of each that wasn't installed, and the list goes on
     without asking; None: you're there to answer."""
-    installed, skipped, missing, failed, names, replaced, earlier = [], [], [], [], [], [], []
+    installed, skipped, missing, failed, names, replaced, earlier, lost = [], [], [], [], [], [], [], []
     whole = [entry for entry, _, _ in steps] if plan is None else plan
     here = {id(entry): i for i, entry in enumerate(whole)}
     mod_list = organizer.modList()
-    by_archive = {}
-    for name in mod_list.allMods():
-        get = getattr(mod_list, "getMod", None)
-        mod = get(name) if get else organizer.getMod(name)
-        try:
-            if mod and mod.installationFile():
-                by_archive[os.path.basename(mod.installationFile()).lower()] = name
-        except Exception:
-            pass
+    found = scan_downloads(downloads)
+    where = find_installed(organizer, found)
+    # Windows and MO2 take "lux" and "Lux" for the same mod.
+    called = {name.lower(): name for name in mod_list.allMods()}
     step_names = []
     stopped = False
-    older = older_mods(organizer, whole, downloads) if replace and any(a and not done for _, a, done in steps) else {}
+    to_do = sum(1 for _, a, done in steps if a and not done)
+    older = older_mods(organizer, whole, downloads) if replace and to_do else {}
     stay = set()            # updated where they are, on or off as they were
+    began, spent, held = time.time(), 0.0, 0
+    history(f"Round: {to_do} to install, {sum(1 for s in steps if s[2])} there already, {len(called)} in MO2")
     for entry, archive, already in steps:
         if stopped or not archive:
             if not archive:
@@ -1374,59 +1553,90 @@ def run(organizer, downloads, steps, ask_continue=lambda message: True, set_orde
             continue
         if already:
             skipped.append(archive)
-            step_names.append(by_archive.get(archive.lower()))
+            step_names.append(where(entry, archive))
             continue
         on_install(entry)
-        name = entry.get("name") or ""
+        name = clean_name(entry.get("name"))
         before = older.get(here.get(id(entry)), ())
-        again = by_archive.get(archive.lower()) if entry.get("redo") else None
+        again = where(entry, archive) if entry.get("redo") else None
         if again:           # asked to install it once more: over itself, whatever it is called
             before = [again]
-            if not may_replace(_get_mod(organizer, mod_list, again), entry, listed or whole, downloads):
-                failed.append(archive)      # merged with another file of the list, which would be lost
+            mod = _get_mod(organizer, mod_list, again)
+            if holds_others(mod, entry, downloads) or not may_replace(mod, entry, listed or whole, downloads):
+                failed.append(archive)      # merged with another file, which would be lost
+                history(f"{again}: not installed again, it holds other files too")
                 on_redone(entry)
                 step_names.append(None)
                 continue
         update = bool(before)
         if update:          # the one with that name if there are more, else the first
-            name = name if name in before else before[0]
-        there = _get_mod(organizer, mod_list, name) if (replace or again) and name in mod_list.allMods() else None
-        was_on, had, known = False, set(), set()
+            before = [n for n in before if not holds_others(_get_mod(organizer, mod_list, n), entry, downloads)] or before
+            name = next((n for n in before if n.lower() == name.lower()), before[0])
+        name = called.get(name.lower(), name)
+        taken = name.lower() in called
+        there = _get_mod(organizer, mod_list, name) if (replace or again) and taken else None
+        was_on, had, known, were_on, content, why = False, set(), set(), set(), set(), ""
         if there is not None:
-            REPLACING["now"] = update or may_replace(there, entry, listed or whole, downloads)
+            merged = update and bool(holds_others(there, entry, downloads))
+            REPLACING["now"] = not merged and (update or may_replace(there, entry, listed or whole, downloads))
             was_on, had, known = is_on(mod_list, name), plugins_of(there), mod_source(there, downloads)[1]
-        if put_off is not None and not REPLACING["now"] and name in mod_list.allMods():
-            put_off(entry, archive, "another mod has that name")    # MO2 would ask what to do about it
+            content = _top(there)
+            if was_on:
+                were_on = {p.lower() for p in had if plugin_state(organizer, p) == int(mobase.PluginState.ACTIVE)}
+            if merged:
+                why = (f"{name} also holds other files that were merged into it, and an update in its place "
+                       "would take those away")
+        if put_off is not None and not REPLACING["now"] and taken:
+            why = why or "another mod has that name"        # MO2 would ask what to do about it
+            put_off(entry, archive, why)
+            held += 1
+            history(f"{name}: put off, {why}")
             step_names.append(None)
             continue
-        PICKING["why"] = ""
+        PICKING["why"], error, shown = "", "", len(PICKING.get("notes") or ())
+        started = time.time()
         try:
             mod = organizer.installMod(os.path.join(downloads, archive), name)
-        except Exception:
-            mod = None
+        except Exception as err:
+            mod, error = None, str(err) or type(err).__name__
         finally:
             over, REPLACING["now"] = REPLACING["now"], False
-        if mod is not None and over and mod.name() == name:
-            replaced.append(name)
+        took = time.time() - started
+        spent += took
+        if mod is None and content - _top(there):
+            lost.append(name)       # MO2 takes the old one away before it unpacks the new one
+            history(f"{name}: the version that was there is gone, the new one couldn't be installed over it")
+        if mod is not None and (over or update and there is not None) and mod.name() == name:
+            if over:                    # (else you had MO2 merge it, or replace it, yourself)
+                replaced.append(name)
             if not update and known and max(known) > int(entry.get("file_id") or 0):
                 earlier.append(name)    # Nexus numbers its files in the order they're uploaded
             if update or known:         # not what an install cut short left behind
                 stay.add(name)
-                if was_on:
-                    new_plugins(sorted(plugins_of(mod) - had))
+                if was_on:              # (one of yours that was off stays off)
+                    off = {p.lower() for p in had} - were_on
+                    new_plugins(sorted(p for p in plugins_of(mod) if p.lower() not in off))
         if mod is None and put_off is not None:
-            put_off(entry, archive, PICKING.get("why") or "it couldn't be installed")
+            why = PICKING.get("why") or "it couldn't be installed"
+            put_off(entry, archive, why)
+            held += 1
+            history(f"{name}: put off after {took:.1f} s, {error or why}")
             step_names.append(None)
             continue
         if mod is None:
             failed.append(archive)
+            history(f"{name}: not installed after {took:.1f} s, {error or 'cancelled or failed in MO2'}")
             if entry.get("redo"):
                 on_redone(entry)        # you were there: it isn't tried again behind your back
             step_names.append(None)
             if not ask_continue(f"{entry.get('name')} wasn't installed (cancelled or failed). Carry on with the rest?"):
                 stopped = True
             continue
+        windows = [n["why"] for n in (PICKING.get("notes") or [])[shown:] if n.get("how") == "window"]
+        history(f"{mod.name()}: installed in {took:.1f} s, "
+                + (f"MO2's own window ({windows[0]})" if windows else "by itself") + (", over the old one" if over else ""))
         installed.append(archive)
+        called[mod.name().lower()] = mod.name()
         if entry.get("redo"):
             on_redone(entry)
         step_names.append(mod.name())
@@ -1437,23 +1647,24 @@ def run(organizer, downloads, steps, ask_continue=lambda message: True, set_orde
         if name and not already and name not in stay:
             new.add(name)
     organized, kept = 0, False
+    started = time.time()
     if set_order:
         organized, kept = arrange(organizer, [e for e, _, _ in steps], step_names, [n for n in names if n in new],
                                   layout, downloads)
+    arranged = time.time()
 
     def switch_on():
-        for name in names:
-            if name in stay or (not finish and name not in new):
-                continue
-            try:
-                mod_list.setActive(name, True)
-            except Exception:
-                pass
+        refreshed = time.time()
+        new_plugins(switch_mods_on(organizer, [n for n in names if n in new] + list(left_off)))
         all_on()
+        history(f"Round done in {time.time() - began:.0f} s: installing {spent:.1f}, arranging {arranged - started:.1f}, "
+                f"waiting for MO2's refresh {refreshed - arranged:.1f}, switching on {time.time() - refreshed:.1f}. "
+                f"{len(installed)} installed, {held} put off, {len(failed)} failed")
 
     after_refresh(organizer, switch_on)
     if hide:        # all at once: MO2 re-reads its whole downloads list when a .meta changes
-        for archive in installed + skipped:
+        showing = {archive for _, archive, hid in found if not hid}
+        for archive in installed + [a for a in skipped if a in showing]:
             hide_download(os.path.join(downloads, archive))
     if finish:
         try:
@@ -1461,7 +1672,7 @@ def run(organizer, downloads, steps, ask_continue=lambda message: True, set_orde
         except Exception:
             pass
     return {"installed": installed, "skipped": skipped, "missing": missing, "failed": failed, "ordered": names,
-            "stopped": stopped, "replaced": replaced, "earlier": earlier,
+            "stopped": stopped, "replaced": replaced, "earlier": earlier, "lost": lost,
             "organized": organized, "order_kept": kept}
 
 
@@ -1470,6 +1681,8 @@ def run(organizer, downloads, steps, ask_continue=lambda message: True, set_orde
 #: and leaves that plugin off. So switching on waits for MO2 to say it has finished.
 WAITING = {"pending": [],           # [(since when, what to do)]: the next mods wait for these
            "working": False}        # they are being switched on right now
+REFRESH_AT = 3                      # looks: a plugin still not there then is one MO2 missed. It skips a refresh
+                                    # while it is at one, so a mod replaced meanwhile is only half read
 WAIT_FOR_REFRESH = 120.0            # seconds; an MO2 that never says it has finished isn't waited for longer
 NOT_FOUND = "Plugin not found: "
 #: MO2 2.5.2 says this when a master plugin's own master is the last of the new plugins it reads:
@@ -1479,6 +1692,7 @@ NOT_RESTORED = "failed to restore load order for "
 NOT_INSTALLED = ("None of the available installer plugins were able to handle that archive",
                  "Something went wrong while installing this mod")
 INI_TWEAKS = "This mod contains ini tweaks."
+NO_CATEGORY = "This Nexus category has not yet been mapped."
 
 
 def after_refresh(organizer, work):
@@ -1536,6 +1750,9 @@ class SkyrimDownloadedInstaller(mobase.IPluginTool):
         self._reordered = 0            # ...and its "failed to restore load order" box
         self._resumed = False          # mods MO2 was closed on have been seen to
         self._misplaced = set()        # the plugins that was about, until the order is saved
+        self._past = False             # nothing has come for a while: the ones that have don't wait for it
+        self._question = None          # the plan that was asked about, and the box
+        self._open = []                # boxes nothing waits for
         try:                           # before MO2's window is there: it can show that box while it starts
             if QTimer is not None:
                 self._ok_timer = QTimer()
@@ -1544,7 +1761,7 @@ class SkyrimDownloadedInstaller(mobase.IPluginTool):
         except Exception:
             pass
         try:
-            organizer.onUserInterfaceInitialized(lambda window: self._start_watching())
+            organizer.onUserInterfaceInitialized(lambda window: (self._quick_install_back(), self._start_watching()))
         except Exception:
             pass
         return True
@@ -1573,7 +1790,8 @@ class SkyrimDownloadedInstaller(mobase.IPluginTool):
         And its "Mod Exists" box, when a newer version goes over the older one: Replace.
         While the mods that need you are put off, also what MO2 says when a mod can't be
         installed (that one gets its turn at the end), and No to setting up a mod's INI tweaks
-        (they stay in the mod: double-click it > INI Files).
+        (they stay in the mod: double-click it > INI Files), and Proceed when it doesn't know a
+        Nexus category (the mod just gets none).
         No other box is touched."""
         if REPLACING["now"] and QApplication is not None:
             try:
@@ -1581,6 +1799,7 @@ class SkyrimDownloadedInstaller(mobase.IPluginTool):
                 if box is not None and box.metaObject().className() == "QueryOverwriteDialog":
                     button = box.findChild(QPushButton, "replaceBtn")
                     if button is not None:
+                        history("MO2's Mod Exists box: Replace")
                         button.click()
                         return
             except Exception:
@@ -1595,19 +1814,31 @@ class SkyrimDownloadedInstaller(mobase.IPluginTool):
             if text.startswith(NOT_RESTORED):
                 self._reordered += 1
                 self._misplaced.add(text[len(NOT_RESTORED):].strip())
+                history(f"MO2's box: OK ({text})")
                 box.accept()
                 return
             if PICKING.get("run") and PICKING.get("later"):
                 if text.startswith(NOT_INSTALLED):
+                    history(f"MO2's box: OK ({text})")
                     box.accept()
                     return
+                if text.startswith(NO_CATEGORY):
+                    role = getattr(QMessageBox, "ButtonRole", QMessageBox).YesRole
+                    for button in box.buttons():
+                        if box.buttonRole(button) == role:
+                            history(f"MO2's box: Proceed ({text})")
+                            button.click()
+                            return
+                    return
                 if text.startswith(INI_TWEAKS):
+                    history(f"MO2's box: No ({text})")
                     box.button(getattr(QMessageBox, "StandardButton", QMessageBox).No).click()
                     return
             if not (PICKING.get("run") or WAITING["pending"] or WAITING["working"]) or not text.startswith(NOT_FOUND):
                 return
             self._unfound.append(text[len(NOT_FOUND):].strip())
             self._pressed += 1
+            history(f"MO2's box: OK ({text})")
             box.accept()
         except Exception:
             pass
@@ -1622,14 +1853,10 @@ class SkyrimDownloadedInstaller(mobase.IPluginTool):
 
         def switch_on():
             mod_list = self._organizer.modList()
+            mods = {name: _get_mod(self._organizer, mod_list, name) for name in left}
+            switch_mods_on(self._organizer, [name for name in left if mods[name] is not None])
             for name in left:
-                try:
-                    mod = _get_mod(self._organizer, mod_list, name)
-                    if mod is not None:
-                        mod_list.setActive(name, True)
-                        self._unfound.extend(sorted(plugins_of(mod)))
-                except Exception:
-                    pass
+                self._unfound.extend(sorted(plugins_of(mods[name])))
             still_off(plan, [])
 
         if left:
@@ -1653,7 +1880,7 @@ class SkyrimDownloadedInstaller(mobase.IPluginTool):
         switch them on, as it would have. One it still doesn't know is tried again later
         (for a few minutes)."""
         names, self._unfound = list(dict.fromkeys(self._unfound)), []
-        switched = []
+        switched, again = [], False
         for name in names:
             try:
                 plugins = self._organizer.pluginList()
@@ -1663,11 +1890,17 @@ class SkyrimDownloadedInstaller(mobase.IPluginTool):
                     switched.append(name)
                 elif state == int(mobase.PluginState.MISSING):
                     self._unfound_tries[name] = self._unfound_tries.get(name, 0) + 1
+                    again = again or self._unfound_tries[name] == REFRESH_AT
                     if self._unfound_tries[name] < 60:
                         self._unfound.append(name)
             except Exception:
                 pass
         self._save_plugins(switched)
+        if again:
+            try:
+                self._organizer.refresh()
+            except Exception:
+                pass
 
     def _save_plugins(self, switched):
         """Have MO2 write down which plugins are on. Switching one from an add-on doesn't do that,
@@ -1705,12 +1938,16 @@ class SkyrimDownloadedInstaller(mobase.IPluginTool):
         done, failed, switched = 0, [], []
         mod_list, plugins = self._organizer.modList(), self._organizer.pluginList()
         mods = set(mod_list.allMods())
+        asked_on, switched_on = [step[1] for step in asked.get("do") or () if step[0] == "mod_on"], set()
         for step in asked.get("do") or ():
             what, name = step[0], step[1]
             try:
                 state = int(plugins.state(name)) if what.startswith("plugin") else None
                 if what == "mod_on" and name in mods:
-                    mod_list.setActive(name, True)
+                    if name not in switched_on:
+                        names = [n for n in asked_on if n in mods]
+                        switched_on.update(names)
+                        self._unfound.extend(switch_mods_on(self._organizer, names))
                 elif what == "mod_above" and name in mods and step[2] in mods:
                     place = mod_list.priority(step[2])
                     if mod_list.priority(name) < place:
@@ -1808,10 +2045,30 @@ class SkyrimDownloadedInstaller(mobase.IPluginTool):
             was = self._organizer.pluginSetting(*QUICK_INSTALL)
             if was is None or str(was).lower() not in ("false", "0"):
                 return False            # already off, or this MO2 has no such setting
+            try:                        # should MO2 be closed before it is put back
+                self._organizer.setPersistent(self.name(), QUICK_NOTE, True)
+            except Exception:
+                pass
             self._organizer.setPluginSetting(QUICK_INSTALL[0], QUICK_INSTALL[1], True)
             return True
         except Exception:
             return False
+
+    def _show_quick_install(self):
+        """Installs you start yourself in MO2 show that window as before."""
+        try:
+            self._organizer.setPluginSetting(QUICK_INSTALL[0], QUICK_INSTALL[1], False)
+            self._organizer.setPersistent(self.name(), QUICK_NOTE, False)
+        except Exception:
+            pass
+
+    def _quick_install_back(self):
+        """When MO2 starts: it was closed (or crashed) while that window was off."""
+        try:
+            if str(self._organizer.persistent(self.name(), QUICK_NOTE, False)).lower() in ("true", "1"):
+                self._show_quick_install()
+        except Exception:
+            pass
 
     def _questions_last(self):
         try:
@@ -1852,20 +2109,23 @@ class SkyrimDownloadedInstaller(mobase.IPluginTool):
         """What there is to do. Worked out again only when the downloads folder changed
         (thousands of downloads, looked at every few seconds)."""
         plan_id = plan.get("id")
-        gone = given_up(downloads, plan_id)
+        gone, bad = given_up(downloads, plan_id), damaged(downloads, plan_id)
         try:
             names = hash(frozenset(e.name for e in os.scandir(downloads)))
         except OSError:
             names = None
-        seen = (plan_id, names, frozenset(gone), len(self._tried.get(plan_id) or ()),
+        seen = (plan_id, names, frozenset(gone), frozenset(bad), len(self._tried.get(plan_id) or ()),
                 len(self._later.get(plan_id) or ()), self._while_downloading())
         self._looks += 1
         if self._looked and self._looked[0] == seen and self._looks % LOOK_AGAIN:
             return self._looked[1]
         steps = make_steps(self._organizer, downloads, plan.get("mods") or [])
         counts = self._counts(steps, gone)
+
+        def some(these):    # (a damaged one isn't installed by itself)
+            return any(s[1] and not s[2] and _key(s[0])[1] not in bad for s in self._todo(plan_id, these))
         look = {"counts": counts, "waiting": bool(counts["waiting_for"]),
-                "ready": any(not s[2] for s in self._todo(plan_id, ready_steps(steps, gone)))}
+                "ready": some(ready_steps(steps, gone)), "here": some(steps)}
         self._looked = (seen, look)
         return look
 
@@ -1894,15 +2154,19 @@ class SkyrimDownloadedInstaller(mobase.IPluginTool):
             return None
         look = self._look(downloads, plan)
         present = look["counts"]["arrived"]
-        if self._seen[0] != plan_id or self._seen[1] != present:
-            self._seen = (plan_id, present, now)
+        came = (present, growing(downloads) if look["waiting"] else 0)
+        if self._seen[:2] != (plan_id, came):
+            self._seen = (plan_id, came, now)
+            self._take_back_question()
         if not look["waiting"]:
             return "install"
-        if self._while_downloading() and look["ready"]:
+        # Nothing has come for a while: the ones that are here don't wait for those above them.
+        self._past = now - self._seen[2] > WAIT_BEFORE_ASKING
+        if self._while_downloading() and (look["ready"] or self._past and look["here"]):
             return "some"
         self._say(plan, state="waiting", mode="list order" if self._while_downloading() else "end",
                   **look["counts"])
-        if present and now - self._seen[2] > WAIT_BEFORE_ASKING and plan_id not in self._asked:
+        if present and self._past and plan_id not in self._asked:
             return "ask"
         return None
 
@@ -1937,9 +2201,8 @@ class SkyrimDownloadedInstaller(mobase.IPluginTool):
             downloads = self._organizer.downloadsPath()
             plan = read_plan_file(downloads)
             if action == "ask":
-                self._asked.add(plan.get("id"))
-                if not self._ask("Some of SkyrimDownloaded's downloads haven't arrived for a while. "
-                                 "Install the ones that have, now?"):
+                self._ask_to_finish(plan.get("id"))
+                if self._going != plan.get("id"):
                     return
             self._install(downloads, plan, finish=action != "some", rounds=True)
         except Exception as err:  # never let the timer die quietly - and say it once, not every 4 seconds
@@ -1950,9 +2213,10 @@ class SkyrimDownloadedInstaller(mobase.IPluginTool):
                     make_steps(self._organizer, self._organizer.downloadsPath(), plan.get("mods") or []), ()))
             except Exception:
                 pass
+            history(f"Stopped by an error: {type(err).__name__}: {err}")
             try:
-                QMessageBox.warning(self._parent, TITLE, f"Automatic install stopped: {err}\n\nTools > "
-                                    "\"SkyrimDownloaded: install downloaded mods\" installs the rest by hand.")
+                self._tell(f"Automatic install stopped: {err}\n\nTools > "
+                           "\"SkyrimDownloaded: install downloaded mods\" installs the rest by hand.", "warning")
             except Exception:
                 pass
 
@@ -1969,7 +2233,7 @@ class SkyrimDownloadedInstaller(mobase.IPluginTool):
             counts = self._counts(steps, gone)
             not_mods = [s[1] for s in steps if s[1] and not s[2] and not installable(s[1])]
             if not finish:
-                steps = ready_steps(steps, gone)
+                steps = [s for s in steps if s[1]] if self._past else ready_steps(steps, gone)
             steps = self._todo(plan_id, steps)
             bad = damaged(downloads, plan_id) if rounds else ()
             left_out = [s[1] for s in steps if s[1] and not s[2] and int(s[0].get("file_id") or 0) in bad]
@@ -1977,7 +2241,7 @@ class SkyrimDownloadedInstaller(mobase.IPluginTool):
             self._going = None
             later = self._later.setdefault(plan_id, {})
             last = self._questions_last() and self._asking != plan_id      # the ones that need you, that is
-            for_later = []
+            for_later, reasons = [], {}
             if last and finish and later and not any(s[1] and not s[2] for s in steps):
                 last = False            # everything else is in
                 if self._their_turn(plan, later, counts):
@@ -1986,7 +2250,7 @@ class SkyrimDownloadedInstaller(mobase.IPluginTool):
                                                                       plan.get("mods") or []))
                              if s[1] not in left_out]
                 else:
-                    for_later = [name for name, _ in later.values()]
+                    for_later, reasons = [name for name, _ in later.values()], dict(later.values())
             if rounds and sum(1 for s in steps if s[1] and not s[2]) > ROUND:
                 if finish:
                     self._going = plan_id       # the next rounds carry on to the end
@@ -1999,7 +2263,8 @@ class SkyrimDownloadedInstaller(mobase.IPluginTool):
                 done[0] += 1
 
             self._switch_on_left(plan)
-            off = []
+            off = still_off(plan)       # a round that broke off didn't get to these
+            left_off = list(off)
 
             def after_install(name):
                 self._save_order()
@@ -2020,23 +2285,21 @@ class SkyrimDownloadedInstaller(mobase.IPluginTool):
                              new_plugins=self._unfound.extend, layout=plan.get("layout"),
                              after_install=after_install, all_on=lambda: still_off(plan, []),
                              put_off=put_off if last else None,
-                             on_redone=lambda entry: redone(plan, entry))
+                             on_redone=lambda entry: redone(plan, entry), left_off=left_off)
             finally:
                 stop_picking()
-                if switched:            # installs you start yourself in MO2 show it as before
-                    try:
-                        self._organizer.setPluginSetting(QUICK_INSTALL[0], QUICK_INSTALL[1], False)
-                    except Exception:
-                        pass
+                if switched:
+                    self._show_quick_install()
             self._looked = None
             self._tried.setdefault(plan_id, set()).update(a.lower() for a in result["failed"])
             tally = self._tally.setdefault(plan_id, {"installed": [], "failed": [], "replaced": [], "earlier": [],
-                                                       "organized": 0, "order_kept": False})
+                                                       "lost": [], "organized": 0, "order_kept": False})
             earlier = set(tally["installed"])
             tally["installed"] += result["installed"]
             tally["failed"] += result["failed"]
             tally["replaced"] += result["replaced"]
             tally["earlier"] += result["earlier"]
+            tally["lost"] = [n for n in dict.fromkeys(tally["lost"] + result["lost"]) if n not in result["ordered"]]
             tally["organized"] += result["organized"]
             tally["order_kept"] = tally["order_kept"] or result["order_kept"]
             after = self._counts(make_steps(self._organizer, downloads, plan.get("mods") or []), gone)
@@ -2046,14 +2309,16 @@ class SkyrimDownloadedInstaller(mobase.IPluginTool):
                 mark_done(downloads, plan_id)
                 self._tally.pop(plan_id, None)
                 self._later.pop(plan_id, None)
-                self._asking = None
+                self._asking = self._going = None       # ("No" to carrying on: no next round either)
                 self._say(plan, state="done", **after)
+                history(f"List done: {len(tally['installed'])} installed, {len(tally['failed'])} failed"
+                        + ("".join(f"; left for later: {name} ({why})" for name, why in reasons.items())))
                 notes = PICKING.get("notes") or [] if PICKING.get("plan") == plan_id else []
                 PICKING["notes"] = []
                 pressed, self._pressed = self._pressed, 0
                 reordered, self._reordered = self._reordered, 0
                 self._report(dict(result, installed=tally["installed"], failed=tally["failed"], pressed=pressed, reordered=reordered,
-                                  left_out=left_out, for_later=for_later, not_mods=not_mods, options=notes,
+                                  left_out=left_out, for_later=for_later, reasons=reasons, lost=tally["lost"], not_mods=not_mods, options=notes,
                                   replaced=tally["replaced"], earlier=tally["earlier"],
                                   organized=tally["organized"], order_kept=tally["order_kept"],
                                   doubles=self._doubles(plan.get("mods") or [], downloads),
@@ -2106,9 +2371,16 @@ class SkyrimDownloadedInstaller(mobase.IPluginTool):
         if result["failed"]:
             lines.append(f"Not installed: {', '.join(result['failed'][:10])}")
         if result.get("for_later"):
-            lines.append(f"Left for later, they need you: {', '.join(result['for_later'][:10])}"
+            reasons = result.get("reasons") or {}
+            lines.append("Left for later, they need you: "
+                         + ", ".join(name + (f" ({reasons[name]})" if reasons.get(name) else "")
+                                     for name in result["for_later"][:10])
                          + (f" and {len(result['for_later']) - 10} more" if len(result["for_later"]) > 10 else "")
                          + ". Install mods in SkyrimDownloaded comes back to them.")
+        if result.get("lost"):
+            lines.append("These lost the version you had: MO2 takes it away before it unpacks the new one, and "
+                         f"that failed. Install them again: {', '.join(result['lost'][:10])}"
+                         + (f" and {len(result['lost']) - 10} more" if len(result["lost"]) > 10 else ""))
         if result["missing"]:
             lines.append(f"Not downloaded yet: {', '.join(str(m) for m in result['missing'][:10])}")
         if result.get("not_mods"):
@@ -2156,7 +2428,7 @@ class SkyrimDownloadedInstaller(mobase.IPluginTool):
                             if result.get("order_kept") else ""))
         lines.append("\nThe mods are under their separators in the left pane, in your list's order. "
                      "Run LOOT next to sort the plugins.")
-        QMessageBox.information(self._parent, TITLE, "\n".join(lines))
+        self._tell("\n".join(lines))
 
     def name(self):
         return TOOL_NAME
@@ -2212,9 +2484,74 @@ class SkyrimDownloadedInstaller(mobase.IPluginTool):
     def _ask(self, text):
         buttons = QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No \
             if hasattr(QMessageBox, "StandardButton") else QMessageBox.Yes | QMessageBox.No
+        began = time.time()
+        history(f"Asked: {text}")
         answer = QMessageBox.question(self._parent, TITLE, text, buttons)
         yes = QMessageBox.StandardButton.Yes if hasattr(QMessageBox, "StandardButton") else QMessageBox.Yes
+        history(f"Answered {'Yes' if answer == yes else 'No'} after {time.time() - began:.0f} s")
         return answer == yes
+
+    def _box(self, text, icon, answered=None):
+        """Show a box nothing waits for: the list goes on behind it, and so does the next one.
+        ``answered``: it is a Yes/No question, and this is told the answer."""
+        buttons = getattr(QMessageBox, "StandardButton", QMessageBox)
+        box = QMessageBox(self._parent)
+        box.setIcon(getattr(getattr(QMessageBox, "Icon", QMessageBox), icon.capitalize()))
+        box.setWindowTitle(TITLE)
+        box.setText(text)
+        box.setStandardButtons(buttons.Yes | buttons.No if answered else buttons.Ok)
+        box.setModal(False)
+        began = time.time()
+
+        def closed(*_):
+            if box not in self._open:
+                return
+            self._open.remove(box)
+            yes = bool(answered) and box.clickedButton() == box.button(buttons.Yes)
+            history(("Answered " + ("Yes" if yes else "No") if answered else "Closed") + f" after {time.time() - began:.0f} s")
+            if answered:
+                answered(yes)
+        box.finished.connect(closed)
+        self._open.append(box)
+        box.show()
+        history(("Asked: " if answered else "Shown: ") + text)
+        return box
+
+    def _tell(self, text, icon="information"):
+        try:
+            self._box(text, icon)
+        except Exception:
+            getattr(QMessageBox, icon)(self._parent, TITLE, text)
+
+    def _ask_to_finish(self, plan_id):
+        """Nothing has come for a while: whether to leave it at what is here."""
+        self._asked.add(plan_id)
+        text = "Some of SkyrimDownloaded's downloads haven't arrived for a while. " + (
+            "The ones that have are installed. Finish now, without the rest? (No: each is still installed when it "
+            "arrives.)" if self._while_downloading() else "Install the ones that have, now?")
+
+        def answered(yes):
+            self._question = None
+            if yes:
+                self._going = plan_id
+        try:
+            self._question = (plan_id, self._box(text, "question", answered))
+        except Exception:
+            answered(self._ask(text))
+
+    def _take_back_question(self):
+        """Downloads are coming again: nothing to ask (for now)."""
+        if self._question is None:
+            return
+        (plan_id, box), self._question = self._question, None
+        self._asked.discard(plan_id)
+        if box in self._open:
+            self._open.remove(box)
+            history("Taken back: downloads are coming again")
+        try:
+            box.close()
+        except Exception:
+            pass
 
     def display(self):
         downloads = self._organizer.downloadsPath()

@@ -40,7 +40,7 @@ class RedoTests(unittest.TestCase):
         self.assertEqual(org.installed, ["b.7z"])
         self.assertEqual(self.pressed(org), [("My Base", "replaceBtn")])    # under the name it has
         self.assertEqual(org.list.order[0], "My Base")
-        self.assertEqual(org.list.active, {"My Base", "Other"})
+        self.assertEqual(org.list.active, {"My Base"})                      # Other was off: it stays off
         self.assertEqual(org.states, {"new.esp": 2})                        # what it brings along is switched on
         self.assertEqual(self.reports[-1]["replaced"], ["My Base"])
 

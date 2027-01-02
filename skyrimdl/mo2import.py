@@ -102,12 +102,14 @@ def build_list(instance: Path, mods_dir: Path, game: str, profile: str | None = 
             mod_id = int(general.get("modid", "0").strip('"') or 0)
         except ValueError:
             mod_id = 0
-        files = []
-        for key, value in _section(text, "installedFiles").items():
+        pages = {mod_id: []}        # one merged from several pages has files of each
+        installed = _section(text, "installedFiles")
+        for key, value in installed.items():
             if key.endswith("fileid"):
                 try:
+                    page = int(installed.get(key[: -len("fileid")] + "modid") or 0)
                     if int(value) > 0:
-                        files.append(int(value))
+                        pages.setdefault(page if page > 0 else mod_id, []).append(int(value))
                 except ValueError:
                     pass
         comment = f"    # {name}"
@@ -117,15 +119,15 @@ def build_list(instance: Path, mods_dir: Path, game: str, profile: str | None = 
             continue
         from .managers.mo2 import nexus_domain
         domain = nexus_domain(general.get("gamename", ""), game)  # e.g. an LE mod in an SE setup
-        line = f"https://www.nexusmods.com/{domain}/mods/{mod_id}"
-        if files:
-            line += " | file=" + ",".join(str(f) for f in dict.fromkeys(files))
+        found = [f"https://www.nexusmods.com/{domain}/mods/{page}"
+                 + (" | file=" + ",".join(str(f) for f in dict.fromkeys(files)) if files else "")
+                 for page, files in pages.items()]
         if not on:
             built.off += 1
             if not include_off:
-                lines.append(f"# (off in MO2) {line}{comment}")
+                lines += [f"# (off in MO2) {line}{comment}" for line in found]
                 continue
-        lines.append(line + comment)
+        lines += [line + comment for line in found]
         built.mods += 1
     built.text = "\n".join(lines).strip() + "\n"
     return built

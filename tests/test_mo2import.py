@@ -46,3 +46,19 @@ class BuildFromMO2Tests(unittest.TestCase):
         self.assertEqual(got, [("Interface", 12604, [101]), ("Textures", 1000, [202, 203, 204])])
         self.assertIn("# (off in MO2) https://www.nexusmods.com/skyrimspecialedition/mods/999", built.text)
         self.assertIn("# not from Nexus: Hand Made", built.text)
+
+    def test_a_mod_merged_from_two_pages_is_two_lines(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            inst = Path(tmp)
+            prof = inst / "profiles" / "Main"
+            prof.mkdir(parents=True)
+            (prof / "modlist.txt").write_text("+Merged\n-Off\n", encoding="utf-8")
+            for name in ("Merged", "Off"):
+                mod(inst / "mods", name, 5, [50, 51, 99])
+                meta = inst / "mods" / name / "meta.ini"
+                meta.write_text(meta.read_text().replace("3\\modid=5", "3\\modid=9"))
+            built = mo2import.build_list(inst, inst / "mods", "skyrimspecialedition", profile="Main")
+        got = [(e.mod_id, e.rule.file_ids) for e in parse_list(built.text)[0]]
+        self.assertEqual(got, [(5, [50, 51]), (9, [99])])
+        self.assertEqual((built.mods, built.off), (1, 1))
+        self.assertEqual(built.text.count("# (off in MO2)"), 2)

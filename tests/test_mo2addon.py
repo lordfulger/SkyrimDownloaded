@@ -202,11 +202,11 @@ class AddonTests(unittest.TestCase):
                                          "SkyUI_5_2_SE-12604-5-2SE.7z"])
         self.assertEqual(result["skipped"], ["USSEP-266-4-3-2.7z"])
         # Left pane: the new mods at the bottom, in list order, under the list's separators;
-        # USSEP was already installed, so it stays where you had it. All switched on.
+        # USSEP was already installed, so it stays where you had it, and off, as you had it.
         pt2k, patch = "Pretty Textures - Pretty Textures 2K", "Pretty Textures - USSEP Patch, for real"
         self.assertEqual(org.list.order, ["Something else", "USSEP", "01 - TEXTURES_separator", pt2k, patch,
                                           "02 - INTERFACE_separator", "SkyUI"])
-        self.assertEqual(org.list.active, {pt2k, patch, "SkyUI", "USSEP"})
+        self.assertEqual(org.list.active, {pt2k, patch, "SkyUI"})
         self.assertEqual(len(jobs), 4)
 
     def test_existing_separator_keeps_its_place(self):

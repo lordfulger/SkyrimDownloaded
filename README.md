@@ -235,6 +235,7 @@ Tick **Install after download** in step 2 and press **Start downloads**. Then:
 2. The **SkyrimDownloaded add-on** inside MO2 installs them by itself **while the rest still downloads**:
    - **in your list's order**: a mod is installed as soon as it and everything above it in the list has arrived, even if MO2 finished the downloads in a different order. One big download near the top holds up the mods below it until it's in.
    - a download that failed doesn't hold up the rest: SkyrimDownloaded tells the add-on it isn't coming
+   - **the mods that need you come last** (see *Questions last* below): one installer window doesn't stop the whole list, so it can run overnight
    - a few at a time (25), so MO2 stays usable, and the links go out in the order MO2 installs in
    - **without MO2's "Quick Install" window** (the one that only asks for a name and OK): the mod gets its name from your list, and every mod a name of its own. Installs you start yourself in MO2 show the window as before. Switch: `quick_install` in the same place as `hide_installed` below
    - **setting the data folder for you** when an archive needs it (see *Data folder set for you* below), instead of MO2's window where you would right-click a folder and choose *Set as data directory*
@@ -242,9 +243,19 @@ Tick **Install after download** in step 2 and press **Start downloads**. Then:
    - **an installed mod's download is hidden in MO2's Downloads tab** (the file stays; right-click > *Un-Hide All* in that tab brings them back), which keeps MO2 quick with thousands of downloads. Switch: MO2's Settings > Plugins > SkyrimDownloaded Installer > `hide_installed`
    - **an older version you have installed is replaced** by the newer one: same name, same place in the order, still switched on or off as it was. MO2's *Mod Exists* window gets its **Replace** pressed for you, but only for the same Nexus mod; for a different mod that happens to have that name the new one gets another name. Files you added to or changed in the old version's folder go with it. Switch: `replace_older` in the same place
    - a download that isn't the size Nexus gives for it is **not** installed by itself (it's probably damaged): delete it in MO2's Downloads tab and download it again
-   - **choosing the installer options (FOMOD) for you** with the *Assisted* and *Automatic* methods (see *Installer options* below); with *The original way* each mod's options window appears and you choose as you go
+   - **choosing the installer options (FOMOD) for you** with the *Assisted* and *Automatic* methods (see *Installer options* below); with *The original way* you choose in each mod's own options window, at the end
    - **skipping mods that are already installed**, and installing a mod's extra files as separate mods (no merge or replace questions)
 3. The mods are then put **under separators in MO2's left pane, in your list's order** (see *Organize under separators* below), and switched on.
+
+#### Questions last
+
+Some mods can't go in without you: an installer whose choices aren't clear, an archive MO2 can't place, or a different mod that already has the name. While the list installs, these are **put off**, and the next mod goes in.
+
+- Once everything else is installed and switched on, the add-on says how many need you and why, and asks whether to go through them now. **Yes** shows their windows one after the other; each mod still lands where your list has it.
+- **No** leaves them out and names them in the summary. Press **Install mods** in SkyrimDownloaded whenever you're ready: everything that is installed is skipped, and only these come up again.
+- Above the progress bar it says "the last 12 need you: answer the question in MO2" for as long as it waits.
+- A mod that fails to install is also put off, and tried once more at the end. Until then MO2's message about it is closed for you, and its question whether to set up a mod's INI tweaks is answered No (they stay in the mod: double-click it > *INI Files*).
+- Rather have each window in its place in the list, as before? Switch off `questions_last` in MO2's Settings > Plugins > SkyrimDownloaded Installer.
 
 #### Installer options (FOMOD) chosen for you
 
@@ -257,7 +268,7 @@ Many mods come with an installer window: tick the patches for the mods you have,
 - **an option named for a game version goes by your game**, whatever else its name says: on 1.6.1170, "AE 1.6.1130+" is taken over "SE (1.5.97)", and "v1.5.97 .esm-s and USSEP" stays off even with USSEP in your list.
 - where an installer asks for one of several (a texture size, loose files or a BSA, an ESL-flagged plugin), **My setup** decides, the same answers that pick your Nexus files.
 - everything else stays **as the mod's author ticked it**. When that would install nothing at all ("pick one of these, or none"), the first one that suits your setup is taken and marked `(?)`: you picked the file for a reason.
-- **Automatic** never shows a window. **Assisted** shows the mod's own window whenever a choice wasn't clear, and you choose there as usual.
+- **Automatic** never shows a window. **Assisted** shows the mod's own window, at the end, whenever a choice wasn't clear, and you choose there as usual.
 - Anything it can't work out (an installer file it can't read, files the archive doesn't have, an installer that says it isn't for your setup) is left to **MO2's own window**, exactly as before. It never guesses its way past that.
 - The summary at the end says how many were chosen this way, and a file lists **every decision, mod by mod, with the reason**: `%LOCALAPPDATA%\SkyrimDownloaded\mo2-options.txt`. Choices left at the author's default without knowing better are marked `(?)`.
 - It only acts while this add-on installs your list. Mods you install yourself in MO2 show their window as always. Switch: MO2's Settings > Plugins > SkyrimDownloaded Installer > `pick_options`. Turning off *Tick patch files for other mods in my list* in My setup keeps the list out of it.

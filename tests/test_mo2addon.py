@@ -354,7 +354,7 @@ class AddonTests(unittest.TestCase):
         self.assertIsNone(p.check_auto())
 
     def test_a_cancelled_install_isnt_tried_again(self):
-        p, org = self.auto(cancel={self.PT2K})
+        p, org = self.auto(cancel={self.PT2K}, questions_last=False)
         self.still_downloading(self.SKYUI)
         p._poll()
         self.assertEqual(org.installed, [self.PT2K, self.PATCH])        # asked, carried on
@@ -369,7 +369,7 @@ class AddonTests(unittest.TestCase):
         self.assertEqual(sorted(self.reports[0]["installed"]), sorted([self.PATCH, self.SKYUI, self.USSEP]))
 
     def test_saying_no_after_a_cancelled_install_stops_it(self):
-        p, org = self.auto(cancel={self.PT2K}, say=False)
+        p, org = self.auto(cancel={self.PT2K}, say=False, questions_last=False)
         self.still_downloading(self.SKYUI)
         p._poll()
         self.assertEqual(org.installed, [self.PT2K])
@@ -390,6 +390,8 @@ class AddonTests(unittest.TestCase):
         org.installMod = install
         p._poll()
         self.assertEqual(org.installed, [self.PT2K, self.PATCH, self.SKYUI, self.USSEP])
+        p._poll()
+        self.assertEqual(org.installed[4:], [self.PT2K])        # once more at the end
         self.assertEqual(self.reports[0]["failed"], [self.PT2K])
 
     def test_a_round_that_breaks_isnt_repeated_every_few_seconds(self):

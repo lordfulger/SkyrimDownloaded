@@ -74,6 +74,9 @@ def status_text(status, plan: dict, now: float | None = None) -> str:
                           "install downloaded mods\" in MO2 installs the rest"
     if state == "done":
         return progress
+    if state == "questions":
+        left = status.get("left") or 1
+        return f"{progress} - the last {f'{left:,} need' if left > 1 else 'one needs'} you: answer the question in MO2"
     if state == "installing":
         text = f"{progress}, installing {status.get('now') or 'the next one'}"
         return text + " - there may be a window in MO2 waiting for you" if quiet else text
@@ -444,7 +447,8 @@ except Exception as error:      # installer options are then MO2's own windows, 
 
 #: Set while this add-on installs: its own installers answer MO2 only then ("run"), and the
 #: options installer only when the plan asks for it ("on").
-PICKING = {"on": False, "run": False, "plan": object(), "notes": []}
+#: "later": a mod that needs a window is put off, "why" says what for.
+PICKING = {"on": False, "run": False, "later": False, "why": "", "plan": object(), "notes": []}
 
 #: Files beside a mod's data folder that nobody misses (MO2's Quick Install thinks the same).
 BORING = (".txt", ".pdf", ".md", ".jpg", ".jpeg", ".png", ".bmp", ".gif", ".doc", ".docx", ".rtf", ".odt",
@@ -455,12 +459,14 @@ class NotSure(Exception):
     """This one is for MO2's own window."""
 
 
-def start_picking(organizer, plan):
+def start_picking(organizer, plan, later=False):
     """From here to stop_picking this add-on is installing, and its own installers answer MO2:
     the one that sets an archive's data folder (unless switched off), and - when the plan says
     so ("options"), with what the list has ("known") and My setup ("setup") - the ones that
-    tick a mod's installer options."""
+    tick a mod's installer options. ``later``: an archive that needs a window of MO2's isn't
+    installed now (see _window)."""
     PICKING["on"] = False
+    PICKING.update(later=bool(later), why="")
     PICKING["asked"] = bool(plan.get("options"))
     if PICKING.get("plan") != plan.get("id"):
         status = plan.get("status")
@@ -484,7 +490,18 @@ def start_picking(organizer, plan):
 
 
 def stop_picking():
-    PICKING["on"] = PICKING["run"] = False
+    PICKING["on"] = PICKING["run"] = PICKING["later"] = False
+
+
+def _window(mod, why):
+    """This one needs a window of MO2's: what its installer here answers. While those wait for
+    the end, the install is cancelled (the list goes on with the next mod, and comes back to
+    this one); else it is left to MO2, which then shows its window."""
+    if PICKING.get("later"):
+        PICKING["why"] = why
+        return mobase.InstallResult.CANCELED
+    _note(mod, "window", why=why)
+    return mobase.InstallResult.NOT_ATTEMPTED
 
 
 def _note(mod, how, why="", patches=0, unsure=(), picks=(), where="", left=(), packages=()):
@@ -598,6 +615,23 @@ def _installer_file(tree):
         else:
             break
     return None, "", False
+
+
+def _own_installer(tree):
+    """What an archive brings that MO2 has a window for, in words, or ""."""
+    for _ in range(10):
+        folder = tree.find("fomod")
+        if folder is not None and folder.isDir():
+            if folder.find("ModuleConfig.xml") is not None:
+                return "it has options to choose from"
+            if folder.find("script.cs") is not None or folder.find("script.xml") is not None:
+                return "it has an installer script"
+        if tree.find("wizard.txt") is not None:
+            return "it has a BAIN wizard"
+        if len(tree) != 1 or not tree[0].isDir():
+            break
+        tree = tree[0]
+    return ""
 
 
 def read_plan_file(downloads):
@@ -1168,7 +1202,8 @@ def is_on(mod_list, name):
 
 def run(organizer, downloads, steps, ask_continue=lambda message: True, set_order=True, finish=True,
         on_install=lambda entry: None, hide=False, replace=True, plan=None, listed=None,
-        new_plugins=lambda names: None, layout=None, after_install=lambda name: None, all_on=lambda: None):
+        new_plugins=lambda names: None, layout=None, after_install=lambda name: None, all_on=lambda: None,
+        put_off=None):
     """Install the steps, then order and enable the mods. Returns a summary dict.
     ``finish=False`` is one round of installing while the rest downloads: only the mods
     just installed are switched on, and MO2 isn't asked to refresh.
@@ -1176,7 +1211,9 @@ def run(organizer, downloads, steps, ask_continue=lambda message: True, set_orde
     the place that one has; ``plan`` is then everything being installed and ``listed`` the
     whole list, when that is more. ``new_plugins`` is told the
     plugins such an update brought along (MO2 leaves those off). ``after_install`` is told each
-    new mod that is to be switched on (None: one that stays as it was), ``all_on`` when they are."""
+    new mod that is to be switched on (None: one that stays as it was), ``all_on`` when they are.
+    ``put_off`` is told (entry, archive, why) of each that wasn't installed, and the list goes on
+    without asking; None: you're there to answer."""
     installed, skipped, missing, failed, names, replaced, earlier = [], [], [], [], [], [], []
     whole = [entry for entry, _, _ in steps] if plan is None else plan
     here = {id(entry): i for i, entry in enumerate(whole)}
@@ -1215,6 +1252,11 @@ def run(organizer, downloads, steps, ask_continue=lambda message: True, set_orde
         if there is not None:
             REPLACING["now"] = update or may_replace(there, entry, listed or whole, downloads)
             was_on, had, known = is_on(mod_list, name), plugins_of(there), mod_source(there, downloads)[1]
+        if put_off is not None and not REPLACING["now"] and name in mod_list.allMods():
+            put_off(entry, archive, "another mod has that name")    # MO2 would ask what to do about it
+            step_names.append(None)
+            continue
+        PICKING["why"] = ""
         try:
             mod = organizer.installMod(os.path.join(downloads, archive), name)
         except Exception:
@@ -1229,6 +1271,10 @@ def run(organizer, downloads, steps, ask_continue=lambda message: True, set_orde
                 stay.add(name)
                 if was_on:
                     new_plugins(sorted(plugins_of(mod) - had))
+        if mod is None and put_off is not None:
+            put_off(entry, archive, PICKING.get("why") or "it couldn't be installed")
+            step_names.append(None)
+            continue
         if mod is None:
             failed.append(archive)
             step_names.append(None)
@@ -1283,6 +1329,9 @@ NOT_FOUND = "Plugin not found: "
 #: it counts one place past the end of its list. The order comes out right all the same, but
 #: until it is saved the box is back with every refresh, and everything waits for its OK.
 NOT_RESTORED = "failed to restore load order for "
+NOT_INSTALLED = ("None of the available installer plugins were able to handle that archive",
+                 "Something went wrong while installing this mod")
+INI_TWEAKS = "This mod contains ini tweaks."
 
 
 def after_refresh(organizer, work):
@@ -1333,6 +1382,8 @@ class SkyrimDownloadedInstaller(mobase.IPluginTool):
         self._unfound = []             # plugins MO2 said it couldn't find: switched on afterwards
         self._unfound_tries = {}
         self._pressed = 0              # how often its "Plugin not found" box was closed for you
+        self._later = {}               # plan id -> {archive: (name, why)}: they need you, so they're last
+        self._asking = None            # the plan whose mods that need you have their turn
         self._reordered = 0            # ...and its "failed to restore load order" box
         self._resumed = False          # mods MO2 was closed on have been seen to
         self._misplaced = set()        # the plugins that was about, until the order is saved
@@ -1371,6 +1422,9 @@ class SkyrimDownloadedInstaller(mobase.IPluginTool):
         Its "failed to restore load order" box: OK, whenever it comes up - MO2 shows it while it
         starts as well, and there is nothing to put right (NOT_RESTORED).
         And its "Mod Exists" box, when a newer version goes over the older one: Replace.
+        While the mods that need you are put off, also what MO2 says when a mod can't be
+        installed (that one gets its turn at the end), and No to setting up a mod's INI tweaks
+        (they stay in the mod: double-click it > INI Files).
         No other box is touched."""
         if REPLACING["now"] and QApplication is not None:
             try:
@@ -1394,6 +1448,13 @@ class SkyrimDownloadedInstaller(mobase.IPluginTool):
                 self._misplaced.add(text[len(NOT_RESTORED):].strip())
                 box.accept()
                 return
+            if PICKING.get("run") and PICKING.get("later"):
+                if text.startswith(NOT_INSTALLED):
+                    box.accept()
+                    return
+                if text.startswith(INI_TWEAKS):
+                    box.button(getattr(QMessageBox, "StandardButton", QMessageBox).No).click()
+                    return
             if not (PICKING.get("run") or WAITING["pending"] or WAITING["working"]) or not text.startswith(NOT_FOUND):
                 return
             self._unfound.append(text[len(NOT_FOUND):].strip())
@@ -1465,8 +1526,11 @@ class SkyrimDownloadedInstaller(mobase.IPluginTool):
 
     def _todo(self, plan_id, steps):
         """The steps left to try: not the installs that were cancelled or failed before, and
-        not the downloads that aren't mods (a tool's .exe)."""
-        tried = self._tried.get(plan_id) or ()
+        not the downloads that aren't mods (a tool's .exe), nor the mods that need you, until
+        it's their turn."""
+        tried = set(self._tried.get(plan_id) or ())
+        if self._asking != plan_id:
+            tried |= set(self._later.get(plan_id) or ())
         return [s for s in steps if not (s[1] and (s[1].lower() in tried or not installable(s[1])))]
 
     def _skip_quick_install(self):
@@ -1483,6 +1547,13 @@ class SkyrimDownloadedInstaller(mobase.IPluginTool):
             return True
         except Exception:
             return False
+
+    def _questions_last(self):
+        try:
+            value = self._organizer.pluginSetting(self.name(), "questions_last")
+            return value is None or bool(value)
+        except Exception:
+            return True
 
     def _hide_installed(self):
         try:
@@ -1521,7 +1592,8 @@ class SkyrimDownloadedInstaller(mobase.IPluginTool):
             names = hash(frozenset(e.name for e in os.scandir(downloads)))
         except OSError:
             names = None
-        seen = (plan_id, names, frozenset(gone), len(self._tried.get(plan_id) or ()), self._while_downloading())
+        seen = (plan_id, names, frozenset(gone), len(self._tried.get(plan_id) or ()),
+                len(self._later.get(plan_id) or ()), self._while_downloading())
         self._looks += 1
         if self._looked and self._looked[0] == seen and self._looks % LOOK_AGAIN:
             return self._looked[1]
@@ -1545,10 +1617,12 @@ class SkyrimDownloadedInstaller(mobase.IPluginTool):
         except Exception:
             return None
         plan_id = plan.get("id")
+        if plan_id and self._going == plan_id:
+            return "install"        # started: also by hand, from the Tools menu
         if not plan.get("auto_install") or not plan_id or plan_id in self._broken \
                 or plan_id in done_plans(downloads):
             return None
-        if self._going == plan_id or plan.get("install_now"):
+        if plan.get("install_now"):
             return "install"        # (asked for in SkyrimDownloaded: also with automatic installing off)
         if not self._auto_enabled():
             self._say(plan, state="off")
@@ -1631,6 +1705,18 @@ class SkyrimDownloadedInstaller(mobase.IPluginTool):
             left_out = [s[1] for s in steps if s[1] and not s[2] and int(s[0].get("file_id") or 0) in bad]
             steps = [s for s in steps if s[1] not in left_out]
             self._going = None
+            later = self._later.setdefault(plan_id, {})
+            last = self._questions_last() and self._asking != plan_id      # the ones that need you, that is
+            for_later = []
+            if last and finish and later and not any(s[1] and not s[2] for s in steps):
+                last = False            # everything else is in
+                if self._their_turn(plan, later, counts):
+                    self._asking = plan_id
+                    steps = [s for s in self._todo(plan_id, make_steps(self._organizer, downloads,
+                                                                      plan.get("mods") or []))
+                             if s[1] not in left_out]
+                else:
+                    for_later = [name for name, _ in later.values()]
             if rounds and sum(1 for s in steps if s[1] and not s[2]) > ROUND:
                 if finish:
                     self._going = plan_id       # the next rounds carry on to the end
@@ -1651,14 +1737,19 @@ class SkyrimDownloadedInstaller(mobase.IPluginTool):
                     off.append(name)
                     still_off(plan, off)
 
+            def put_off(entry, archive, why):
+                later[archive.lower()] = (entry.get("name") or archive, why)
+                done[0] -= 1
+
             switched = self._skip_quick_install()
-            start_picking(self._organizer, plan)
+            start_picking(self._organizer, plan, later=last)
             try:
                 result = run(self._organizer, downloads, steps, ask_continue=self._ask, finish=finish,
                              on_install=on_install, hide=self._hide_installed(),
                              replace=self._replace_older(), plan=plan.get("mods") or [], listed=plan.get("listed"),
                              new_plugins=self._unfound.extend, layout=plan.get("layout"),
-                             after_install=after_install, all_on=lambda: still_off(plan, []))
+                             after_install=after_install, all_on=lambda: still_off(plan, []),
+                             put_off=put_off if last else None)
             finally:
                 stop_picking()
                 if switched:            # installs you start yourself in MO2 show it as before
@@ -1678,16 +1769,20 @@ class SkyrimDownloadedInstaller(mobase.IPluginTool):
             tally["organized"] += result["organized"]
             tally["order_kept"] = tally["order_kept"] or result["order_kept"]
             after = self._counts(make_steps(self._organizer, downloads, plan.get("mods") or []), gone)
+            if finish and last and later:
+                self._going, finish = plan_id, False    # their turn, when MO2 has taken in the others
             if finish or result["stopped"]:
                 mark_done(downloads, plan_id)
                 self._tally.pop(plan_id, None)
+                self._later.pop(plan_id, None)
+                self._asking = None
                 self._say(plan, state="done", **after)
                 notes = PICKING.get("notes") or [] if PICKING.get("plan") == plan_id else []
                 PICKING["notes"] = []
                 pressed, self._pressed = self._pressed, 0
                 reordered, self._reordered = self._reordered, 0
                 self._report(dict(result, installed=tally["installed"], failed=tally["failed"], pressed=pressed, reordered=reordered,
-                                  left_out=left_out, not_mods=not_mods, options=notes,
+                                  left_out=left_out, for_later=for_later, not_mods=not_mods, options=notes,
                                   replaced=tally["replaced"], earlier=tally["earlier"],
                                   organized=tally["organized"], order_kept=tally["order_kept"],
                                   doubles=self._doubles(plan.get("mods") or [], downloads),
@@ -1697,6 +1792,17 @@ class SkyrimDownloadedInstaller(mobase.IPluginTool):
                 self._say(plan, state="waiting", mode="list order", **after)
         finally:
             self._busy = False
+
+    def _their_turn(self, plan, later, counts):
+        """Everything else is installed: now the mods that need you, if you're there."""
+        self._say(plan, state="questions", left=len(later), **counts)
+        named = [f"{name} ({why})" for name, why in later.values()]
+        one = len(named) == 1
+        return self._ask(f"Everything else in your list is installed. {'1 mod needs' if one else f'{len(named)} mods need'} "
+                         "you: MO2 shows the window of " + ("it" if one else "each, one after the other") + ".\n\n"
+                         + "\n".join(named[:15]) + (f"\nand {len(named) - 15} more" if len(named) > 15 else "")
+                         + "\n\nGo through " + ("it" if one else "them") + " now? (No: left out for now. Install mods in "
+                         "SkyrimDownloaded comes back to " + ("it" if one else "them") + ".)")
 
     def _doubles(self, plan, downloads):
         """Older versions still installed as a mod of their own, next to the newer one."""
@@ -1728,6 +1834,10 @@ class SkyrimDownloadedInstaller(mobase.IPluginTool):
                          + ", ".join(result["doubles"][:10]))
         if result["failed"]:
             lines.append(f"Not installed: {', '.join(result['failed'][:10])}")
+        if result.get("for_later"):
+            lines.append(f"Left for later, they need you: {', '.join(result['for_later'][:10])}"
+                         + (f" and {len(result['for_later']) - 10} more" if len(result["for_later"]) > 10 else "")
+                         + ". Install mods in SkyrimDownloaded comes back to them.")
         if result["missing"]:
             lines.append(f"Not downloaded yet: {', '.join(str(m) for m in result['missing'][:10])}")
         if result.get("not_mods"):
@@ -1801,6 +1911,8 @@ class SkyrimDownloadedInstaller(mobase.IPluginTool):
                     mobase.PluginSetting("quick_install", "Skip MO2's Quick Install window (a name and OK) for "
                                          "mods without installer options: the name from your list is used",
                                          True),
+                    mobase.PluginSetting("questions_last", "Leave the mods that need you (an installer window, a "
+                                         "question) until everything else in your list is installed", True),
                     mobase.PluginSetting("hide_installed", "Hide a download in the Downloads tab once its mod "
                                          "is installed (the file stays; Un-Hide All brings it back)", True),
                     mobase.PluginSetting("replace_older", "Install a newer version over the older one, in its "
@@ -1858,6 +1970,7 @@ class SkyrimDownloadedInstaller(mobase.IPluginTool):
             return
         plan = read_plan_file(downloads)
         self._tried.pop(plan.get("id"), None)       # asked for by hand: try the cancelled ones again
+        self._later.pop(plan.get("id"), None)
         self._install(downloads, plan)
 
 
@@ -1901,6 +2014,14 @@ class SkyrimDownloadedOptions(getattr(mobase, "IPluginInstallerSimple", object))
 
     def isArchiveSupported(self, tree):
         try:
+            if PICKING.get("run") and PICKING.get("later") and _own_installer(tree):
+                return True         # picked here, or put off
+        except Exception:
+            pass
+        return self._mine(tree)
+
+    def _mine(self, tree):
+        try:
             if not PICKING.get("on"):
                 return False
             entry, _, wizard = _installer_file(tree)
@@ -1916,14 +2037,14 @@ class SkyrimDownloadedOptions(getattr(mobase, "IPluginInstallerSimple", object))
 
     def install(self, name, tree, version, nexus_id):
         mod = str(name)
+        if not self._mine(tree):
+            return _window(mod, _own_installer(tree))
         try:
             new, what = self._pick(tree, nexus_id)
         except Exception as error:
             if parts is not None and isinstance(error, parts.fomod.Unsure):
-                _note(mod, "window", why=str(error))
-            else:
-                _note(mod, "window", why=f"{type(error).__name__}: {error}")
-            return mobase.InstallResult.NOT_ATTEMPTED
+                return _window(mod, str(error))
+            return _window(mod, f"{type(error).__name__}: {error}")
         _note(mod, "picked", **what)
         return new
 
@@ -2089,6 +2210,8 @@ class SkyrimDownloadedDataFolder(getattr(mobase, "IPluginInstallerSimple", objec
         return None
 
     def isArchiveSupported(self, tree):
+        if PICKING.get("run") and PICKING.get("later"):
+            return True             # past MO2's Quick Install there are only windows
         try:
             return self._plan(tree) is not None
         except Exception:
@@ -2099,9 +2222,7 @@ class SkyrimDownloadedDataFolder(getattr(mobase, "IPluginInstallerSimple", objec
         try:
             new, what = self._place(tree, nexus_id)
         except Exception as error:
-            sure = isinstance(error, NotSure)
-            _note(mod, "window", why=str(error) if sure else f"{type(error).__name__}: {error}")
-            return mobase.InstallResult.NOT_ATTEMPTED
+            return _window(mod, str(error) if isinstance(error, NotSure) else f"{type(error).__name__}: {error}")
         _note(mod, **what)
         return new
 

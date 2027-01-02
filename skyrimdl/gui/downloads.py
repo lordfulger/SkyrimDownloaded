@@ -43,8 +43,8 @@ class DownloadMixin:
             elif mo2_auto:
                 how = (". The SkyrimDownloaded add-on in MO2 installs them while the rest still downloads, in "
                        "your list's order: each mod as soon as it and everything above it has arrived. It puts "
-                       "them under separators and switches them on. Mods with installer options "
-                       "show their options window as they install.")
+                       "them under separators and switches them on. Mods that need you (an installer "
+                       "window) wait until everything else is in.")
             else:
                 how = "."
             if not self._ask(
@@ -198,10 +198,10 @@ class DownloadMixin:
                        "download them first (Start downloads).")
             return
         options = self._installer_options(target)
-        windows = ("mods with installer options show their options window" if options is None else
+        windows = ("mods with installer options show their options window at the end" if options is None else
                    "installer options are chosen for you (what goes with the mods in your list and with My "
                    "setup)" + ("" if self.settings.method == "automatic" else
-                               ", and a mod's own options window appears where that isn't clear"))
+                               ", and where that isn't clear the mod's own options window comes at the end"))
         if not messagebox.askokcancel(
                 "Install mods", f"{here:,} of your list's {len(jobs):,} files are in MO2's downloads folder.\n\n"
                 "MO2 installs them now, in your list's order, puts them under separators, a few at a time. "

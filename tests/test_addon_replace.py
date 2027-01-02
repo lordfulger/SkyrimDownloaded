@@ -123,6 +123,7 @@ class ReplaceTests(unittest.TestCase):
         tool._report = self.reports.append
         tool._ask = lambda text: True
         tool._poll()
+        tool._poll()            # what needs you comes after the rest
         self.tool = tool
         return org
 

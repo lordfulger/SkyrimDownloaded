@@ -101,6 +101,68 @@ def rows(report):
     return [(p.kind, p.what, p.mod, p.do) for p in report.problems]
 
 
+class FoundOnARealSetupTests(unittest.TestCase):
+    def test_what_needs_a_waiting_plugin_waits_too(self):
+        # not "switch it off": Lingerie.esp itself only waits for Heels Sound
+        s = Setup()
+        s.mod("Lingerie", {"Lingerie.esp": ["Heels.esm"]})
+        s.mod("Shop", {"Shop.esp": ["Lingerie.esp"]})
+        s.mod("Both", {"Both.esp": ["Lingerie.esp", "Gone.esp"]})
+        report = s.check(known=[{"id": 9, "name": "Heels Sound", "files": ["Heels.esm"]}])
+        self.assertEqual([(p.kind, p.what) for p in report.problems],
+                         [("master", "Both.esp"), ("coming", "Lingerie.esp"), ("coming", "Shop.esp")])
+        self.assertEqual(report.problems[2].why, "needs Lingerie.esp, which is waiting itself")
+
+    def test_plugins_that_are_rightly_off(self):
+        s = Setup()
+        s.mod("Water", {"Water.esp": [], "Water - v1.5.97-Only Fixes.esp": [], "Water - Farming.esp": []},
+              off=("Water - v1.5.97-Only Fixes.esp", "Water - Farming.esp"))
+        s.mod("Odd", {".esp": []}, off=(".esp",))
+        self.assertEqual([p.what for p in s.check().problems], ["Water - Farming.esp"])
+        self.assertIn("Water - v1.5.97-Only Fixes.esp", [p.what for p in s.check(game=(1, 5, 97)).problems])
+
+    def test_a_copy_that_would_load_loses_to_one_that_wont(self):
+        s = Setup()
+        s.dll("Sparks NG", "spark.dll", SKSEPlugin_Version=version_data(independence=5, ex=2), SKSEPlugin_Load=b"")
+        s.dll("Sparks SE", "Spark.dll", SKSEPlugin_Query=b"", SKSEPlugin_Load=b"")
+        (s.mods / "Sparks NG" / "x").mkdir()
+        problem, = [p for p in s.check().problems if p.kind == "version"]
+        self.assertEqual((problem.mod, problem.do), ("Sparks SE", [("mod_above", "Sparks NG", "Sparks SE")]))
+        self.assertIn("Sparks NG", problem.why)
+        self.assertTrue(problem.fix)
+
+    def test_a_path_too_long_for_mo2(self):
+        s = Setup()
+        name = "True Son of Skyrim Refined - Men of Skyrim Refined - " + "Women of Skyrim Refined - " * 4 + "WACCF Patch"
+        file = "x" * 90 + ".esp"
+        s.mod(name, {file: [], "short.esp": []})
+        s.mod("Fine", {"Fine.esp": []})
+        problem, = s.check().problems
+        self.assertEqual((problem.kind, problem.what, problem.mod), ("path", file, name))
+        (what, old, new), = problem.do
+        self.assertEqual((what, old), ("mod_rename", name))
+        self.assertTrue(new.startswith("True Son") and new.endswith(" - WACCF Patch"), new)
+        self.assertLess(len(str(s.mods / new / file)), 260)
+        self.assertEqual(setupcheck.to_do([problem, problem]), [("mod_rename", name, new)])
+
+
+class ShortNameTests(unittest.TestCase):
+    def test_shorter_and_still_telling(self):
+        from skyrimdl.mo2addon import shorten
+        self.assertEqual(shorten("Lux - Main File", 100), "Lux - Main File")
+        armoury = ("Animated Armoury - New Weapons with animations SSE Version - Animated Armoury - Scripted Leveled List "
+                   "Version")
+        self.assertEqual(shorten(armoury, 100), "Animated Armoury - New Weapons with animations SSE Version - Scripted "
+                         "Leveled List Version")
+        for most in (40, 60, 80):
+            short = shorten(armoury, most)
+            self.assertLessEqual(len(short), most)
+            self.assertTrue(short.startswith("Animated Armoury"), short)
+            self.assertIn("Scripted", short)
+        self.assertLessEqual(len(shorten("x" * 300, 100)), 100)
+        self.assertEqual(shorten("Word. " * 40, 30)[-1], "d")       # Windows drops a dot at the end
+
+
 class MasterTests(unittest.TestCase):
     def test_nothing_wrong(self):
         s = Setup()

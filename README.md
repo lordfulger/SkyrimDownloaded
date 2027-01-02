@@ -384,19 +384,37 @@ Tick the ones you want, then **Start downloads** to get them. One made for anoth
 
 ## Ready to play?
 
-The **Ready to play?** button (next to *Install mods*) looks through your MO2 profile for what stops the game from starting or quietly breaks a mod. It only reads; 3,000 mods take a few seconds.
+**Check my mods ▾ → Ready to play?** (at the bottom of the window) looks through your MO2 profile for what stops the game from starting or quietly breaks a mod. It only reads; 3,000 mods take a few seconds.
 
 | What it finds | Fix |
 | --- | --- |
 | **A plugin that needs another one that isn't there.** The game closes before the main menu. | *Switch this plugin off*. When the mod it needs is in your list and not installed yet, it says so and leaves it on |
 | **A plugin that is off while its mod is on, or while another plugin needs it** | *Switch it on* (and its mod, if that is off) |
-| **An SKSE plugin built for another game version**, judged by SKSE's own rules | *Pick another file* opens *Choose options* for that mod; or open its mod page |
+| **An SKSE plugin built for another game version**, judged by SKSE's own rules | *Pick another file* opens *Choose options* for that mod; or open its mod page. When another of your mods has a copy that would load, *Let that one win* |
+| **A plugin whose path is over 259 characters**, which MO2 can't read | *Shorten the mod's name* in MO2 |
 | **SKSE or the Address Library missing** for your game version | Opens its page on Nexus |
 | **More than 254 regular plugins** | Yours to choose: light (ESL) plugins don't count |
 
-**Fix selected** and **Fix all** ask the add-on in MO2, so MO2 has to be open and not in the middle of installing; then the check runs again. Nothing is removed: every plugin and mod can be switched back in MO2. If MO2 doesn't answer within a minute, the request is taken back and nothing changes later on.
+**Fix selected** and **Fix all** ask the add-on in MO2, so MO2 has to be open and not in the middle of installing; then the check runs again. Nothing is removed: every change can be taken back in MO2. If MO2 doesn't answer within a minute, the request is taken back and nothing changes later on.
 
 Run it when your list is installed, before sorting with LOOT.
+
+## Missed connections
+
+**Check my mods ▾ → Missed connections** looks at every mod of your list that is installed in MO2, and lists what goes with it and isn't there. Run it once everything is installed.
+
+| What it finds | How it is added |
+| --- | --- |
+| **Required mods** that are neither installed nor in your list | Added to your list and looked up |
+| **Patches in a mod's own installer** for a mod you have, that weren't installed | The mod is installed again from its download, with the patch |
+| **Patch files on Nexus** for a mod you have, and optional files made for exactly your game version | Ticked; **Start downloads** gets them |
+| **Files you picked that aren't installed** | Installed, or downloaded first |
+
+**Add all** or **Add selected** does it, after saying what it will do. Patches you unticked yourself stay out. The first scan reads the installers in your downloads folder, which can take several minutes for a big list (large .7z files are slow to read); after that they are remembered. **Stop** ends it early and shows what was found so far. Only what clearly goes with a mod you have is listed, not matters of taste.
+
+## Installing one mod again
+
+Right-click a mod in the list of files and choose **Install again in MO2 (redo this mod)**. MO2 installs it from the download you already have, over itself: same name, same place, on or off as it was. Its installer options are chosen again with your list as it is now. Changes you made inside that mod's folder in MO2 are lost.
 
 ## Sorting the load order (LOOT)
 

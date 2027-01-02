@@ -460,6 +460,7 @@ class Pick:
     picked: list             # the names of the options ticked
     reason: str
     certain: bool
+    goes_with: list = field(default_factory=list)   # [(Option, the mod it is for)], of the ones ticked
 
 
 @dataclass
@@ -663,10 +664,14 @@ def choose(installer: Installer, file_state, known: Known | None = None, setup: 
             default = author_default(group.kind, kinds)
             where = f"{step.name or 'Options'} > {group.name or 'Options'}"
 
+            evidence: dict[int, str] = {}
+            who: dict[int, str] = {}
+
             def done(ticked, reason, certain=True):
                 ticked = sorted(set(ticked))
                 run.chosen[index] += [options[i] for i in ticked]
-                result.picks.append(Pick(step.name, group.name, [options[i].name for i in ticked], reason, certain))
+                result.picks.append(Pick(step.name, group.name, [options[i].name for i in ticked], reason, certain,
+                                         [(options[i], who[i]) for i in ticked if evidence.get(i) == "yes"]))
                 if not certain:
                     result.unsure.append(f"{where}: {reason}")
 
@@ -714,8 +719,6 @@ def choose(installer: Installer, file_state, known: Known | None = None, setup: 
 
             # What the list says about each: "yes" it is for a mod of the list, "no" it isn't.
             among_patches = bool(_PATCHY.search(f"{step.name} {group.name}"))
-            evidence: dict[int, str] = {}
-            who: dict[int, str] = {}
             named: dict[int, list] = {}
             for i in usable:
                 by_file, from_list = facts[i][1], facts[i][2]

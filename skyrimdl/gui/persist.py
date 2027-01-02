@@ -89,6 +89,7 @@ class PersistMixin:
             ui={"show_other": self.other_var.get(), "show_old": self.old_var.get(),
                 "patch_declined": sorted(self.__dict__.get("patch_declined", set())),
                 "choose_start": getattr(self, "choose_start", ""),
+                "redo": {str(k): v for k, v in (self.__dict__.get("redo") or {}).items()},
                 "geometry": self.root.geometry(), "maximized": self.is_maximized(), "sash": sash})
         if wait:
             self._write_session(data)
@@ -154,6 +155,7 @@ class PersistMixin:
             self.declined = restored.declined
             self.patch_declined = set(restored.ui.get("patch_declined") or [])
             self.choose_start = str(restored.ui.get("choose_start") or "")
+            self.redo = {int(k): float(v) for k, v in (restored.ui.get("redo") or {}).items()}
             ui = restored.ui
             self.other_var.set(bool(ui.get("show_other")))
             self.old_var.set(bool(ui.get("show_old")))

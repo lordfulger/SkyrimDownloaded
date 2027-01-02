@@ -408,6 +408,11 @@ def tick_patch(plan, fid) -> list[int]:
     return replaced
 
 
+def not_for_auto(opt) -> bool:
+    """A file that isn't to be picked without asking: beta, legacy, outdated, a test..."""
+    return bool(_NOT_FOR_AUTO.search(f"{opt.name} {opt.file_name}"))
+
+
 def patches_to_tick(report, skip=lambda plan, file_id: False, texture: str = "") -> list:
     """The patch files worth ticking by themselves: (plan, file_id) pairs.
 
@@ -441,7 +446,7 @@ def patches_to_tick(report, skip=lambda plan, file_id: False, texture: str = "")
         opt = plan.option(fid) if hasattr(plan, "option") else None
         if (opt is None or plan.error or plan.skipped or fid in plan.selected or skip(plan, fid)
                 or opt.category not in (MAIN, OPTIONAL, MISC) or opt.fit.hidden
-                or _NOT_FOR_AUTO.search(f"{opt.name} {opt.file_name}")):
+                or not_for_auto(opt)):
             continue
         if any(s.file_id in plan.selected
                for s in siblings(opt, plan.options) + texture_siblings(opt, plan.options)):

@@ -64,15 +64,17 @@ class ReadyMixin:
         do = setupcheck.to_do(problems)
         if not do:
             return
-        on = sum(1 for what, _ in do if what == "plugin_on")
-        off = sum(1 for what, _ in do if what == "plugin_off")
-        mods = sum(1 for what, _ in do if what == "mod_on")
-        steps = [text for n, text in ((mods, f"switch {mods} mod(s) on"), (on, f"switch {on} plugin(s) on"),
+        kinds = [step[0] for step in do]
+        on, off = kinds.count("plugin_on"), kinds.count("plugin_off")
+        mods, names = kinds.count("mod_on"), kinds.count("mod_rename")
+        above = kinds.count("mod_above")
+        steps = [text for n, text in ((above, f"move {above} mod(s) so that the right file wins"), (names, f"give {names} mod(s) a shorter name"),
+                                      (mods, f"switch {mods} mod(s) on"), (on, f"switch {on} plugin(s) on"),
                                       (off, f"switch {off} plugin(s) off")) if n]
         window = self._ready_window
         if len(do) > 1 and not messagebox.askokcancel(
-                "Ready to play?", f"In MO2: {', '.join(steps)}.\n\nNothing is removed: you can switch each of them "
-                "back in MO2's right pane.", parent=window):
+                "Ready to play?", f"In MO2: {', '.join(steps)}.\n\nNothing is removed: you can change each of them "
+                "back in MO2.", parent=window):
             return
         try:
             target = self._target()
@@ -153,7 +155,7 @@ class ReadyDialog(tk.Toplevel):
     def verdict(report) -> str:
         crash = report.count("master", "limit")
         skse = [p.what for p in report.problems if p.kind == "skse"]
-        broken = report.count("off", "version")
+        broken = report.count("off", "version", "path")
         coming = report.count("coming")
         bits = [f"{' and '.join(skse)} not there for your game version"] if skse else []
         bits += [text for n, text in (
@@ -216,7 +218,7 @@ class ReadyDialog(tk.Toplevel):
         one = picked[0] if len(picked) == 1 else None
         if one and not self._waiting:
             p = one
-            self.say(p.what + (": " if p.kind in ("skse", "limit", "version") else " ")
+            self.say(p.what + (": " if p.kind in ("skse", "limit", "version", "path") else " ")
                      + ("is off: " if p.kind == "off" else "") + p.why + ".")
         able = lambda yes: "normal" if yes and not self._waiting else "disabled"  # noqa: E731
         self.fix_btn.configure(state=able(any(p.do for p in picked)))

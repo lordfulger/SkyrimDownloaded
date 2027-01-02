@@ -123,12 +123,13 @@ class Target:
         return False
 
     def prepare(self, jobs, install: bool = False, now: bool = False, options=None, only=None,
-                layout=None):
+                layout=None, redo=None):
         """Called before downloads start (MO2 writes its install plan here). May return the
         jobs in the order the manager will install them in. ``now``: nothing is downloaded,
         the manager is to install what it has (the Install mods button). ``only``: the file
         ids to install, out of ``jobs`` (updating a few mods of a list). ``layout``: where the
-        whole list's mods go in the manager (Runner.layout)."""
+        whole list's mods go in the manager (Runner.layout). ``redo``: {file id: when it was asked} of the files to
+        install again over themselves."""
 
     def gave_up(self, job) -> None:
         """Called when a file's download failed for good (MO2's installer stops waiting for it)."""

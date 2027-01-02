@@ -45,7 +45,7 @@ class ReadyTests(unittest.TestCase):
         (self.profile / "loadorder.txt").write_text("\n".join(n.lstrip("*") for n in lines))
 
     def check(self, app, root):
-        app.ready_btn.invoke()
+        app.check_menu.invoke("Ready to play?")
         self.assertTrue(self.pump(root, lambda: getattr(app, "_ready_window", None) is not None))
         return app._ready_window
 

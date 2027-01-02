@@ -130,6 +130,18 @@ def forget_request(downloads: Path, asked: str) -> None:
         pass
 
 
+REDONE_FILE = "mo2-redone.json"
+
+
+def still_to_redo(redo: dict) -> dict:
+    """Of {file id: when it was asked to be installed again}, the ones the add-on hasn't done since."""
+    try:
+        done = json.loads(status_path().with_name(REDONE_FILE).read_text(encoding="utf-8"))
+        return {f: at for f, at in redo.items() if float(done.get(str(f)) or 0) < at}
+    except (OSError, ValueError, AttributeError, TypeError):
+        return dict(redo)
+
+
 _HEADS: dict = {}   # plan file -> ((size, changed), the plan without its mods)
 
 
@@ -307,8 +319,39 @@ def installer_options(method: str, setup, jobs, cache=None, **more):
     return {"setup": setup.to_dict(), "known": known_mods(jobs, cache, **more)}
 
 
+#: The longest name a mod is given in MO2. Windows (and MO2) can't open a file whose whole path
+#: is over 259 characters, and the mod's name is part of it.
+NAME_MOST = 100
+
+
+def shorten(name: str, most: int = NAME_MOST) -> str:
+    """A mod's name of at most ``most`` characters: what is said twice goes first, then the
+    middle. The start (the mod) and the last part (which file of it) are what tells them apart."""
+    import re
+    if len(name) <= most:
+        return name
+    parts: list = []
+    for part in name.split(" - "):
+        if part.strip().lower() not in [p.strip().lower() for p in parts]:
+            parts.append(part)
+
+    def cut(text, room):
+        if len(text) > room:
+            text = text[:room + 1]
+            text = text[:text.rfind(" ")] if " " in text[room // 2:] else text[:room]
+        return re.sub(r"[\s.,&(\[_-]+$", "", text)
+
+    whole = " - ".join(parts)
+    if len(whole) <= most:
+        return cut(whole, most)
+    last = cut(parts[-1], most - 3 - min(20, most // 2)) if len(parts) > 1 else ""
+    first = cut(" - ".join(parts[:-1]) if last else whole, most - len(last) - 3 if last else most)
+    return f"{first} - {last}" if last else first
+
+
 def write_plan(downloads: Path, jobs, auto_install: bool = False, install_now: bool = False,
-               options: dict | None = None, only=None, layout: dict | None = None) -> Path:
+               options: dict | None = None, only=None, layout: dict | None = None,
+               redo: dict | None = None) -> Path:
     """Write the install plan for these download jobs (list order). With
     ``auto_install`` the add-on installs them by itself, in list order, as they arrive.
     ``install_now`` (the Install mods button): it installs the ones that are downloaded,
@@ -316,7 +359,8 @@ def write_plan(downloads: Path, jobs, auto_install: bool = False, install_now: b
     ticks the mods' installer options itself. ``only``: the file ids to install; ``jobs`` is
     still the whole list, for the names and so that nothing else of it gets replaced.
     ``layout`` (Runner.layout): the separators and which one each of the list's mods goes under,
-    also the ones that aren't installed now."""
+    also the ones that aren't installed now. ``redo``: {file id: when it was asked} of the ones to
+    install again, over themselves, though they are installed."""
     import time
     from .downloader import safe_file_name
     per_mod: dict[int, int] = {}
@@ -327,6 +371,7 @@ def write_plan(downloads: Path, jobs, auto_install: bool = False, install_now: b
         # A mod with several files (e.g. main file + patch) becomes one MO2 mod per file,
         # so installing the second doesn't ask to merge/replace the first.
         name = job.plan.title if per_mod[id(job.plan)] == 1 else f"{job.plan.title} - {job.option.name}"
+        name = shorten(name)
         # Each gets a name of its own: MO2 installs under it without asking (two mods with one
         # name would make it ask whether to merge or replace).
         for more in (f" ({job.plan.entry.mod_id})", f" ({job.plan.entry.mod_id}-{job.option.file_id})"):
@@ -345,6 +390,8 @@ def write_plan(downloads: Path, jobs, auto_install: bool = False, install_now: b
         older = job.plan.older_files(job.option.file_id)
         if older:       # what it took the place of on Nexus: installed over that, not next to it
             mods[-1]["replaces"] = older
+        if redo and job.option.file_id in redo:
+            mods[-1]["redo"] = redo[job.option.file_id]
     path = downloads / PLAN_FILE
     downloads.mkdir(parents=True, exist_ok=True)
     plan = {"format": 1, "id": f"{time.time():.3f}", "auto_install": bool(auto_install),
@@ -455,6 +502,7 @@ LOOK_AGAIN = 15     # with nothing new in the folder, still work it all out ever
 PLAN_FILE = "SkyrimDownloaded-install.json"
 SKIP_FILE = "SkyrimDownloaded-install.skip.json"
 STILL_OFF_FILE = "mo2-still-off.json"
+REDONE_FILE = "mo2-redone.json"     # {file id: when it was asked}, next to the status file
 TODO_FILE = "SkyrimDownloaded-do.json"
 ASKED_LATELY = 3600     # seconds: a request older than this was for an MO2 that wasn't open
 TITLE = "SkyrimDownloaded"
@@ -679,7 +727,33 @@ def _own_installer(tree):
 
 def read_plan_file(downloads):
     with open(os.path.join(downloads, PLAN_FILE), encoding="utf-8") as fh:
-        return json.load(fh)
+        plan = json.load(fh)
+    again = [entry for entry in plan.get("mods") or () if entry.get("redo")]
+    done = redone(plan) if again else {}
+    for entry in again:         # done already, for this plan or the one before it
+        if float(done.get(str(entry.get("file_id"))) or 0) >= float(entry["redo"]):
+            del entry["redo"]
+    return plan
+
+
+def redone(plan, entry=None):
+    """{file id: when it was asked} of the mods installed again over themselves. ``entry``: one more."""
+    done = {}
+    path = os.path.join(os.path.dirname(plan.get("status") or ""), REDONE_FILE)
+    try:
+        with open(path, encoding="utf-8") as fh:
+            done = dict(json.load(fh))
+    except Exception:
+        pass
+    if entry is not None and plan.get("status"):
+        done[str(entry.get("file_id"))] = entry["redo"]
+        try:
+            with open(path + ".new", "w", encoding="utf-8") as fh:
+                json.dump(done, fh)
+            os.replace(path + ".new", path)
+        except OSError:
+            pass
+    return done
 
 
 def read_plan(downloads):
@@ -1128,7 +1202,7 @@ def make_steps(organizer, downloads, plan):
         archive = index.get(key) or hidden.get(key)
         if archive is None and os.path.isfile(os.path.join(downloads, entry.get("archive") or "")):
             archive = entry["archive"]
-        steps.append((entry, archive, bool(archive) and archive.lower() in installed))
+        steps.append((entry, archive, bool(archive) and archive.lower() in installed and not entry.get("redo")))
     return steps
 
 
@@ -1246,7 +1320,7 @@ def is_on(mod_list, name):
 def run(organizer, downloads, steps, ask_continue=lambda message: True, set_order=True, finish=True,
         on_install=lambda entry: None, hide=False, replace=True, plan=None, listed=None,
         new_plugins=lambda names: None, layout=None, after_install=lambda name: None, all_on=lambda: None,
-        put_off=None):
+        put_off=None, on_redone=lambda entry: None):
     """Install the steps, then order and enable the mods. Returns a summary dict.
     ``finish=False`` is one round of installing while the rest downloads: only the mods
     just installed are switched on, and MO2 isn't asked to refresh.
@@ -1287,10 +1361,13 @@ def run(organizer, downloads, steps, ask_continue=lambda message: True, set_orde
         on_install(entry)
         name = entry.get("name") or ""
         before = older.get(here.get(id(entry)), ())
+        again = by_archive.get(archive.lower()) if entry.get("redo") else None
+        if again:           # asked to install it once more: over itself, whatever it is called
+            before = [again]
         update = bool(before)
         if update:          # the one with that name if there are more, else the first
             name = name if name in before else before[0]
-        there = _get_mod(organizer, mod_list, name) if replace and name in mod_list.allMods() else None
+        there = _get_mod(organizer, mod_list, name) if (replace or again) and name in mod_list.allMods() else None
         was_on, had, known = False, set(), set()
         if there is not None:
             REPLACING["now"] = update or may_replace(there, entry, listed or whole, downloads)
@@ -1325,6 +1402,8 @@ def run(organizer, downloads, steps, ask_continue=lambda message: True, set_orde
                 stopped = True
             continue
         installed.append(archive)
+        if entry.get("redo"):
+            on_redone(entry)
         step_names.append(mod.name())
         after_install(None if mod.name() in stay else mod.name())
     names = [n for n in dict.fromkeys(step_names) if n]
@@ -1598,11 +1677,20 @@ class SkyrimDownloadedInstaller(mobase.IPluginTool):
         done, failed, switched = 0, [], []
         mod_list, plugins = self._organizer.modList(), self._organizer.pluginList()
         mods = set(mod_list.allMods())
-        for what, name in asked.get("do") or ():
+        for step in asked.get("do") or ():
+            what, name = step[0], step[1]
             try:
                 state = int(plugins.state(name)) if what.startswith("plugin") else None
                 if what == "mod_on" and name in mods:
                     mod_list.setActive(name, True)
+                elif what == "mod_above" and name in mods and step[2] in mods:
+                    place = mod_list.priority(step[2])
+                    if mod_list.priority(name) < place:
+                        mod_list.setPriority(name, place)       # the later one wins
+                elif what == "mod_rename" and name in mods and step[2] not in mods:
+                    mod_list.renameMod(mod_list.getMod(name), step[2])
+                    mods.discard(name)
+                    mods.add(step[2])
                 elif what == "plugin_on":
                     if state == int(mobase.PluginState.MISSING):
                         self._unfound.append(name)      # its mod was off: MO2 is about to find it
@@ -1864,7 +1952,8 @@ class SkyrimDownloadedInstaller(mobase.IPluginTool):
                              replace=self._replace_older(), plan=plan.get("mods") or [], listed=plan.get("listed"),
                              new_plugins=self._unfound.extend, layout=plan.get("layout"),
                              after_install=after_install, all_on=lambda: still_off(plan, []),
-                             put_off=put_off if last else None)
+                             put_off=put_off if last else None,
+                             on_redone=lambda entry: redone(plan, entry))
             finally:
                 stop_picking()
                 if switched:            # installs you start yourself in MO2 show it as before

@@ -4,6 +4,7 @@ separators, with the exact files that are installed."""
 from __future__ import annotations
 
 import os
+import sys
 import time
 from dataclasses import dataclass
 from pathlib import Path
@@ -11,6 +12,15 @@ from pathlib import Path
 from .managers.mo2 import _section, read_instance_ini
 
 SEPARATOR = "_separator"
+
+
+def deep(path, windows: bool | None = None) -> str:
+    """The path, spelled so that Windows also shows what is past its 260 characters."""
+    windows = sys.platform == "win32" if windows is None else windows
+    text = str(path)
+    if not windows or text.startswith("\\\\"):
+        return text
+    return "\\\\?\\" + text.replace("/", "\\")
 
 
 def profiles_dir(instance: Path) -> Path:

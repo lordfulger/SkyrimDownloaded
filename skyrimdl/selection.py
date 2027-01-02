@@ -144,6 +144,13 @@ def sort_options(files: list[FileOption]) -> list[FileOption]:
     return sorted(files, key=lambda f: (_ORDER.get(f.category, 9), not f.is_primary, -f.uploaded))
 
 
+#: A file under Main files that says it is only an addition to the main file.
+_ON_TOP = re.compile(
+    r"\b(?:still\s+)?(?:needs?|requires?)\s+the\s+(?:main|original)\s+(?:file|mod)\b(?!\s+of\b)|"
+    r"\b(?:install|put)\s+(?:it\s+|this\s+)?(?:over|after|on top of)\s+the\s+(?:main|original)\b|"
+    r"\b(?:only|just)\s+(?:an?\s+)?update\s+for\b", re.I)
+
+
 def annotate(files: list[FileOption], target: GameTarget | None) -> None:
     """Work out which files are for your game version.
 
@@ -154,6 +161,11 @@ def annotate(files: list[FileOption], target: GameTarget | None) -> None:
         if f.was_old:
             f.category, f.was_old = OLD, False
         f.fit = fit(f.name, f.file_name, f.description, target)
+    main = [f for f in files if f.category == MAIN]
+    on_top = [f for f in main if _ON_TOP.search(f.description)]
+    if len(on_top) < len(main):
+        for f in on_top:
+            f.category = UPDATE
     mains = [f for f in files if f.category in (MAIN, UPDATE)]
     if mains and all(f.fit.hidden for f in mains):
         names = {variant_key(f) for f in mains}
@@ -210,6 +222,16 @@ def variant_key(opt: FileOption) -> str:
             _KEYS.clear()
         key = _KEYS[opt.name] = re.sub(r"\s+", " ", text).strip()
     return key
+
+
+_BUILD_WORDS = re.compile(
+    r"\bv?\d+(?: \d+)*[a-z]?\b|\b(?:and|or|later|newer|up|above|earlier|older|for|on|only|skyrim|special|anniversary|edition|version|"
+    r"ae|se|sse|sae|ng|skse|dll|beta|main|file)\b")
+
+
+def build_key(opt: FileOption) -> str:
+    """The file's name without what tells its builds for different game versions apart."""
+    return " ".join(_BUILD_WORDS.sub(" ", variant_key(opt)).split()) or variant_key(opt)
 
 
 def variant_score(opt: FileOption, loose: bool = False) -> int:

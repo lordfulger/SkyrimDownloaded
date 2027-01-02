@@ -18,7 +18,7 @@ from .downloader import Cancelled, download, safe_file_name
 from .links import ListEntry
 from .managers import ManagerError, Target, nxm_url
 from .nexus import file_links, files_path, ModInfo, NexusClient, NexusError, Requirement, StoppedError
-from .selection import MAIN, UPDATE, FileOption, choose, human_size, sort_options, variant_key
+from .selection import MAIN, UPDATE, FileOption, choose, human_size, build_key, sort_options
 
 
 @dataclass
@@ -41,8 +41,8 @@ class ModPlan:
     newer_than: dict | None = None
 
     def older_files(self, file_id: int) -> list[int]:
-        """The files this one is installed over: its older versions, oldest links included, and for
-        an old file that is the build for your game version, the builds for other versions.
+        """The files this one is installed over: its older versions, oldest links included, and
+        the builds of it for other game versions.
         Not the ones also picked."""
         links = self.newer_than or {}
         found, todo = [], [file_id]
@@ -52,10 +52,10 @@ class ModPlan:
                 if newer == new and old != file_id and old not in found:
                     found.append(old)
                     todo.append(old)
-        mine = next((o for o in self.options if o.file_id == file_id and o.was_old), None)
+        mine = next((o for o in self.options if o.file_id == file_id and not o.fit.hidden), None)
         if mine is not None:
             found += [o.file_id for o in self.options if o.file_id != file_id and o.fit.hidden
-                      and o.category in (MAIN, UPDATE) and variant_key(o) == variant_key(mine)]
+                      and o.category in (MAIN, UPDATE) and build_key(o) == build_key(mine)]
         return sorted({old for old in found if old not in self.selected})
 
     @property
@@ -338,7 +338,8 @@ class Runner:
     def __init__(self, client: NexusClient, target: Target, *, mode: str = "handoff",
                  install: bool = True, parallel: int = 3, redownload: bool = False,
                  on_event: EventFn | None = None, cancel: threading.Event | None = None,
-                 organize: bool = False, listed: list[Job] | None = None, options=None):
+                 organize: bool = False, listed: list[Job] | None = None, options=None,
+                 redo: dict | None = None):
         if mode not in ("handoff", "direct"):
             raise ValueError("mode must be 'handoff' or 'direct'")
         self.client = client
@@ -359,6 +360,8 @@ class Runner:
         #: Asked with the list's jobs before the manager is prepared: what the install plan
         #: says about installer options (mo2addon.installer_options), or None.
         self.options = options
+        #: {file id: when it was asked}: to be installed again over themselves (MO2).
+        self.redo = redo
 
     def _options(self, jobs):
         if self.options is None:
@@ -424,10 +427,14 @@ class Runner:
                 job.separator = where.get((job.plan.entry.mod_id, job.option.file_id), job.plan.entry.section or "")
         return layout
 
-    def install_only(self, jobs: list[Job]) -> None:
+    def _again(self) -> dict:
+        return {"redo": self.redo} if self.redo else {}
+
+    def install_only(self, jobs: list[Job], only=None) -> None:
         """Nothing is downloaded: the manager is told to install the list's files it already
         has, in the list's order. One that isn't the size Nexus gives for it is left out."""
-        self.target.prepare(jobs, install=True, now=True, options=self._options(jobs), layout=self._layout(jobs))
+        self.target.prepare(jobs, install=True, now=True, options=self._options(jobs), only=only,
+                            layout=self._layout(jobs), **self._again())
         for job in jobs:
             if self.target.wrong_size(job.option):
                 job.damaged = True
@@ -441,7 +448,7 @@ class Runner:
         order = None
         try:
             order = self.target.prepare(whole, install=self.install, options=self._options(whole), only=only,
-                                        layout=self._layout(whole))
+                                        layout=self._layout(whole), **self._again())
         except Exception:
             logging.getLogger("skyrimdl").exception("preparing the mod manager")
         if order:

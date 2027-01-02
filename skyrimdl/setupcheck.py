@@ -20,8 +20,9 @@ import struct
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from .gameversion import mo2_game_path, version_text
-from .mo2import import SEPARATOR, current_profile, profiles_dir, read_modlist
+from .gameversion import GameTarget, fit, mo2_game_path, version_text
+from .mo2addon import NAME_MOST, shorten
+from .mo2import import SEPARATOR, current_profile, deep, profiles_dir, read_modlist
 from .plugincount import LIGHT_FLAG, REGULAR_LIMIT, profile_plugins
 
 _EXTS = (".esp", ".esm", ".esl")
@@ -29,11 +30,13 @@ _EXTS = (".esp", ".esm", ".esl")
 KINDS = {
     "skse": ("SKSE files missing", "your SKSE mods need these"),
     "limit": ("Too many plugins", "more than the game can load"),
+    "path": ("Path too long", "MO2 can't read these where they are"),
     "master": ("Needs a missing plugin", "the game closes before the main menu"),
     "off": ("Switched off", "installed, but the game doesn't load it"),
     "version": ("Wrong game version", "SKSE won't load these"),
     "coming": ("Waiting for a mod", "what it needs is in your list, and not installed yet"),
 }
+TOO_LONG = 260      # characters in a path, with the one Windows keeps for itself
 SKSE_PAGE = "https://www.nexusmods.com/skyrimspecialedition/mods/30379"
 ADDRESS_LIBRARY_PAGE = "https://www.nexusmods.com/skyrimspecialedition/mods/32444"
 
@@ -73,7 +76,7 @@ def to_do(problems) -> list:
 def read_plugin(path: Path):
     """(flags, [the plugins it needs]) from a plugin's header, or None if it can't be read."""
     try:
-        with open(path, "rb") as fh:
+        with open(deep(path), "rb") as fh:
             head = fh.read(24)
             if len(head) < 24 or head[:4] != b"TES4":
                 return None
@@ -105,7 +108,7 @@ class Dll:
 def read_dll(path: Path) -> Dll | None:
     """A DLL's exports, from its headers and export table alone. None: not a DLL, or damaged."""
     try:
-        with open(path, "rb") as fh:
+        with open(deep(path), "rb") as fh:
             def at(offset, size):
                 fh.seek(offset)
                 data = fh.read(size)
@@ -202,7 +205,7 @@ def wont_load(dll: Dll, game) -> str:
 
 def _entries(folder: Path) -> list:
     try:
-        return os.listdir(folder)
+        return os.listdir(deep(folder))
     except OSError:
         return []
 
@@ -250,6 +253,7 @@ def check(instance: Path, mods_dir: Path, game=None, known=(), on_progress=None)
     sources = [(Path(game_dir) / "Data", "")] if game_dir else []
     sources += [(mods_dir / mod, mod) for mod, on in mods if on] + [(instance / "overwrite", "Overwrite")]
     files, dlls, libraries, skse, root = {}, {}, set(), [], []
+    copies: dict = {}           # DLL -> every copy of it, the one that wins last
     for folder, mod in sources:
         for entry in _entries(folder):
             low = entry.lower()
@@ -263,6 +267,7 @@ def check(instance: Path, mods_dir: Path, game=None, known=(), on_progress=None)
         place = next((e for e in _entries(folder) if e.lower() == "plugins"), None)
         for entry in _entries(folder / place) if place else ():
             if entry.lower().endswith(".dll"):
+                copies.setdefault(entry.lower(), []).append((folder / place / entry, mod))
                 dlls[entry.lower()] = (folder / place / entry, mod, entry)
             elif entry.lower().endswith(".bin"):
                 libraries.add(entry.lower())
@@ -327,12 +332,23 @@ def check(instance: Path, mods_dir: Path, game=None, known=(), on_progress=None)
 
     if missing and brings:
         installed = {ids.of(mod) for mod, _ in mods}
+    def waits(low, seen=()) -> bool:
+        """Everything that keeps this plugin from working is in the list, still to be installed."""
+        if low in files or low in switched_off:
+            head = header(low)
+            return low in seen or all(waits(m.lower(), (*seen, low)) for m in (head[1] if head else ())
+                                      if not can_work(m.lower()))
+        mod_id, title = brings.get(low, (0, ""))
+        return bool(title) and mod_id not in installed
+
     for low, lacks in missing:
         _, mod, plugin = files[low]
         reasons, coming = [], True
         for need in lacks:
             mod_id, title = brings.get(need.lower(), (0, ""))
-            if need.lower() in files or need.lower() in switched_off:
+            if (need.lower() in files or need.lower() in switched_off) and waits(need.lower()):
+                reasons.append(f"{need}, which is waiting itself")
+            elif need.lower() in files or need.lower() in switched_off:
                 coming = False
                 reasons.append(f"{need}, which can't work itself")
             elif title and mod_id not in installed:
@@ -348,7 +364,13 @@ def check(instance: Path, mods_dir: Path, game=None, known=(), on_progress=None)
             + (f"; and {len(reasons) - 3} more" if len(reasons) > 3 else ""),
             [] if coming else [("plugin_off", plugin)], "" if coming else "Switch this plugin off", ids.of(mod) if mod else 0))
 
-    for low in [n for n in files if files[n][1] and not is_on(n) and n not in wanted and can_work(n)] + list(wanted):
+    def rightly_off(low) -> bool:
+        """For another game version by its name, or a plugin without one (".esp")."""
+        stem = files[low][2].rpartition(".")[0]
+        return not stem.strip() or bool(game) and fit(stem, "", "", GameTarget(tuple(game))).hidden
+
+    for low in [n for n in files if files[n][1] and not is_on(n) and n not in wanted and can_work(n)
+                and not rightly_off(n)] + list(wanted):
         path, mod, plugin = files.get(low) or switched_off[low]
         do = ([] if low in files else [("mod_on", mod)]) + [("plugin_on", plugin)]
         needers = [files[n][2] for n in wanted.get(low, ())]
@@ -356,6 +378,22 @@ def check(instance: Path, mods_dir: Path, game=None, known=(), on_progress=None)
                "its mod is on, so it was probably meant to be on")
         report.problems.append(Problem("off", plugin, mod or "the game", why, do,
                                        "Switch the mod on" if len(do) > 1 else "Switch it on", ids.of(mod) if mod else 0))
+
+    # Windows and MO2 open nothing past 259 characters
+    named = {mod.lower() for mod, _ in mods}
+    longest: dict = {}
+    for path, mod, plugin in files.values():
+        longest[mod] = max(longest.get(mod, 0), len(plugin))
+    for low in sorted(files, key=lambda n: files[n][2].lower()):
+        path, mod, plugin = files[low]
+        if len(str(path)) < TOO_LONG or not mod or mod == "Overwrite":
+            continue
+        new = shorten(mod, min(NAME_MOST, TOO_LONG - 1 - len(str(mods_dir)) - 2 - longest[mod]))
+        do = [("mod_rename", mod, new)] if 10 < len(new) < len(mod) and new.lower() not in named else []
+        report.problems.append(Problem(
+            "path", plugin, mod, f"its path is {len(str(path))} characters long, and MO2 can't read past {TOO_LONG - 1}"
+            + (f": a shorter name for the mod helps (\u201c{new}\u201d)" if do else ": give its mod a shorter name in MO2"),
+            do, "Shorten the mod's name" if do else "", ids.of(mod)))
 
     if report.regular > REGULAR_LIMIT:
         report.problems.append(Problem(
@@ -375,8 +413,12 @@ def check(instance: Path, mods_dir: Path, game=None, known=(), on_progress=None)
             why = wont_load(dll, tuple(game))
             if why:
                 mod_id = ids.of(mod) if mod else 0
-                report.problems.append(Problem("version", entry, mod or "the game",
-                                               f"{why}, and your game is {version_text(game)}", mod_id=mod_id))
+                good = next((m for other, m in reversed(copies[entry.lower()][:-1]) if m and mod not in ("", "Overwrite")
+                             and (d := read_dll(other)) is not None and not wont_load(d, tuple(game))), None)
+                report.problems.append(Problem(
+                    "version", entry, mod or "the game", f"{why}, and your game is {version_text(game)}" + (
+                        f". The one in {good} would load, but this one is used instead" if good else ""),
+                    [("mod_above", good, mod)] if good else [], f"Let {good} win" if good else "", mod_id))
             elif dll.version and struct.unpack_from("<I", dll.version, 776)[0] & _ADDRESS_LIBRARY:
                 by_address.append(entry)
         numbers = "{}_{}_{}".format(*game)

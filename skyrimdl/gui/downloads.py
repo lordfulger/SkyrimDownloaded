@@ -108,7 +108,7 @@ class DownloadMixin:
                       on_event=lambda job: self.events.put(("job", job)), cancel=self.cancel,
                       organize=target.name == "Mod Organizer 2" and self.separators_var.get(),
                       listed=jobs_for(self.plans),
-                      options=self._installer_options(target))
+                      options=self._installer_options(target), redo=self._redo_now())
 
     def _installer_options(self, target):
         """For a run: what its install plan tells MO2's add-on about the mods' installer
@@ -210,7 +210,7 @@ class DownloadMixin:
                 "press OK. How far it is shows above the progress bar.", parent=self._parent()):
             return
         runner = Runner(self.client, target, mode="handoff", install=True,
-                        organize=self.separators_var.get(), options=options)
+                        organize=self.separators_var.get(), options=options, redo=self._redo_now())
 
         def work():
             self._sweep(target)

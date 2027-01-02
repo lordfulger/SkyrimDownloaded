@@ -64,6 +64,28 @@ class AskTests(unittest.TestCase):
         self.assertEqual(mo2addon.addon_did(asked), {"done": 3, "failed": []})
         self.assertFalse((self.downloads / mo2addon.TODO_FILE).exists())
 
+    def test_puts_a_mod_above_another(self):
+        asked = self.ask(("mod_above", "Base", "Other"), ("mod_above", "Base", "Gone"))
+        self.p._poll()
+        self.assertEqual(self.org.list.order, ["Other", "Base"])        # the later one wins
+        self.assertEqual(mo2addon.addon_did(asked), {"done": 1, "failed": ["Base"]})
+        self.ask(("mod_above", "Base", "Other"))                        # it is already
+        self.p._poll()
+        self.assertEqual(self.org.list.order, ["Other", "Base"])
+
+    def test_gives_a_mod_a_shorter_name(self):
+        mods = self.org.list.mods
+
+        def rename(mod, name):
+            mods[name] = mods.pop(mod.name())
+            mod._name = name
+            return mod
+        self.org.list.renameMod = rename
+        asked = self.ask(("mod_rename", "Base", "B"), ("mod_rename", "Gone", "G"), ("mod_rename", "B", "Other"))
+        self.p._poll()
+        self.assertEqual(sorted(mods), ["B", "Other"])              # never over another one
+        self.assertEqual(mo2addon.addon_did(asked), {"done": 1, "failed": ["Gone", "B"]})
+
     def test_once(self):
         self.ask(("plugin_off", "B.esp"))
         with mock.patch.object(self.plugin.os, "remove", side_effect=OSError):

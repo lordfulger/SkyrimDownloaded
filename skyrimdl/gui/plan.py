@@ -668,6 +668,8 @@ class PlanMixin:
         if plan.check and not plan.error:
             menu.add_command(label="Looks right (keep this pick)", command=lambda: self.looks_right(plan))
         menu.add_command(label="Open mod page", command=lambda: webbrowser.open(plan.entry.page_url))
+        if self.manager_var.get() == "mo2" and plan.selected and not plan.error:
+            menu.add_command(label="Install again in MO2 (redo this mod)\u2026", command=lambda: self.redo_mod(plan))
         try:
             menu.tk_popup(event.x_root, event.y_root)
         finally:

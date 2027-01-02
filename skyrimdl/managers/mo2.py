@@ -266,14 +266,14 @@ class MO2Target(Target):
         return self.downloads_dir() / name if name else None
 
     def prepare(self, jobs, install: bool = False, now: bool = False, options=None, only=None,
-                layout=None):
+                layout=None, redo=None):
         """Leave an install plan for the SkyrimDownloaded add-on in MO2 (list order).
         With ``install`` the add-on installs them by itself, in that order, as they arrive.
         Returns the jobs in the plan's order."""
         from ..mo2addon import write_plan
         try:
             write_plan(self.downloads_dir(), [j for j in jobs], auto_install=install, install_now=now,
-                       options=options, only=only, layout=layout)
+                       options=options, only=only, layout=layout, redo=redo)
         except (OSError, ManagerError):
             if now:
                 raise       # the whole point of the call

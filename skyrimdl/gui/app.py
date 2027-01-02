@@ -14,10 +14,11 @@ from .discover_panel import DiscoverMixin
 from .run_all import RunMixin
 from .updating import UpdatingMixin
 from .ready import ReadyMixin
+from .connect import ConnectMixin
 
 
 class App(UpdatingMixin, AccountMixin, ManagerMixin, PersistMixin, ListMixin, PlanMixin, ToolsMixin, DownloadMixin,
-          DiscoverMixin, RunMixin, ReadyMixin):
+          DiscoverMixin, RunMixin, ReadyMixin, ConnectMixin):
     def __init__(self, root: tk.Tk, settings: Settings):
         self.root = root
         self.settings = settings
@@ -418,8 +419,12 @@ class App(UpdatingMixin, AccountMixin, ManagerMixin, PersistMixin, ListMixin, Pl
         self.updates_go_btn = ttk.Button(go, text="Update mods", command=self.update_mods)
         self.updates_go_btn.pack(side="right", padx=(0, 8))
         ttk.Button(go, text="Sort with LOOT", command=self.run_loot).pack(side="right", padx=(0, 8))
-        self.ready_btn = ttk.Button(go, text="Ready to play?", command=self.check_setup)
-        self.ready_btn.pack(side="right", padx=(0, 8))
+        check_btn = ttk.Menubutton(go, text="Check my mods \u25be")     # what is installed in MO2
+        self.check_menu = tk.Menu(check_btn, tearoff=False)
+        self.check_menu.add_command(label="Ready to play?", command=self.check_setup)
+        self.check_menu.add_command(label="Missed connections", command=self.scan_connections)
+        check_btn.configure(menu=self.check_menu)
+        check_btn.pack(side="right", padx=(0, 8))
         self.update_btn = ttk.Button(go, text="", style="Accent.TButton")  # shown when there's a new version
         self.progress.pack(side="left")     # after the buttons: in a small window it shrinks, not they
         self.status_var = tk.StringVar(value="Ready")
@@ -919,6 +924,7 @@ class App(UpdatingMixin, AccountMixin, ManagerMixin, PersistMixin, ListMixin, Pl
             handler = {
                 "clipboard-login": self._clipboard_login_done, "login-ok": self._login_ok,
                 "listcheck": self._listcheck_done, "setup-checked": self._setup_checked,
+                "connections": self._connections_done,
                 "discover-browse": self._browse_done, "discover-suggest": self._suggest_done,
                 "discover-goes": self._goes_done, "mod-updates": self._daily_done,
                 "login-retry": self._login_retry, "updates": self._updates_done,

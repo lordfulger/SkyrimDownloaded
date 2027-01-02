@@ -170,16 +170,17 @@ def mend(plans, target: GameTarget | None = None) -> list:
     that are the wrong way round on Nexus), or that are built for another game version while the
     build for yours is known by now. Returns the mods whose pick changed."""
     from .engine import has_list_rule, rechoose
+    from .selection import choose
     out = []
     for p in plans:
         if p.error or p.skipped or p.chosen_by_user or has_list_rule(p.entry):
             continue
         by_id = {o.file_id: o for o in p.options}
         lost = lambda: [f for f in p.selected if f in by_id and by_id[f].category not in CURRENT]  # noqa: E731
-        if any(by_id[f].fit.hidden for f in p.selected if f in by_id) and any(o.was_old for o in p.options):
-            before = list(p.selected)
-            rechoose(p, None, target)
-            if p.selected != before:
+        if any(by_id[f].fit.hidden for f in p.selected if f in by_id):
+            now = choose(p.entry, p.options, None, target)
+            if now.selected and not now.needs_choice and not any(by_id[f].fit.hidden for f in now.selected):
+                rechoose(p, None, target)
                 out.append(p)
             continue
         bad = lost()

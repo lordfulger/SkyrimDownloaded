@@ -46,11 +46,14 @@ def read_modlist(profile: Path) -> list[tuple[str, bool]]:
     """(mod name, switched on) from top to bottom of MO2's left pane. modlist.txt is stored
     the other way round (highest priority first); game/DLC entries (*) are left out."""
     try:
-        lines = (profile / "modlist.txt").read_text(encoding="utf-8-sig", errors="replace").splitlines()
+        return read_modlist_text((profile / "modlist.txt").read_text(encoding="utf-8-sig", errors="replace"))
     except OSError:
         return []
+
+
+def read_modlist_text(text: str) -> list[tuple[str, bool]]:
     out = []
-    for line in lines:
+    for line in text.splitlines():
         line = line.strip()
         if not line or line.startswith("#") or line[0] not in "+-":
             continue

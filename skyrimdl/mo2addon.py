@@ -96,7 +96,8 @@ DID_FILE = "mo2-did.json"
 
 def ask_addon(downloads: Path, do) -> str:
     """Ask the add-on in the open MO2 to do these: [(what, name)] with what "plugin_on",
-    "plugin_off" or "mod_on". Returns what to ask addon_did about."""
+    "plugin_off", "mod_on", "mod_above" (the other mod), "mod_rename" (the new name) or "restore"
+    (a profile; the restore point's file). Returns what to ask addon_did about."""
     import time
     asked = f"{time.time():.3f}"
     path = status_path().with_name(DID_FILE)
@@ -308,15 +309,17 @@ def known_mods(jobs, cache=None, fetch=None, on_progress=None, cancel=None, budg
     return out
 
 
-def installer_options(method: str, setup, jobs, cache=None, **more):
+def installer_options(method: str, setup, jobs, cache=None, answers=None, **more):
     """What the plan tells the add-on about installer (FOMOD) options, for a method of
     working: the original way, nothing - MO2 shows each mod's window; assisted, it picks
-    and shows the window where it isn't sure; automatic, it picks everything."""
+    and shows the window where it isn't sure; automatic, it picks everything.
+    ``answers``: the choices you made yourself (review.Answers.all())."""
     if method == "manual" or setup is None:
         return None
     from dataclasses import replace
     setup = replace(setup, when_unsure="default" if method == "automatic" else "ask")
-    return {"setup": setup.to_dict(), "known": known_mods(jobs, cache, **more)}
+    return {"setup": setup.to_dict(), "known": known_mods(jobs, cache, **more),
+            "answers": answers or {}}
 
 
 #: The longest name a mod is given in MO2. Windows (and MO2) can't open a file whose whole path
@@ -402,7 +405,8 @@ def write_plan(downloads: Path, jobs, auto_install: bool = False, install_now: b
     if layout:
         plan["layout"] = layout
     if options:
-        plan.update(options=True, setup=options.get("setup") or {}, known=options.get("known") or [])
+        plan.update(options=True, setup=options.get("setup") or {}, known=options.get("known") or [],
+                    answers=options.get("answers") or {})
     try:
         status_path().parent.mkdir(parents=True, exist_ok=True)
     except OSError:
@@ -577,6 +581,7 @@ def start_picking(organizer, plan, later=False):
     if PICKING.get("known") is None:
         PICKING.update(known=parts.fomod.Known(plan.get("known") or []),
                        setup=parts.setup.Setup.from_dict(plan.get("setup") or {}))
+    PICKING["answers"] = plan.get("answers") or {}
     PICKING["on"] = True
 
 
@@ -1687,6 +1692,8 @@ class SkyrimDownloadedInstaller(mobase.IPluginTool):
                     place = mod_list.priority(step[2])
                     if mod_list.priority(name) < place:
                         mod_list.setPriority(name, place)       # the later one wins
+                elif what == "restore" and name == self._organizer.profileName():
+                    self._restore(step[2])
                 elif what == "mod_rename" and name in mods and step[2] not in mods:
                     mod_list.renameMod(mod_list.getMod(name), step[2])
                     mods.discard(name)
@@ -1714,6 +1721,28 @@ class SkyrimDownloadedInstaller(mobase.IPluginTool):
                 os.replace(answer + ".new", answer)
             except OSError:
                 pass
+
+    def _restore(self, point):
+        """Put a restore point's lists (a .zip of the profile's own files) back, and have MO2
+        read them instead of saving its own."""
+        import zipfile
+        profile = self._organizer.profilePath()
+        with zipfile.ZipFile(point) as z:
+            files = {name: z.read(name) for name in z.namelist() if name.endswith(".txt") and "/" not in name}
+
+        def write(only=None):
+            for name, data in files.items():
+                if only is None or name in only:
+                    path = os.path.join(profile, name)
+                    with open(path + ".new", "wb") as fh:
+                        fh.write(data)
+                    os.replace(path + ".new", path)
+
+        write()
+        self._organizer.refresh(False)
+        # MO2 reads the plugins once it has gone through the mods, which takes a while: in case
+        # it wrote its own list in the meantime, once more just before that.
+        self._organizer.onNextRefresh(lambda: write(("plugins.txt", "loadorder.txt", "lockedorder.txt")), False)
 
     def _while_downloading(self):
         try:
@@ -2325,7 +2354,8 @@ class SkyrimDownloadedOptions(getattr(mobase, "IPluginInstallerSimple", object))
         tree.walk(see, "/")
         for something in (False, True):     # nothing of it? Then its first choice, rather than that
             result = fomod.choose(installer, self._file_state, PICKING["known"], setup, own_id=own,
-                                  versions=self._versions(), something=something)
+                                  versions=self._versions(), something=something,
+                                  answers=(PICKING.get("answers") or {}).get(str(own)))
             if result.unsure and setup.when_unsure == "ask":
                 raise fomod.Unsure("not sure about " + result.unsure[0])
             placed, missing = fomod.lay_out(result.files, paths, base, folders)

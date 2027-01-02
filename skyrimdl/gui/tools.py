@@ -290,6 +290,7 @@ class ToolsMixin:
             return
         try:
             import subprocess
+            self.keep_point("Before LOOT")
             subprocess.Popen(args, close_fds=True, env=appupdate.clean_env())
         except OSError as err:
             messagebox.showerror("LOOT", f"Couldn't start LOOT: {err}", parent=self._parent())

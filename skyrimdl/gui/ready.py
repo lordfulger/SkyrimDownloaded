@@ -81,6 +81,7 @@ class ReadyMixin:
             if not self._mo2_addon_ready(target):
                 return
             downloads = target.downloads_dir()
+            self.keep_point("Before Ready to play? fixes")
             asked = mo2addon.ask_addon(downloads, do)
         except (OSError, ManagerError) as err:
             messagebox.showerror("Ready to play?", str(err), parent=window)

@@ -307,6 +307,13 @@ class OptionsTests(unittest.TestCase):
         sure = xml(steps(step("S", group("Patches", "SelectAny", option("Immersive Armors", folder("Core"))))))
         self.assertIsInstance(self.install(data=sure), Tree)
 
+    def test_your_earlier_answer_is_used(self):
+        answers = {"7": {"Patches > Look": {"picked": ["Blue"], "of": ["Red", "Blue"]}}}
+        picking = self.picking(setup={"when_unsure": "ask"}, answers=answers)
+        self.assertEqual(self.install(nexus_id=7).laid()["textures/c.dds"], "Blue/c.dds")
+        self.assertEqual(picking["notes"][-1]["unsure"], [])
+        self.assertEqual(self.install(nexus_id=8), self.mobase.InstallResult.NOT_ATTEMPTED)     # another mod
+
     def test_switched_off_in_mo2_or_not_asked_for(self):
         self.organizer.settings["pick_options"] = False
         self.picking()

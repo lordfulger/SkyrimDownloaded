@@ -171,6 +171,7 @@ class ConnectMixin:
         status = mo2addon.read_status(plan) if plan else None
         going = status is not None and status.get("state") not in ("done", "off", "stopped")
         only = None if going else set(redo) | set(others)
+        self.keep_point("Before installing again" if again else "Before installing")
         runner = Runner(self.client, target, mode="handoff", install=True, organize=self.separators_var.get(),
                         options=self._installer_options(target), redo=redo)
 

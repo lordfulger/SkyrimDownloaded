@@ -40,6 +40,8 @@ class Option:
     flags: list = field(default_factory=list)       # (name, value) set when it is ticked
     kind: str = "Optional"
     patterns: list = field(default_factory=list)    # (condition, kind): the first that holds
+    about: str = ""
+    image: str = ""          # its path, from the folder that holds "fomod"
 
 
 @dataclass
@@ -176,7 +178,11 @@ class _Reader:
         option = Option(el.get("name", ""))
         for child in el:
             tag = _tag(child)
-            if tag == "files":
+            if tag == "description":
+                option.about = (child.text or "").strip()
+            elif tag == "image":
+                option.image = (child.get("path") or "").strip()
+            elif tag == "files":
                 option.files = sorted(self.files(child), key=lambda f: (f.priority, f.seq))
             elif tag == "conditionFlags":
                 option.flags = [(f.get("name", ""), (f.text or "").strip()) for f in child if _tag(f) == "flag"]
@@ -461,6 +467,11 @@ class Pick:
     reason: str
     certain: bool
     goes_with: list = field(default_factory=list)   # [(Option, the mod it is for)], of the ones ticked
+    where: str = ""          # what an answer of yours goes by: "step > group"
+    kind: str = ""           # the group's
+    options: list = field(default_factory=list)     # all of them: Option
+    able: list = field(default_factory=list)        # the places in it that can be ticked with these mods
+    at: list = field(default_factory=list)          # ...and that are
 
 
 @dataclass
@@ -469,6 +480,23 @@ class Result:
     picks: list
     unsure: list             # what was left at the author's default without knowing better
     patches: int             # options ticked because the list has the mod they are for
+
+
+YOURS = "your own choice"
+
+
+def _your_answer(answer, names: list, kind: str, usable: list) -> set | None:
+    """The places of the options you chose yourself, when that still is an answer to this."""
+    if not isinstance(answer, dict):
+        return None
+    picked = list(answer.get("picked") or [])
+    at = {i for i in usable if names[i] in picked}
+    if len(at) != len(picked) or (not picked and sorted(answer.get("of") or []) != sorted(names)):
+        return None         # an option that is gone, or "none of them" about other options
+    if (kind in ("SelectExactlyOne", "SelectAtLeastOne") and not at) or \
+            (kind in ("SelectExactlyOne", "SelectAtMostOne") and len(at) > 1):
+        return None
+    return at
 
 
 _SIZE = re.compile(r"(?<![A-Za-z0-9])(?:([1248])\s?k|(1024|2048|4096|8192))(?![A-Za-z0-9])", re.I)
@@ -636,12 +664,13 @@ def _join(names: list[str]) -> str:
 
 
 def choose(installer: Installer, file_state, known: Known | None = None, setup: Setup | None = None,
-           own_id=0, versions: dict | None = None, something: bool = False) -> Result:
+           own_id=0, versions: dict | None = None, something: bool = False, answers: dict | None = None) -> Result:
     """Tick the installer's options. ``file_state(name)`` is MO2's answer for a plugin:
     "Active", "Inactive" or "Missing". ``known``: the mods of the list. ``own_id``: the Nexus
     id of the mod being installed, whose own name is no reason to tick anything.
     ``something``: the first time round nothing at all was installed, and the player did pick
-    this file - so the first "one of these, or none" that could go either way isn't left empty."""
+    this file - so the first "one of these, or none" that could go either way isn't left empty.
+    ``answers``: what you chose yourself: {"step > group": {"picked": [names], "of": [all names]}}."""
     setup = setup or Setup()
     if known is None or not setup.tick_patches:
         known = Known()
@@ -649,6 +678,7 @@ def choose(installer: Installer, file_state, known: Known | None = None, setup: 
     if installer.needs is not None and not run.test(installer.needs, 0):
         raise Unsure("it says it isn't for this game or setup")
     result = Result([], [], [], 0)
+    asked: dict[str, int] = {}
 
     for index, step in enumerate(installer.steps):
         run.visible.append(step.visible is None or run.test(step.visible, index))
@@ -663,6 +693,9 @@ def choose(installer: Installer, file_state, known: Known | None = None, setup: 
             kinds = [fact[0] for fact in facts]
             default = author_default(group.kind, kinds)
             where = f"{step.name or 'Options'} > {group.name or 'Options'}"
+            asked[where] = asked.get(where, 0) + 1
+            if asked[where] > 1:
+                where += f" ({asked[where]})"
 
             evidence: dict[int, str] = {}
             who: dict[int, str] = {}
@@ -671,7 +704,9 @@ def choose(installer: Installer, file_state, known: Known | None = None, setup: 
                 ticked = sorted(set(ticked))
                 run.chosen[index] += [options[i] for i in ticked]
                 result.picks.append(Pick(step.name, group.name, [options[i].name for i in ticked], reason, certain,
-                                         [(options[i], who[i]) for i in ticked if evidence.get(i) == "yes"]))
+                                         [(options[i], who[i]) for i in ticked if evidence.get(i) == "yes"],
+                                         where, group.kind, options,
+                                         [i for i, kind in enumerate(kinds) if kind != "NotUsable"], ticked))
                 if not certain:
                     result.unsure.append(f"{where}: {reason}")
 
@@ -688,6 +723,11 @@ def choose(installer: Installer, file_state, known: Known | None = None, setup: 
                 continue
             if one_only and required:
                 done(default, "the installer leaves no choice")
+                continue
+
+            yours = _your_answer((answers or {}).get(where), [o.name for o in options], group.kind, usable)
+            if yours is not None:
+                done(yours | set(required), YOURS)
                 continue
 
             # An option named for a game version goes by your game, whatever else it names.

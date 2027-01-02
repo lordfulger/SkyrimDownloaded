@@ -94,6 +94,8 @@ class DownloadMixin:
         self._run_as = None
         runner = self._runner(target, self.install_var.get())
         jobs = self.jobs
+        if runner.install:
+            self.keep_point("Before downloading and installing")
 
         def work():
             runner.run(jobs)
@@ -133,7 +135,8 @@ class DownloadMixin:
             except Exception:
                 downloads = None
             return mo2addon.installer_options(method, setup, list(listed) + list(jobs), nexuscache.shared(),
-                                              on_progress=progress, cancel=self.cancel, downloads=downloads)
+                                              on_progress=progress, cancel=self.cancel, downloads=downloads,
+                                              answers=review.Answers().all())
         return options
 
     def _installed_in_mo2(self, target) -> dict:
@@ -211,6 +214,8 @@ class DownloadMixin:
             return
         runner = Runner(self.client, target, mode="handoff", install=True,
                         organize=self.separators_var.get(), options=options, redo=self._redo_now())
+
+        self.keep_point("Before installing")
 
         def work():
             self._sweep(target)

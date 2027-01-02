@@ -15,10 +15,13 @@ from .run_all import RunMixin
 from .updating import UpdatingMixin
 from .ready import ReadyMixin
 from .connect import ConnectMixin
+from .restore import RestoreMixin
+from .unsure import UnsureMixin
 
 
 class App(UpdatingMixin, AccountMixin, ManagerMixin, PersistMixin, ListMixin, PlanMixin, ToolsMixin, DownloadMixin,
-          DiscoverMixin, RunMixin, ReadyMixin, ConnectMixin):
+          DiscoverMixin, RunMixin, ReadyMixin, ConnectMixin, RestoreMixin,
+          UnsureMixin):
     def __init__(self, root: tk.Tk, settings: Settings):
         self.root = root
         self.settings = settings
@@ -423,6 +426,9 @@ class App(UpdatingMixin, AccountMixin, ManagerMixin, PersistMixin, ListMixin, Pl
         self.check_menu = tk.Menu(check_btn, tearoff=False)
         self.check_menu.add_command(label="Ready to play?", command=self.check_setup)
         self.check_menu.add_command(label="Missed connections", command=self.scan_connections)
+        self.check_menu.add_command(label="Unsure choices", command=self.review_unsure)
+        self.check_menu.add_separator()
+        self.check_menu.add_command(label="Restore points\u2026", command=self.restore_points)
         check_btn.configure(menu=self.check_menu)
         check_btn.pack(side="right", padx=(0, 8))
         self.update_btn = ttk.Button(go, text="", style="Accent.TButton")  # shown when there's a new version
@@ -925,6 +931,8 @@ class App(UpdatingMixin, AccountMixin, ManagerMixin, PersistMixin, ListMixin, Pl
                 "clipboard-login": self._clipboard_login_done, "login-ok": self._login_ok,
                 "listcheck": self._listcheck_done, "setup-checked": self._setup_checked,
                 "connections": self._connections_done,
+                "unsure": self._unsure_done,
+                "unsure-picture": self._unsure_picture,
                 "discover-browse": self._browse_done, "discover-suggest": self._suggest_done,
                 "discover-goes": self._goes_done, "mod-updates": self._daily_done,
                 "login-retry": self._login_retry, "updates": self._updates_done,

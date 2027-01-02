@@ -146,6 +146,25 @@ class _State:
         return "Active" if self.asked[key] else "Missing"
 
 
+def placed(installed: dict, downloads: Path, jobs, find=None) -> tuple[list, list]:
+    """The list's files that are installed in MO2, [(job, its download or None, the mod in MO2)],
+    and the ones that aren't, [(job, its download or None)]."""
+    from .downloader import safe_file_name
+    by_archive = {archive: name for name, (_, archive, _) in installed.items() if archive}
+    by_file = {(mod_id, fid): name for name, (mod_id, _, files) in installed.items() for fid in files}
+    here, waiting = [], []
+    for job in jobs:
+        path = downloads / safe_file_name(job.option.file_name)
+        name = by_archive.get(path.name.lower()) or by_file.get((job.plan.entry.mod_id, job.option.file_id))
+        path = find(job.option) if find else path if path.is_file() else None
+        name = name or (by_archive.get(path.name.lower()) if path else None)
+        if name is not None:
+            here.append((job, path, name))
+        else:
+            waiting.append((job, path))
+    return here, waiting
+
+
 def scan(instance: Path, mods_dir: Path, downloads: Path, jobs, *, known=(), setup=None, game=None,
          patches=(), requirements=(), cache=None, on_progress=None, cancel=None, workers: int = 2,
          reader=installers.read, find=None) -> Report:
@@ -156,12 +175,9 @@ def scan(instance: Path, mods_dir: Path, downloads: Path, jobs, *, known=(), set
     instance, mods_dir, downloads = Path(instance), Path(mods_dir), Path(downloads)
     stopped = lambda: cancel is not None and cancel.is_set()     # noqa: E731
     report = Report()
-    from .downloader import safe_file_name
     profile = profiles_dir(instance) / current_profile(instance)
     modlist = [(name, on) for name, on in read_modlist(profile) if not name.endswith(SEPARATOR)]
     installed = _installed(mods_dir, [name for name, _ in modlist])
-    by_archive = {archive: name for name, (_, archive, _) in installed.items() if archive}
-    by_file = {(mod_id, fid): name for name, (mod_id, _, files) in installed.items() for fid in files}
     ids = {mod_id for mod_id, _, _ in installed.values() if mod_id}
 
     for need in requirements:
@@ -178,16 +194,7 @@ def scan(instance: Path, mods_dir: Path, downloads: Path, jobs, *, known=(), set
             report.missed.append(Row("patch", opt.name, plan.title, f"for {other}", DOWNLOAD,
                                      plan, file_id, plan.entry.mod_id))
 
-    here, waiting = [], []
-    for job in jobs:
-        path = downloads / safe_file_name(job.option.file_name)
-        name = by_archive.get(path.name.lower()) or by_file.get((job.plan.entry.mod_id, job.option.file_id))
-        path = find(job.option) if find else path if path.is_file() else None
-        name = name or (by_archive.get(path.name.lower()) if path else None)
-        if name is not None:
-            here.append((job, path, name))
-        else:
-            waiting.append((job, path is not None))
+    here, waiting = placed(installed, downloads, jobs, find)
     report.mods = len(here)
 
     if setup is None or setup.tick_patches:

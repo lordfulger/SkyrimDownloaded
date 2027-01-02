@@ -102,6 +102,53 @@ class ReadTests(unittest.TestCase):
         self.assertEqual([o.name for o in inst.steps[0].groups[0].options], ["A", "B"])
 
 
+class AnswerTests(unittest.TestCase):
+    """What you chose yourself goes before everything the picker thinks."""
+    DATA = xml(steps(step("S", group("Look", "SelectExactlyOne", option("Red", folder("r")), option("Blue", folder("b"))),
+                          group("Patches", "SelectAny", option("Lux", folder("l")), option("Hat", folder("h"))))))
+
+    def answer(self, data=None, **answers):
+        return choose(data or self.DATA, answers={f"S > {where}": {"picked": picked, "of": of}
+                                                  for where, (picked, of) in answers.items()})
+
+    def test_your_answer_is_taken(self):
+        self.assertEqual(len(choose(self.DATA).unsure), 1)                      # red or blue?
+        result = self.answer(Look=(["Blue"], ["Red", "Blue"]), Patches=(["Hat"], ["Lux", "Hat"]))
+        self.assertEqual(picked(result), {("Look", "Blue"), ("Patches", "Hat")})   # (not Lux, which is in the list)
+        self.assertEqual(result.unsure, [])
+        self.assertEqual({(p.reason, p.certain) for p in result.picks}, {(fomod.YOURS, True)})
+
+    def test_nothing_is_an_answer_too(self):
+        self.assertEqual(picked(self.answer(Patches=([], ["Lux", "Hat"]))), {("Look", "Red")})
+        # ...to the same question, not to another one of that name
+        self.assertIn(("Patches", "Lux"), picked(self.answer(Patches=([], ["A", "B"]))))
+
+    def test_an_answer_that_no_longer_fits_is_left_out(self):
+        for look in (["Green"], [], ["Red", "Blue"]):
+            self.assertEqual(len(self.answer(Look=(look, ["Red", "Blue"])).unsure), 1, look)
+        data = xml(steps(step("S", group("Look", "SelectExactlyOne", option("Red", folder("r")),
+                                         option("Blue", folder("b"), kind="NotUsable"), option("Pink", folder("p"))))))
+        self.assertNotIn(("Look", "Blue"), picked(self.answer(data, Look=(["Blue"], ["Red", "Blue"]))))
+
+    def test_what_the_installer_requires_stays(self):
+        data = xml(steps(step("S", group("Patches", "SelectAny", option("Base", folder("l"), kind="Required"),
+                                         option("Hat", folder("h"))))))
+        self.assertEqual(picked(self.answer(data, Patches=([], ["Base", "Hat"]))), {("Patches", "Base")})
+
+    def test_two_groups_of_one_name_are_two_questions(self):
+        g = group("Look", "SelectExactlyOne", option("Red", folder("r")), option("Blue", folder("b")))
+        result = self.answer(xml(steps(step("S", g, g))), Look=(["Blue"], ["Red", "Blue"]))
+        self.assertEqual([p.picked for p in result.picks], [["Blue"], ["Red"]])
+        self.assertEqual([p.where for p in result.picks], ["S > Look", "S > Look (2)"])
+
+    def test_the_author_s_words_and_picture(self):
+        data = xml(steps(step("S", group("G", "SelectAny",
+                                         '<plugin name="A"><description>\n Long\nhair </description><image path="fomod\\a.png"/>'
+                                         '<typeDescriptor><type name="Optional"/></typeDescriptor></plugin>'))))
+        a, = fomod.parse(data).steps[0].groups[0].options
+        self.assertEqual((a.about, a.image), ("Long\nhair", "fomod\\a.png"))
+
+
 class AuthorDefaultTests(unittest.TestCase):
     """With nothing known and no answers: what MO2's window would have ticked."""
 

@@ -412,6 +412,21 @@ Run it when your list is installed, before sorting with LOOT.
 
 **Add all** or **Add selected** does it, after saying what it will do. Patches you unticked yourself stay out. The first scan reads the installers in your downloads folder, which can take several minutes for a big list (large .7z files are slow to read); after that they are remembered. **Stop** ends it early and shows what was found so far. Only what clearly goes with a mod you have is listed, not matters of taste.
 
+## Unsure choices
+
+Many mods ask things in their own installer that neither your list nor My setup says anything about: which colour, which of three placements. Those are left as the author set them. **Check my mods ▾ → Unsure choices** lists them, with the author's text and pictures:
+
+- Click an option to choose it, or **Fine as it is** to agree with what is there.
+- Your answers are kept, and used every time the mod is installed or updated, also in another list. **Forget my answer** takes one back.
+- **Install again like this** has MO2 install the mods again that differ from what you chose.
+- It also lists mods that are downloaded and not installed yet, so in the assisted method you can answer before MO2 would ask.
+
+## Restore points
+
+**Check my mods ▾ → Restore points…** saves the order of your mods and plugins in the MO2 profile, and which of them are switched on, and goes back to an earlier one with **Go back to this**. One is saved by itself before the app has MO2 install, update or fix something, and before LOOT; the last 20 of those are kept, and the ones you save yourself stay until you delete them.
+
+Going back first says what it will change, and saves how it is now, so it can be undone too. Mods added since stay installed, switched off at the end of the list. It doesn't bring back an older version of a mod or a mod you removed. MO2 may be open or closed; while it is installing your list, wait until that is done.
+
 ## Installing one mod again
 
 Right-click a mod in the list of files and choose **Install again in MO2 (redo this mod)**. MO2 installs it from the download you already have, over itself: same name, same place, on or off as it was. Its installer options are chosen again with your list as it is now. Changes you made inside that mod's folder in MO2 are lost.

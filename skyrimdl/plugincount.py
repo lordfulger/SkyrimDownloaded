@@ -63,6 +63,11 @@ def read_header(path: Path) -> tuple[bool, bool] | None:
     return bool(flags & LIGHT_FLAG), bool(flags & MASTER_FLAG)
 
 
+def plugins_on(text: str) -> list[str]:
+    """The plugins a plugins.txt says are on."""
+    return [ln.strip()[1:] for ln in text.splitlines() if ln.strip().startswith("*")]
+
+
 def profile_plugins(profile: Path) -> list[tuple[str, bool]]:
     """(plugin, switched on) in load order. MO2 keeps the order in loadorder.txt and what's on
     in plugins.txt (lines starting with *)."""

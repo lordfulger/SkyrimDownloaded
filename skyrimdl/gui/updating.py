@@ -105,6 +105,7 @@ class UpdatingMixin:
         updates.apply(go)
         self._fill_tree()
         new = {u.new.file_id for u in go}
+        added = {u.new.file_id for u in go if u.adds}
         whole = jobs_for(self.plans)
         jobs = [j for j in whole if j.option.file_id in new]
         target = self._target()
@@ -123,7 +124,7 @@ class UpdatingMixin:
         runner = self._runner(target, True)     # here, not in work(): it reads the window's settings
 
         def work():
-            install, plan, only = self._update_how(target, jobs, whole)
+            install, plan, only = self._update_how(target, jobs, whole, added)
             self._run_as = {"plan": plan, "only": only, "install": install}
             self._update_left = (len({id(j.plan) for j in jobs}), notes, install, only)
             runner.install = install
@@ -132,10 +133,11 @@ class UpdatingMixin:
             self._sweep(target)
         self._background(work)
 
-    def _update_how(self, target, jobs, whole):
+    def _update_how(self, target, jobs, whole, added=()):
         """(install them?, the manager's plan, which files of it). Installed mods are updated
         right away. One that isn't installed yet only has its download swapped: it is installed
-        with the rest of the list. While MO2 is still installing the list, the list stays its plan."""
+        with the rest of the list. ``added``: files that go with the one you have (a hotfix), so
+        they count as installed when that one is. While MO2 is still installing the list, the list stays its plan."""
         if target.name != "Mod Organizer 2":
             return True, jobs, None
         head = mo2addon.plan_head(target.downloads_dir()) or {}
@@ -143,9 +145,15 @@ class UpdatingMixin:
         if head.get("auto_install") and status.get("state") in ("installing", "waiting"):
             return True, whole, None
         installed = target.installed()
-        now = {j.option.file_id for j in jobs
-               if any(oldfiles.is_installed(target, j.plan, old, installed)
-                      for old in j.plan.older_files(j.option.file_id))}
+
+        def takes_over(job):
+            fid = job.option.file_id
+            files = list(job.plan.older_files(fid))
+            for other in job.plan.selected if fid in added else ():
+                if other != fid:
+                    files += [other, *job.plan.older_files(other)]
+            return any(oldfiles.is_installed(target, job.plan, old, installed) for old in files)
+        now = {j.option.file_id for j in jobs if takes_over(j)}
         return (True, whole, now) if now else (False, whole, None)
 
     def _update_finished(self, jobs) -> bool:

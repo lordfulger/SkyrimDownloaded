@@ -43,13 +43,13 @@ class ModPlan:
     def older_files(self, file_id: int) -> list[int]:
         """The files this one is installed over: its older versions, oldest links included, and
         the builds of it for other game versions.
-        Not the ones also picked."""
+        Not the ones also picked, nor what came before those: that is theirs to replace."""
         links = self.newer_than or {}
         found, todo = [], [file_id]
         while todo:
             new = todo.pop()
             for old, newer in links.items():
-                if newer == new and old != file_id and old not in found:
+                if newer == new and old != file_id and old not in found and old not in self.selected:
                     found.append(old)
                     todo.append(old)
         mine = next((o for o in self.options if o.file_id == file_id and not o.fit.hidden), None)

@@ -43,6 +43,13 @@ class AdditionTests(unittest.TestCase):
                 self.assertIn(" + ", go[0].label)
                 self.assertFalse(updates.behind(p))
 
+    def test_the_hotfix_isnt_installed_over_the_main_file(self):
+        # 0.9 -> 1.0 -> its hotfix: 1.0 goes over the 0.9 that is installed, the hotfix next to it.
+        p, go, left = self.check([file(3, "Lux 0.9", size=BIG, category_id=4), file(1, size=BIG), part(2, "Lux Hotfix")],
+                                 [(3, 1), (1, 2)])
+        p.newer_than = {3: 1, 1: 2}
+        self.assertEqual((p.selected, p.older_files(1), p.older_files(2)), ([1, 2], [3], []))
+
     def test_a_main_file_that_says_it_needs_the_main_file_too(self):
         p, go, left = self.check([file(1, size=BIG), part(2, "Lux fix", 1, description="Requires the main file.")], [(1, 2)])
         self.assertEqual(p.selected, [1, 2])

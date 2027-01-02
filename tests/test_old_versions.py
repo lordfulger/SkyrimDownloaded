@@ -49,7 +49,7 @@ class LinkTests(unittest.TestCase):
         p = plan([], [4], {1: 2, 2: 4, 3: 4, 8: 9, 4: 1})       # 4 -> 1: a loop must not hang
         self.assertEqual(p.older_files(4), [1, 2, 3])
         p.selected = [4, 2]
-        self.assertEqual(p.older_files(4), [1, 3])
+        self.assertEqual(p.older_files(4), [3])         # (1 is an older one of 2)
 
     def test_switching_to_a_newer_file_is_remembered_and_saved(self):
         # One Nexus doesn't link: "moved to old versions; is this its replacement?" - you said yes.

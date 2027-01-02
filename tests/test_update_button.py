@@ -78,6 +78,21 @@ class UpdateButtonTests(unittest.TestCase):
         self.assertTrue(self.pump(root, lambda: self.binned, limit=12))
         self.assertEqual(self.binned, ["Pretty Textures 2K-1000-2-0.7z", "Pretty Textures 2K-1000-2-0.7z.meta"])
 
+    def test_a_hotfix_for_an_installed_mod_is_installed_right_away(self):
+        app, root, inst = self.ready()
+        self.install(inst, "Pretty Textures", 202)
+        plan, target = self.textures, app._target()
+        main, hotfix = plan.option(202), plan.option(203)
+        plan.selected = [202, 203]
+        from skyrimdl.engine import Job, jobs_for
+        whole, job = jobs_for(app.plans), Job(plan, hotfix)
+        self.assertEqual(plan.older_files(203), [])
+        self.assertEqual(app._update_how(target, [job], whole), (False, whole, None))    # not one it knows of
+        self.assertEqual(app._update_how(target, [job], whole, {203}), (True, whole, {203}))
+        import shutil
+        shutil.rmtree(inst / "mods" / "Pretty Textures")
+        self.assertEqual(app._update_how(target, [job], whole, {203}), (False, whole, None))
+
     def test_one_that_isnt_installed_yet_only_has_its_download_swapped(self):
         app, root, inst = self.ready()
         self.update(app, root)

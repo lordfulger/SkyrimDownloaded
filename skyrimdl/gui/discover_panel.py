@@ -15,6 +15,8 @@ def _count(n: int) -> str:
 
 
 class DiscoverMixin:
+    BROWSE_PAGE = 40        # mods asked for at a time
+
     # -- building it ----------------------------------------------------------------
 
     def build_discover(self, parent) -> None:
@@ -22,7 +24,8 @@ class DiscoverMixin:
         self._found_rows: dict[str, discover.Found] = {}
         self._suggest_rows: dict[str, discover.Found] = {}
         self._browse_offset = 0
-        self._browse_total = 0
+        self._browse_ask = None         # the request we're waiting for: an older one's answer is ignored
+        self._browse_what: tuple = ()   # what the mods on show were asked with (More goes on with it)
 
         top = ttk.Frame(frame)
         top.pack(fill="x", padx=6, pady=(4, 0))
@@ -87,9 +90,9 @@ class DiscoverMixin:
         tabs.add(br, text="Browse Nexus")
         r1 = ttk.Frame(br)
         r1.pack(fill="x", pady=(4, 2))
-        self.show_var = tk.StringVar(value="Most endorsed")
+        self.browse_show_var = tk.StringVar(value="Most endorsed")
         self.period_var = tk.StringVar(value="Last month")
-        for var, values, width in ((self.show_var, list(discover.SHOW), 16), (self.period_var, list(discover.PERIODS), 13)):
+        for var, values, width in ((self.browse_show_var, list(discover.SHOW), 16), (self.period_var, list(discover.PERIODS), 13)):
             box = ttk.Combobox(r1, textvariable=var, values=values, state="readonly", width=width)
             box.pack(side="left", padx=(0, 4))
             box.bind("<<ComboboxSelected>>", lambda e: self.browse_nexus())
@@ -171,22 +174,27 @@ class DiscoverMixin:
             self.discover_note.set("Log in first.")
             return
         offset = self._browse_offset if more else 0
-        show, period = self.show_var.get(), self.period_var.get()
-        search, adult = self.browse_search.get(), self.adult_var.get()
+        what = self._browse_what if more and self._browse_what else (
+            self.browse_show_var.get(), self.period_var.get(), self.browse_search.get(), self.adult_var.get())
         client, game = self.client, self.settings.game
+        ask = self._browse_ask = object()
+        self.more_btn.configure(state="disabled")
         self.discover_note.set("Asking Nexus…")
 
         def work():
             try:
-                found, total = discover.browse(client, game, show, period, search, adult, offset=offset)
+                found, total = discover.browse(client, game, *what, offset=offset, count=self.BROWSE_PAGE)
             except NexusError as err:
-                self.events.put(("discover-browse", (None, str(err), more)))
+                self.events.put(("discover-browse", (None, str(err), more, ask, what)))
                 return
-            self.events.put(("discover-browse", ((found, total, offset), "", more)))
+            self.events.put(("discover-browse", ((found, total, offset), "", more, ask, what)))
         threading.Thread(target=work, daemon=True).start()
 
-    def _browse_done(self, result, error, more) -> None:
+    def _browse_done(self, result, error, more, ask, what) -> None:
+        if ask is not self._browse_ask:
+            return          # something else was asked for since
         if result is None:
+            self.more_btn.configure(state="normal" if self._found_rows else "disabled")
             self.discover_note.set(f"Couldn't get mods from Nexus: {error}")
             return
         found, total, offset = result
@@ -199,12 +207,12 @@ class DiscoverMixin:
             row = self.browse_tree.insert("", "end", text=mark + f.name,
                                           values=(_count(f.endorsements), _count(f.downloads), _date(f.updated)))
             self._found_rows[row] = f
-        self._browse_offset = offset + len(found)
-        self._browse_total = total
+        # (By the page, not by what is shown of it: hidden and removed mods are left out.)
+        self._browse_offset, self._browse_what = offset + self.BROWSE_PAGE, what
         shown = len(self._found_rows)
-        self.discover_note.set(f"{shown} of {total} mods · {self.show_var.get().lower()}, "
-                               f"{self.period_var.get().lower()}. ✓ = in your list.")
-        self.more_btn.configure(state="normal" if shown < total else "disabled")
+        self.discover_note.set(f"{shown} of {total} mods · {what[0].lower()}, "
+                               f"{what[1].lower()}. ✓ = in your list.")
+        self.more_btn.configure(state="normal" if self._browse_offset < total else "disabled")
 
     # -- suggestions ----------------------------------------------------------------------
 
@@ -383,7 +391,7 @@ class DiscoverMixin:
 
         def go():
             self._discover_lookup_job = None
-            if self.busy:
+            if self._in_the_way():
                 self._discover_lookup_job = self.root.after(3000, go)
             else:
                 self.lookup()

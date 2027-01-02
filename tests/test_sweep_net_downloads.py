@@ -317,8 +317,9 @@ class DownloadTests(Case):
         def full(path, mode="r", *args, **how):
             out = real(path, mode, *args, **how)
             if "b" in mode and ("w" in mode or "a" in mode):
-                out = mock.MagicMock(wraps=out)
+                file, out = out, mock.MagicMock(wraps=out)
                 out.__enter__.return_value = out
+                out.__exit__.side_effect = lambda *why: file.close()    # (Windows deletes no open file)
                 out.write.side_effect = OSError(errno.ENOSPC, "No space left on device")
             return out
         with mock.patch("builtins.open", full):

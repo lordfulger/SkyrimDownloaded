@@ -57,9 +57,9 @@ No extra packages are needed: it uses only Python's standard library. To see mod
 1. Press **Log in with Nexus**. Your browser opens Nexus's API key page (log in there if asked).
 2. Click **Copy** next to your **Personal API Key**, or select it and press Ctrl+C.
 
-SkyrimDownloaded spots the key on your clipboard, logs in, and clears the clipboard. It should then say *Logged in as … (Premium)*. You only do this once.
+SkyrimDownloaded spots the key on your clipboard, logs in, and clears the clipboard. It then says *Logged in as … (Premium)* and the button says **✓ Connected**. You only do this once.
 
-You can also paste the key into the box and press **Use key**. **Log out** forgets the key.
+You can also paste the key into the box and press **Use key**. Press **✓ Connected** to log in with another account or to log out, which forgets the key.
 
 The key is stored encrypted with your Windows login (DPAPI) in `%APPDATA%\SkyrimDownloaded\settings.json`. You can instead set the `NEXUS_API_KEY` environment variable.
 
@@ -202,11 +202,11 @@ Many mods offer separate files for different versions of the game. SSE Engine Fi
 
   Patches inside a group generally work with each other's files, so a plugin made for 1.6.1130 still counts as yours on 1.6.1170. A file made for a **newer** build than yours is left out, even within your group. For example, on 1.6.1130 a file "for 1.6.1179" is hidden.
 - **What it reads:** Nexus doesn't record which game version a file is for, so the tool reads the file's **name**:
-  - version numbers (`1.5.97`, `1.6.640`, `AE 1170`, `1.6.1130+`, `640 and older`)
+  - version numbers (`1.5.97`, `1.6.640`, `AE 1170`, `1.6.1130+`, `1.6.640/1170`, `before 1.6.1130`, `640 and older`)
   - the words *AE*, *pre-AE* and *VR*
   - store names (*GOG*, *Game Pass*)
 
-  Files marked *SE/AE* or *all versions* are kept for everyone. A version only mentioned in a file's **description** is shown as a note and doesn't hide the file. The exceptions are descriptions that say it plainly; those files are hidden:
+  Files marked *SE/AE*, *SE/AE/VR* or *all versions* are kept for everyone. A name that can be read either way is shown and marked for you to check. A version only mentioned in a file's **description** is shown as a note and doesn't hide the file. The exceptions are descriptions that say it plainly; those files are hidden:
   - it is *for*, *requires* or *needs* a version newer than yours: "Requires 1.6.1170"
   - it doesn't work on yours: "Not works for anniversary edition"
   - it is for one version only: "Compatible only with SkyrimSE.exe 1.6.640"
@@ -248,7 +248,8 @@ Tick **Install after download** in step 2 and press **Start downloads**. Then:
    - a download that isn't a mod archive (a tool's `.exe`, say) is left in the downloads folder for you to run yourself, and listed in the summary
    - **an installed mod's download is hidden in MO2's Downloads tab** (the file stays; right-click > *Un-Hide All* in that tab brings them back), which keeps MO2 quick with thousands of downloads. Switch: MO2's Settings > Plugins > SkyrimDownloaded Installer > `hide_installed`
    - **an older version you have installed is replaced** by the newer one: same name, same place in the order, still switched on or off as it was. MO2's *Mod Exists* window gets its **Replace** pressed for you, but only for the same Nexus mod; for a different mod that happens to have that name the new one gets another name. Files you added to or changed in the old version's folder go with it. Switch: `replace_older` in the same place
-   - a download that isn't the size Nexus gives for it is **not** installed by itself (it's probably damaged): delete it in MO2's Downloads tab and download it again
+   - **what you switched off in MO2 stays off**, and a mod that you merged other files into is never replaced by an update: it is put off and named, so you can decide
+   - a damaged download is **not** installed by itself: delete it in MO2's Downloads tab and download it again. Nexus's own number for a file's size is wrong at times, so a `.7z` or `.zip` is judged by whether its end is there
    - **choosing the installer options (FOMOD) for you** with the *Assisted* and *Automatic* methods (see *Installer options* below); with *The original way* you choose in each mod's own options window, at the end
    - **skipping mods that are already installed**, and installing a mod's extra files as separate mods (no merge or replace questions)
 3. The mods are then put **under separators in MO2's left pane, in your list's order** (see *Organize under separators* below), and switched on.
@@ -276,7 +277,7 @@ Many mods come with an installer window: tick the patches for the mods you have,
 - everything else stays **as the mod's author ticked it**. When that would install nothing at all ("pick one of these, or none"), the first one that suits your setup is taken and marked `(?)`: you picked the file for a reason.
 - **Automatic** never shows a window. **Assisted** shows the mod's own window, at the end, whenever a choice wasn't clear, and you choose there as usual.
 - Anything it can't work out (an installer file it can't read, files the archive doesn't have, an installer that says it isn't for your setup) is left to **MO2's own window**, exactly as before. It never guesses its way past that.
-- The summary at the end says how many were chosen this way, and a file lists **every decision, mod by mod, with the reason**: `%LOCALAPPDATA%\SkyrimDownloaded\mo2-options.txt`. Choices left at the author's default without knowing better are marked `(?)`.
+- The summary at the end says how many were chosen this way, and a file lists **every decision, mod by mod, with the reason**: `%LOCALAPPDATA%\SkyrimDownloaded\mo2-options.txt` (the run before it: `mo2-options-old.txt`). Choices left at the author's default without knowing better are marked `(?)`.
 - It only acts while this add-on installs your list. Mods you install yourself in MO2 show their window as always. Switch: MO2's Settings > Plugins > SkyrimDownloaded Installer > `pick_options`. Turning off *Tick patch files for other mods in my list* in My setup keeps the list out of it.
 
 #### Data folder set for you
@@ -328,8 +329,10 @@ Missing separators are created. Stage 4 shows the same headings, and **Share…*
 
 **Good to know:**
 - When the last download is in, MO2 shows a summary (installed, already installed, not installed).
-- A file that's already in the downloads folder isn't sent to MO2 again. If it's there with another size than Nexus gives for it (a download that went wrong), it's listed as failed with both sizes instead of being sent again, because MO2 would only ask "Download again?" and keep a second copy: delete it in MO2's Downloads tab and press Start downloads again.
-- If nothing new has arrived for 10 minutes and some downloads are still missing, the add-on asks whether to install the ones that have arrived.
+- A file that's already in the downloads folder isn't sent to MO2 again. If it's there and not all of it (a download that went wrong), it's listed as failed with both sizes instead of being sent again, because MO2 would only ask "Download again?" and keep a second copy: delete it in MO2's Downloads tab and press Start downloads again.
+- If nothing has come in for 10 minutes and some downloads are still missing, the ones that are there are installed without waiting for those above them, and the add-on asks whether to finish without the rest. Nothing waits for your answer. (With `while_downloading` off it asks before it installs.)
+- **What happened, and when:** `%LOCALAPPDATA%\SkyrimDownloaded\mo2-history.txt` has a line for every mod installed or put off, every box that was answered, and how long each round took. MO2 starts its own log anew each time; this one stays.
+- MO2's own setting to check for updates after installing asks Nexus once for every mod. With a long list, switch it off while the list installs.
 - An install you cancel isn't tried again by itself; **Tools → SkyrimDownloaded: install downloaded mods** tries it again.
 - To install only once everything has arrived, as before 1.19: in MO2, **Settings → Plugins → SkyrimDownloaded Installer → while_downloading** = false.
 - **MO2 needs the new add-on for this:** after updating SkyrimDownloaded, **Start downloads** offers to update the add-on in MO2, and MO2 has to be restarted once.
@@ -365,9 +368,10 @@ Command line: `python -m skyrimdl collection <link> -o my-list.txt`
 **Update mods** (at the bottom, next to **Install mods** and **Start downloads**) does the whole thing: it finds the newer files, downloads them, and has MO2 install each over the version you have.
 
 - It takes a newer file only when Nexus itself links it as the new version of yours **and** it's for your game version. If the newest one isn't for your game, it takes the newest that is.
+- **A hotfix goes with the main file**, not in its place, also when its author linked it as the newer version. A mod that lost its main file this way in an earlier version of the app gets it back when you open the app.
 - What it isn't sure of (a guess at a replacement, a file that was removed, one for another game version) is listed at the end and left to you, under **Check for updates**.
 - A mod that isn't installed in MO2 yet only has its download swapped; **Install mods** then installs the newer one.
-- If you looked for updates in the last month, it asks Nexus only about the mods that changed since. Otherwise it asks about every mod (and warns you first if that's more requests than you have left).
+- It asks Nexus only about the mods that changed in the last month. One whose files haven't been read for longer than that is asked about by itself (and it warns you first if that's more requests than you have left).
 
 **No duplicates in the downloads folder (MO2):** once a mod's newer file is there in full, the old version's download goes to the **Recycle Bin**. If the old version is installed, that waits until MO2 has replaced it. This also clears out old versions left from earlier updates. They keep using disk space until you empty the Recycle Bin. Switch: Help ▾ → *Move a mod's old download to the Recycle Bin once its update is in*.
 
@@ -380,7 +384,7 @@ Command line: `python -m skyrimdl collection <link> -o my-list.txt`
 | The author uploaded a newer version | It offers to switch to the newer file. Nexus links each old file to its replacement, so this is exact. |
 | The file moved to *Old versions* or was removed | It suggests the current file from the same section of the Files tab, if there is one. Otherwise it lists the file so you can check the mod's page. |
 
-Tick the ones you want, then **Start downloads** to get them. One made for another game version than yours isn't ticked, and says so. The command line has `python -m skyrimdl updates my-mods.txt`, and `--apply` switches your saved choices.
+Click a box (or press Space) to tick it, double-click a row to open the mod's page, then **Start downloads** to get them. Mods that couldn't be checked are named and keep their mark. One made for another game version than yours isn't ticked, and says so. The command line has `python -m skyrimdl updates my-mods.txt`, and `--apply` switches your saved choices.
 
 ## Ready to play?
 
@@ -388,8 +392,10 @@ Tick the ones you want, then **Start downloads** to get them. One made for anoth
 
 | What it finds | Fix |
 | --- | --- |
+| **Your game's folder isn't where MO2 says** | Connect the drive, or correct the folder in MO2's settings. The rest is checked as well as it can be |
 | **A plugin that needs another one that isn't there.** The game closes before the main menu. | *Switch this plugin off*. When the mod it needs is in your list and not installed yet, it says so and leaves it on |
-| **A plugin that is off while its mod is on, or while another plugin needs it** | *Switch it on* (and its mod, if that is off) |
+| **A plugin that is off while its mod is on, or while another plugin needs it** | *Switch it on* (and its mod, if that is off). **Fix all** leaves a regular plugin off when it would go over the 254; you can still select it |
+| **A damaged or empty plugin** | Install its mod again |
 | **An SKSE plugin built for another game version**, judged by SKSE's own rules | *Pick another file* opens *Choose options* for that mod; or open its mod page. When another of your mods has a copy that would load, *Let that one win* |
 | **A plugin whose path is over 259 characters**, which MO2 can't read | *Shorten the mod's name* in MO2 |
 | **SKSE or the Address Library missing** for your game version | Opens its page on Nexus |
@@ -406,12 +412,12 @@ The game loads at most 254 regular plugins; light (ESL-flagged) ones don't count
 | Group | What you can do |
 | --- | --- |
 | **Can be light** | **Make N light** marks them all. Their own records already have numbers a light plugin can have, so one mark in the file's header is all that changes |
-| **Can be light, with a risk** | A master with new places in it that another mod changes: a bug in the game can undo those changes. Only when you select it |
+| **Can be light, with a risk** | A master with new places in it that another mod changes: a bug in the game can undo those changes. Before game version 1.6.1130, also a plugin with low record numbers, which needs the mod BEES there. Only when you select it |
 | **Made light here** | **Back to regular** undoes it |
 | **Only with xEdit** | Its records have to be renumbered first (*Compact FormIDs for ESL* in xEdit), and patches for it then have to match. The app doesn't do that |
 | **Too much in it**, **Can't be light** | The reason is in the list. When the mod's page has a light version that fits your game, it says so and comes first: **Pick another file…** |
 
-Do it before you start a new game: in a save made with a plugin as regular, what it added is lost when it becomes light. An update of a mod brings its own plugin again, so look again after updating. The game's own plugins are never touched, and the rules are the ones xEdit uses.
+A plugin that a damaged patch may change can't be marked until that patch is installed again. Do it before you start a new game: in a save made with a plugin as regular, what it added is lost when it becomes light. An update of a mod brings its own plugin again, so look again after updating. The game's own plugins are never touched, and the rules are the ones xEdit uses.
 
 ## Missed connections
 
@@ -457,17 +463,17 @@ Right-click a mod in the list of files and choose **Install again in MO2 (redo t
 ## Reading a crash log
 
 **Help ▾ → Read a Skyrim crash log** opens a log from **Crash Logger** (`crash-….log`, in Documents\My Games\Skyrim Special Edition\SKSE) or **.NET Script Framework** (`Crash_….txt`); the newest one is picked for you. It shows:
-- **In the code that crashed (call stack):** mod DLLs in the call stack. The first one is the most likely cause.
+- **In the code that crashed (call stack):** mod DLLs in the call stack. They are in the order of the log: the top of the call stack, the most likely cause, comes first.
 - **Plugins and DLLs of the things involved:** the plugins of the objects the game was handling (an NPC, an item...) and other DLLs named. Often a clue, not proof.
-- For each, **the mod it's from**: looked up in your MO2 mods folder, in the archives' file lists (after **Check list**), or by name - with a link to its page.
-The game, Windows, drivers, the base game's plugins and the full lists of everything loaded at the end of the log are left out.
+- For each, **the mod it's from**: looked up in your MO2 mods folder (when several have the file, the one that wins), in the archives' file lists (after **Check list**), or by name - with a link to its page.
+The game, Windows, drivers, the base game's and Creation Club's plugins and the full lists of everything loaded at the end of the log are left out.
 
 ## Nexus requests
 
 Nexus allows a personal API key about 2,500 requests a day; after that, only about 100 an hour. The window shows how many you have left next to your name.
 
 - **Looking up a mod costs about 2 requests.** What Nexus says is saved on your PC, so looking the same mod up again within 7 days costs nothing, whether it's the same list, a different list, or after a restart.
-- **Refresh from Nexus** (next to **Look up mods**) fetches fresh data when you want it.
+- **Refresh from Nexus** (next to **Look up mods**) fetches fresh data when you want it. A lookup that fails or is stopped keeps the files and your picks as they were.
 - **Check for updates** always asks Nexus.
 - **You're warned first** if something would need more requests than you have left.
 
@@ -496,7 +502,9 @@ Your work is saved as you go and when you close the app. Next time it opens, eve
 
 **Save progress** saves straight away if you want to be sure. **List ▾ → Start over** clears everything for a new list; a list you saved to a file stays on disk.
 
-The saved work is in `%APPDATA%\SkyrimDownloaded\session.json`. It holds what Nexus said when you last looked the mods up, so press **Look up mods** to refresh it if a while has passed. Your choices are kept.
+The saved work is in `%APPDATA%\SkyrimDownloaded\session.json`. It holds what Nexus said when you last looked the mods up, so press **Look up mods** to refresh it if a while has passed. Your choices are kept, beside each list's own file when it has one, so going from one list to another doesn't mix them up.
+
+When a new version of the app finds that a file was picked wrong for your game, it corrects it on opening and says how many. If you had downloaded the list already, it asks whether to download those now.
 
 ## ESL and packed versions are preferred
 

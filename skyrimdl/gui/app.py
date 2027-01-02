@@ -80,9 +80,12 @@ class App(UpdatingMixin, AccountMixin, ManagerMixin, PersistMixin, ListMixin, Pl
         acct.pack(fill="x", **pad)
         top_row = ttk.Frame(acct)
         top_row.pack(fill="x", padx=6, pady=(6, 2))
-        self.nexus_btn = ttk.Button(top_row, text="Log in with Nexus", style="Accent.TButton",
-                                    command=self.nexus_login)
+        self.nexus_btn = ttk.Button(top_row, width=17, command=self._login_pressed)     # (one width for all it says)
         self.nexus_btn.pack(side="left")
+        self.account_menu = tk.Menu(self.nexus_btn, tearoff=False)      # under it once you're connected
+        self.account_menu.add_command(label="Log in with another account", command=self.nexus_login)
+        self.account_menu.add_command(label="Log out", command=self.logout)
+        self._show_login()
         self.account_var = tk.StringVar(value="Not logged in")
         ttk.Label(top_row, textvariable=self.account_var).pack(side="left", padx=10)
         self.requests_var = tk.StringVar(value="")
@@ -894,9 +897,7 @@ class App(UpdatingMixin, AccountMixin, ManagerMixin, PersistMixin, ListMixin, Pl
         self.root.after(0, lambda: self._safe(fn, *args))
 
     def _handle_event(self, kind: str, payload) -> None:
-        if kind == "account":
-            self.account_var.set(payload)
-        elif kind == "status":
+        if kind == "status":
             self.status_var.set(payload)
         elif kind == "lookup-progress":
             done, total = payload
@@ -931,6 +932,7 @@ class App(UpdatingMixin, AccountMixin, ManagerMixin, PersistMixin, ListMixin, Pl
         else:
             handler = {
                 "clipboard-login": self._clipboard_login_done, "login-ok": self._login_ok,
+                "login-refused": self._login_failed,
                 "listcheck": self._listcheck_done, "setup-checked": self._setup_checked,
                 "connections": self._connections_done,
                 "unsure": self._unsure_done, "light": self._light_done,

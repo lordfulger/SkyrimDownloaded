@@ -216,9 +216,14 @@ class Hints:
         return ", ".join(dict.fromkeys(bits)) or "another version"
 
 
+#: Without one of these a text says nothing about the game's version (most don't: a quick way out).
+_ABOUT_GAME = re.compile(r"1[._][4-7]|(?<![a-z])(?:AE|S?SE|anniversary|special|VR|GOG|game ?pass|MS ?store|microsoft|xbox|"
+                         r"steam|version)", re.I)
+
+
 def read_hints(text: str, *, from_description: bool = False) -> Hints:
     h = Hints()
-    if not text:
+    if not text or not _ABOUT_GAME.search(text):
         return h
     if _NEUTRAL.search(text):
         h.neutral = True
@@ -317,6 +322,8 @@ def fit(name: str, file_name: str, description: str, target: GameTarget | None) 
 @lru_cache(maxsize=100_000)         # the same files are asked about again and again
 def _fit(name: str, file_name: str, description: str, version: Version, store: str) -> Fit:
     target = GameTarget(version, store)
+    if description and not _ABOUT_GAME.search(description[:600]):
+        description = ""
     # Nexus file names swap spaces/dots for underscores and add -modid-version.
     base = re.sub(r"-\d+-[\d-]+[a-z]*\.\w+$", "", file_name or "", flags=re.I)
     h = read_hints(f"{name} {base}")

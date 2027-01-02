@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field
+from functools import lru_cache
 
 from .gameversion import Fit, GameTarget, fit
 from .links import ListEntry, Rule
@@ -156,8 +157,12 @@ _NOT_NEEDED = re.compile(r"(?:\b(?:not|never|no longer|without)|n['\u2019]t)\s+(
 
 def only_part(f: FileOption) -> bool:
     """Whether a file says it is an addition to the main file, not the whole mod."""
-    return any(not _NOT_NEEDED.search(f.description[max(0, m.start() - 24):m.start()])
-               for m in _ON_TOP.finditer(f.description))
+    return bool(f.description) and _says_part(f.description)
+
+
+@lru_cache(maxsize=50_000)      # (this and the ones below: a big list asks for the same texts over and over)
+def _says_part(text: str) -> bool:
+    return any(not _NOT_NEEDED.search(text[max(0, m.start() - 24):m.start()]) for m in _ON_TOP.finditer(text))
 
 
 def annotate(files: list[FileOption], target: GameTarget | None) -> None:
@@ -177,8 +182,10 @@ def annotate(files: list[FileOption], target: GameTarget | None) -> None:
             f.category = UPDATE
     mains = [f for f in files if f.category in (MAIN, UPDATE)]
     if mains and all(f.fit.hidden for f in mains):
-        names = {variant_key(f) for f in mains}
-        fitting = [f for f in files if f.category == OLD and f.fit.status == "ok" and variant_key(f) in names]
+        # ("Foo 1.7.104" and the old "Foo 1.6.1170" are one file; "Source code" isn't.)
+        names = {_build_key(variant_key(f)) for f in mains}
+        fitting = [f for f in files if f.category == OLD and f.fit.status == "ok" and not f.fit.unsure
+                   and _build_key(variant_key(f)) in names and not only_part(f) and extra_kind(f) != "docs"]
         if fitting:
             best = max(fitting, key=lambda f: f.uploaded)
             best.category, best.was_old = MAIN, True
@@ -212,6 +219,7 @@ def _rank(f: FileOption) -> int:
 _ESL = re.compile(r"\b(?:esl(?:[- ]?(?:flagged|ified|version|plugin))?|espfe|light ?plugin)\b", re.I)
 _NO_ESL = re.compile(r"\b(?:non|not|no|without)[-_ ]{0,3}(?:an? )?(?:esl|espfe|light)", re.I)
 _PACKED = re.compile(r"\b(?:bsa|ba2|packed|archived?)\b", re.I)
+_NO_BSA = re.compile(r"\b(?:(?:non|not|no|without)[-_ ]{0,3}(?:an? )?(?:bsa|ba2|packed)|unpacked)\b", re.I)
 _LOOSE = re.compile(r"\bloose(?: ?files?)?\b", re.I)
 _ALTERNATIVE = re.compile(r"alternative (?:to|version of)|instead of the main|(?:don'?t|do not) use both|"
                           r"use (?:only )?one of (?:them|these)|replaces? the main", re.I)
@@ -219,24 +227,33 @@ _VARIANT_WORDS = re.compile(r"\b(?:esl(?:[- ]?(?:flagged|ified|version|plugin))?
                             r"packed|archived?|loose|files?|version|edition|ver)\b", re.I)
 
 
+_NO_FORM = re.compile(r"\b(?:non|not|no|without) +(?=(?:an? )?(?:esl|espfe|light|bsa|ba2|packed)\b)", re.I)
+
+
+@lru_cache(maxsize=50_000)
 def says_light(text: str) -> bool:
     """Whether a file's name says that its plugin is light."""
     return bool(_ESL.search(text)) and not _NO_ESL.search(text)
 
 
-_KEYS: dict[str, str] = {}       # worked out once per name: a big list asks for the same ones over and over
+@lru_cache(maxsize=50_000)
+def _archive(text: str) -> str:
+    """"packed" (a BSA), "loose", or "" when the name doesn't say."""
+    if _NO_BSA.search(text):
+        return "loose"
+    return "packed" if _PACKED.search(text) else "loose" if _LOOSE.search(text) else ""
 
 
 def variant_key(opt: FileOption) -> str:
     """The file's name without the ESL / BSA / loose words: variants share it."""
-    key = _KEYS.get(opt.name)
-    if key is None:
-        text = re.sub(r"[-_.()\[\]+]", " ", opt.name.lower())
-        text = _VARIANT_WORDS.sub(" ", text)
-        if len(_KEYS) > 50000:
-            _KEYS.clear()
-        key = _KEYS[opt.name] = re.sub(r"\s+", " ", text).strip()
-    return key
+    return _variant_key(opt.name)
+
+
+@lru_cache(maxsize=50_000)
+def _variant_key(name: str) -> str:
+    text = re.sub(r"[-_.()\[\]+]", " ", name.lower())
+    text = _VARIANT_WORDS.sub(" ", _NO_FORM.sub(" ", text))
+    return re.sub(r"\s+", " ", text).strip()
 
 
 _BUILD_WORDS = re.compile(
@@ -246,36 +263,60 @@ _BUILD_WORDS = re.compile(
 
 def build_key(opt: FileOption) -> str:
     """The file's name without what tells its builds for different game versions apart."""
-    return " ".join(_BUILD_WORDS.sub(" ", variant_key(opt)).split()) or variant_key(opt)
+    return _build_key(variant_key(opt)) or variant_key(opt)
+
+
+@lru_cache(maxsize=50_000)
+def _build_key(key: str) -> str:
+    return " ".join(_BUILD_WORDS.sub(" ", key).split())
 
 
 def variant_score(opt: FileOption, loose: bool = False) -> int:
     """Higher is better: ESL-flagged beats regular, packed (BSA) beats loose - or, with
     ``loose``, loose beats packed."""
     text = f"{opt.name} {opt.file_name}"
-    side = -1 if loose else 1
-    return ((2 if _ESL.search(text) else 0) + side * (1 if _PACKED.search(text) else 0)
-            - side * (1 if _LOOSE.search(text) else 0))
+    right, wrong = ("loose", "packed") if loose else ("packed", "loose")
+    form = _archive(text)
+    return (2 if says_light(text) else 0) + (form == right) - (form == wrong)
 
 
 def _is_variant_kind(opt: FileOption) -> bool:
-    text = f"{opt.name} {opt.file_name}"
+    return _names_a_form(f"{opt.name} {opt.file_name}")
+
+
+@lru_cache(maxsize=50_000)
+def _names_a_form(text: str) -> bool:
     return bool(_ESL.search(text) or _PACKED.search(text) or _LOOSE.search(text))
+
+
+@lru_cache(maxsize=50_000)
+def _says_instead(text: str) -> bool:
+    return bool(_ALTERNATIVE.search(text))
+
+
+def _whole_and_part(a: FileOption, b: FileOption) -> bool:
+    """One of the two is only a piece of the other: "Foo" with everything and "Foo ESL" with
+    just the plugin. They go together, or only the whole one is used."""
+    if only_part(a) != only_part(b):
+        return True
+    small, big = sorted((a.approx_bytes or 0, b.approx_bytes or 0))
+    return 0 < small * 3 < big
 
 
 def siblings(opt: FileOption, files: list[FileOption]) -> list[FileOption]:
     """Other files that are the same thing in another form (use one, not both)."""
-    key = variant_key(opt)
+    key, form = variant_key(opt), _is_variant_kind(opt)
+    # A file can also say it is used instead of the author's main file, whatever its name.
+    first = opt.category == MAIN and opt.is_primary
+    instead = opt.category != MAIN and form and bool(opt.description) and _says_instead(opt.description)
     out = []
     for o in files:
-        if o.file_id == opt.file_id or o.category not in CURRENT or o.fit.hidden:
+        same_name = bool(key) and _variant_key(o.name) == key
+        if not (same_name or first or instead) or o.file_id == opt.file_id or o.category not in CURRENT or o.fit.hidden:
             continue
-        same_name = bool(key) and variant_key(o) == key and (_is_variant_kind(o) or _is_variant_kind(opt))
-        said_so = ((o.category != MAIN and opt.category == MAIN and o.description and _ALTERNATIVE.search(o.description)
-                    and _is_variant_kind(o) and opt.is_primary)
-                   or (opt.category != MAIN and o.category == MAIN and opt.description
-                       and _ALTERNATIVE.search(opt.description) and _is_variant_kind(opt) and o.is_primary))
-        if same_name or said_so:
+        if same_name and (form or _is_variant_kind(o)) and not _whole_and_part(o, opt) \
+                or instead and o.category == MAIN and o.is_primary \
+                or first and o.category != MAIN and o.description and _is_variant_kind(o) and _says_instead(o.description):
             out.append(o)
     return out
 
@@ -312,7 +353,11 @@ _RES_WORDS = re.compile(r"\b(?:textures?|tex|res(?:olution)?|mix(?:ed)?|and|vers
 
 def texture_sizes(opt: FileOption) -> frozenset:
     """Texture sizes a file says it has, in K: "2K" -> {2}, "2K4K" or "2K-4K mix" -> {2, 4}."""
-    text = opt.name or ""
+    return _sizes_in(opt.name or "")
+
+
+@lru_cache(maxsize=50_000)
+def _sizes_in(text: str) -> frozenset:
     sizes = {0.5 if m.group(1) == "512" else float(m.group(1)) for m in _RES_K.finditer(text)}
     sizes |= {float(_PX_TO_K[m.group(1)]) for m in _RES_PX.finditer(text)}
     return frozenset(sizes)
@@ -320,7 +365,12 @@ def texture_sizes(opt: FileOption) -> frozenset:
 
 def texture_key(opt: FileOption) -> str:
     """The file's name without the size words: the same textures in other sizes share it."""
-    text = _RES_K.sub(" ", opt.name or "")
+    return _texture_key(opt.name or "")
+
+
+@lru_cache(maxsize=50_000)
+def _texture_key(name: str) -> str:
+    text = _RES_K.sub(" ", name)
     text = _RES_PX.sub(" ", text)
     text = re.sub(r"[-_.()\[\]+/&,|]", " ", text.lower())
     text = _RES_WORDS.sub(" ", text)
@@ -386,12 +436,17 @@ _OLDISH = re.compile(r"\b(?:legacy|outdated|deprecated|obsolete|old(?:er)? versi
 
 def extra_kind(opt: FileOption) -> str:
     """"translation", "docs" or "old" for files you'd rarely want; "" otherwise."""
-    text = f"{opt.name} {opt.file_name}"
+    return _extra_kind(opt.name, opt.file_name)
+
+
+@lru_cache(maxsize=50_000)
+def _extra_kind(name: str, file_name: str) -> str:
+    text = f"{name} {file_name}"
     if _LANG.search(text):
         return "translation"
     if _DOCS.search(text):
         return "docs"
-    if _OLDISH.search(opt.name):
+    if _OLDISH.search(name):
         return "old"
     return ""
 
@@ -630,24 +685,25 @@ def _in_language(opt: FileOption, language: str) -> bool:
     return any(re.search(r"(?<![a-z])" + re.escape(w) + r"(?![a-z])", text) for w in _LANGUAGE_WORDS.get(language, ()))
 
 
-def _as_opt(f: FileOption, default: bool) -> "Opt":
+def _as_opt(f: FileOption, default: bool, form: FileOption | None = None) -> "Opt":
+    """``form``: the file in the form you'd get it in (your size, ESL, packed)."""
     from .decide import Opt
-    text = f"{f.name} {f.file_name}"
+    form = form or f
+    text = f"{form.name} {form.file_name}"
     extra = set()
-    sizes = texture_sizes(f)
+    sizes = texture_sizes(form)
     if len(sizes) == 1:
         size = next(iter(sizes))
         extra.add(("texture", (f"{size:g}K")))
-    if _ESL.search(text):
+    if says_light(text):
         extra.add(("esl", "yes"))
-    if _PACKED.search(text):
-        extra.add(("archive", "packed"))
-    elif _LOOSE.search(text):
-        extra.add(("archive", "loose"))
-    return Opt(f.file_id, f.name, default, frozenset(extra))
+    if _archive(text):
+        extra.add(("archive", _archive(text)))
+    return Opt(f.file_id, form.name, default, frozenset(extra))
 
 
 _ADDON = re.compile(r"\b(?:patch(?:es)?|add-?ons?|body ?slide|hotfix(?:es)?)\b", re.I)
+_OPTIONAL = re.compile(r"\boptional\b", re.I)
 _TRANSLATES = re.compile(r"\b(?:translation|translated|traduction|traducci[o\u00f3]n|[u\u00fc]bersetzung|"
                          r"locali[sz]ation|strings?)\b", re.I)
 
@@ -663,6 +719,56 @@ def _FOR_ANOTHER_MOD(name: str) -> bool:
     words = _PATCH_NAME.sub(" ", _UPDATE_NAME.sub(" ", name))
     return bool(_FOR_USERS.search(name) or (_PATCH_NAME.search(name) and re.search(r"[A-Za-z]{3}", words)
                                              and not _UPDATE_NAME.search(name)))
+
+
+def _brand(files: list[FileOption]) -> frozenset:
+    """Words most of a page's files share, whatever they are ("Skyland ..."): a file without
+    them isn't another thing for it."""
+    from .decide import thing
+    names = {thing(f.name) for f in files}
+    words = [w for name in names for w in set(name.split())]
+    return frozenset(w for w in set(words) if words.count(w) >= 3 and words.count(w) * 2 > len(names))
+
+
+_UPDATE_WORDS = {"update", "updated", "hotfix", "hot", "fix", "fixes", "patch", "for", "only", "new", "sse", "se", "ae"}
+
+
+def _telling(f: FileOption) -> set[str]:
+    """The words of a file's name that tell it from the others: "green", "4k", "esl"."""
+    words = re.findall(r"[^\W\d_]{2,}", _RES_PX.sub(" ", _RES_K.sub(" ", f.name.lower())))
+    return {w for w in words if w not in _UPDATE_WORDS and w not in _DULL_WORDS} \
+        | {f"{size:g}k" for size in texture_sizes(f)} | ({"esl"} if says_light(f.name) else set())
+
+
+def _updates_for(updates: list[FileOption], picked: list[FileOption], mains: list[FileOption],
+                 texture: str, loose: bool) -> list[FileOption]:
+    """Of a mod's update files, the ones for the main file you have: not "Foo Blue Update" with
+    Foo Green, and one size of "Foo 2K Hotfix" / "Foo 4K Hotfix"."""
+    from .decide import thing
+    ours = set().union(*[_telling(f) for f in picked])
+    others = [_telling(f) for f in mains if f not in picked]
+    # Another main file's: it has all the words that tell that one from yours, and none the other way.
+    left = [f for f in updates if not any(words - ours and words - ours <= _telling(f) and not _telling(f) & (ours - words)
+                                          for words in others)]
+
+    light = any(says_light(f"{f.name} {f.file_name}") for f in picked)
+    packing = next((a for a in (_archive(f"{f.name} {f.file_name}") for f in picked) if a), "loose" if loose else "packed")
+    own_size = next((min(sizes) for sizes in map(texture_sizes, picked) if len(sizes) == 1), None)
+    size = own_size or parse_texture(texture)
+    alike: dict[str, list[FileOption]] = {}
+    for f in left:
+        alike.setdefault(re.sub(r"(?<=[a-z])\d+", "", thing(f.name)), []).append(f)     # ("Mortar 8K", "Mortar01 4K")
+    drop = []
+    for group in alike.values():
+        sized = [f for f in group if texture_sizes(f)]
+        if len({texture_sizes(f) for f in sized}) > 1:
+            near = min((texture_fit(texture_sizes(f), size) for f in sized)) if size else None
+            drop += [f for f in sized if (texture_fit(texture_sizes(f), size) != near if size
+                                          else texture_sizes(f) != texture_sizes(sized[0]))]
+        for says, want in ((lambda f: says_light(f.name), light), (lambda f: _archive(f.name) or packing, packing)):
+            if len({says(f) for f in group}) > 1:
+                drop += [f for f in group if says(f) != want]
+    return [f for f in left if f not in drop]
 
 
 def goes_with_pick(part: FileOption, main: FileOption, target: GameTarget | None) -> bool:
@@ -715,12 +821,15 @@ def _setup_pick(files: list[FileOption], current: list[FileOption], setup, note:
                 covered |= same(f)
         return reps
 
+    def formed(fid: int) -> list[int]:           # a file in your size, ESL and packed or loose
+        return prefer_variants(files, prefer_texture(files, [fid], texture), loose)
+
     checks: list[str] = []
     reasons: list[str] = []
 
     # 1. What's left off without asking: translations (unless it's your language), readmes and
     #    sources, old / beta / test files. A main file is never dropped for a word in its name
-    #    when it's the author's main file, or the only kind of main file there is
+    #    when it's the author's main file (not just the newest one), or the only kind there is
     #    ("Legacy of the Dragonborn", "Japanese Kimono", "... BETA").
     kind = {f.file_id: extra_kind(f) for f in current}
     speaks = setup.language not in ("", "english")
@@ -737,7 +846,8 @@ def _setup_pick(files: list[FileOption], current: list[FileOption], setup, note:
     plain_mains = [f for f in current if f.category == MAIN and not off(f)]
     own_extras = [f for f in current if f.category != MAIN and own(f)]
     pool = [f for f in current if f not in own_extras
-            and (not off(f) or (f.category == MAIN and (not plain_mains or f is first or own(f))))]
+            and (not off(f) or (f.category == MAIN and (not plain_mains or own(f) or (
+                f is first and (f.is_primary or f.fit.status == "ok" or kind[f.file_id] != "old")))))]
     if not pool:
         pool = [f for f in current if f not in own_extras] or list(current)
 
@@ -766,7 +876,14 @@ def _setup_pick(files: list[FileOption], current: list[FileOption], setup, note:
 
     #    A second main file that is an add-on to the first ("... Bodyslide Patches") goes with
     #    it when it's for you; it is never taken instead of it.
+    #    So is one named "Optional ...", whatever section it is in.
     #    A mod in numbered parts is its parts; its other main files go with them the same way.
+    needed = [a for a in alternatives if a.category == MAIN and not _OPTIONAL.search(a.name)]
+    if needed and primary not in needed and _OPTIONAL.search(primary.name):
+        primary = next((a for a in needed if a.is_primary), needed[0])
+    named_main = [a for a in needed if re.search(r"\bmain\b", a.name, re.I)]
+    if len(named_main) == 1 and not any(f.is_primary for f in mains) and _rank(named_main[0]) <= _rank(primary):
+        primary = named_main[0]          # the author marked none: the newest one is no better guess
     parts = [a for a in alternatives if a.category == MAIN and _PART.search(a.name)]
     if len(parts) >= 2:
         addons = [a for a in alternatives if a.category == MAIN and a not in parts]
@@ -774,8 +891,15 @@ def _setup_pick(files: list[FileOption], current: list[FileOption], setup, note:
             primary = parts[0]
     else:
         parts = []
-        addons = [a for a in alternatives if a is not primary and a.category == MAIN and _ADDON.search(a.name)
-                  and not _ADDON.search(primary.name)]
+        addons = [a for a in alternatives if a is not primary and a.category == MAIN and (
+                  _ADDON.search(a.name) and not _ADDON.search(primary.name)
+                  or _OPTIONAL.search(a.name) and not _OPTIONAL.search(primary.name))]
+    #    So is one that is only a piece of another ("Foo ESL" with just the plugin).
+    same_name = [a for a in alternatives if a.category == MAIN and variant_key(a) == variant_key(primary)]
+    if not parts and _is_variant_kind(primary) and same_name:
+        primary = max([primary] + [a for a in same_name if _whole_and_part(a, primary)], key=_size)
+    addons += [a for a in same_name if a not in addons and a is not primary and _is_variant_kind(a)
+               and _size(a) < _size(primary)]
     alternatives = [a for a in alternatives if a not in addons]
 
     if parts:
@@ -795,13 +919,18 @@ def _setup_pick(files: list[FileOption], current: list[FileOption], setup, note:
                               for i, g in enumerate(groups)], answers)
             decision = Decision([a.file_id for a in groups[one.picked[0]]], one.certain, one.reason, one.passed_over)
     else:
-        decision = decide_one([_as_opt(a, a is primary) for a in alternatives], answers)
+        ends_as: dict[int, FileOption] = {}         # two that come down to the same file are one
+        for a in sorted(alternatives, key=lambda a: a is not primary):
+            ends_as.setdefault(formed(a.file_id)[0], a)
+        alternatives = [a for a in alternatives if a in ends_as.values()]
+        decision = decide_one([_as_opt(a, a is primary, by_id[fid]) for a in alternatives
+                               for fid, rep in ends_as.items() if rep is a], answers, _brand(current))
     main = by_id[decision.picked[0]]
     selected = []
     for fid in decision.picked:
-        selected += prefer_variants(files, prefer_texture(files, [fid], texture), loose)
+        selected += formed(fid)
     sized = [by_id[fid] for fid in selected if fid not in decision.picked]
-    by_size = bool(texture and sized and any(texture_siblings(f, files) for f in sized))
+    by_size = bool(texture and sized and any(texture_siblings(f, files) or texture_sizes(f) != texture_sizes(main) for f in sized))
     taken = set()
     for fid in selected + [main.file_id]:
         taken |= same(by_id[fid])
@@ -823,7 +952,7 @@ def _setup_pick(files: list[FileOption], current: list[FileOption], setup, note:
         each = decide_each([_as_opt(r, False) for r in choices(group)], answers, default_on=lambda o: False,
                            already=main_says)
         for fid in each.picked:
-            selected += prefer_variants(files, prefer_texture(files, [fid], texture), loose)
+            selected += formed(fid)
         if each.reason:
             reasons.append(each.reason)
         if is_main and each.passed_over:
@@ -831,24 +960,38 @@ def _setup_pick(files: list[FileOption], current: list[FileOption], setup, note:
     left_off = [f for f in current if f.category in (OPTIONAL, MISC) and f.file_id not in selected
                 and f not in own_extras]
 
+    selected = list(dict.fromkeys(prefer_variants(files, selected, loose)))
+
     # 4. Update files newer than the main file, when they're for what was picked.
     if setup.updates == "take":
         picked_main = by_id[selected[0]] if selected else main
-        selected += [f.file_id for f in pool if f.category == UPDATE and f.uploaded > picked_main.uploaded
-                     and f.file_id not in selected and not _FOR_ANOTHER_MOD(f.name)
-                     and goes_with(_as_opt(f, False), answers, main_says)]
+        newer = [f for f in pool if f.category == UPDATE and f.uploaded > picked_main.uploaded
+                 and f.file_id not in selected and not _FOR_ANOTHER_MOD(f.name)
+                 and goes_with(_as_opt(f, False), answers, main_says)]
+        newer = _updates_for(newer, [by_id[fid] for fid in selected], [f for f in current if f.category == MAIN],
+                             texture, loose)
+        # Several that only say they need the main file ("Foo Red", "Foo Blue"): one of them.
+        pieces = [f for f in newer if only_part(f) and not _UPDATE_NAME.search(f.name)]
+        if len(choices(pieces)) > 1:
+            one = decide_one([_as_opt(f, f.is_primary) for f in choices(pieces)], answers)
+            newer = [f for f in newer if f not in pieces or f.file_id in one.picked]
+            if not one.certain:
+                checks.append(one.reason.removeprefix("author's default - "))
+        selected += [f.file_id for f in newer]
 
     # 5. Files in your language: the one there is; several to pick from are yours to choose.
-    selected += [f.file_id for f in own_with if f.file_id not in selected]
+    selected += prefer_variants(files, [f.file_id for f in own_with], loose)
     theirs = choices(own_extras)
     if len(theirs) == 1 or (theirs and own_with):
-        selected += [f.file_id for f in theirs[:1] if f.file_id not in selected]
+        selected += prefer_variants(files, [f.file_id for f in theirs[:1]], loose)
     elif theirs:
         checks.append(f"your language: {len(theirs)} {setup.language.capitalize()} files to choose from "
                       f"({_names(theirs)})")
     if (own_with or len(theirs) == 1) and not any("your language" in r for r in reasons):
         reasons.append(f"{setup.language.capitalize()} (your language)")
-    selected = list(dict.fromkeys(prefer_variants(files, selected, loose)))
+    selected = list(dict.fromkeys(selected))
+    checks += [f"{by_id[fid].name}: {by_id[fid].fit.note or 'its name can be read as for another game version'}"
+               for fid in selected if by_id[fid].fit.unsure]
 
     why = "; ".join(dict.fromkeys(r for r in reasons if r)) or \
         ("only one main file" if len(alternatives) == 1 else "picked by your setup")

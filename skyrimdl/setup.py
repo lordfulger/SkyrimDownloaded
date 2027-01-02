@@ -202,8 +202,9 @@ def _pattern(form: str, case_sensitive: bool) -> re.Pattern:
                       0 if case_sensitive else re.I)
 
 
-_COMPILED: list[tuple[str, str, re.Pattern]] = [
-    (kind, value, _pattern(form, form in CASE_SENSITIVE))
+#: (kind, value, pattern, a part of it that a name must have: looking for that first is much faster)
+_COMPILED: list[tuple[str, str, re.Pattern, str]] = [
+    (kind, value, _pattern(form, form in CASE_SENSITIVE), max(re.split(r"[\s\-:x]+", form.lower()), key=len))
     for kind, values in KINDS.items() for value, forms in values.items() for form in forms
 ]
 # "SoS - The Wilds" / "Sounds of Skyrim" is a sound mod, not the body.
@@ -230,7 +231,10 @@ def recognise(text: str) -> frozenset:
 def _recognise(text: str) -> frozenset:
     found: set[tuple[str, str]] = set()
     spots: dict[tuple[str, str], list[tuple[int, int]]] = {}
-    for kind, value, pattern in _COMPILED:
+    lower = text.lower()
+    for kind, value, pattern, part in _COMPILED:
+        if part not in lower:
+            continue
         for m in pattern.finditer(text):
             found.add((kind, value))
             spots.setdefault((kind, value), []).append(m.span())

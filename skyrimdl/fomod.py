@@ -508,17 +508,21 @@ _SIZE = re.compile(r"(?<![A-Za-z0-9])(?:([1248])\s?k|(1024|2048|4096|8192))(?![A
 _PIXELS = {"1024": "1", "2048": "2", "4096": "4", "8192": "8"}
 
 
+_WITHOUT = re.compile(r"(?<![A-Za-z])(?:non|not|no|without)[-_ ]{0,3}(?:an? )?(esl|espfe|bsa|packed)(?![A-Za-z])", re.I)
+
+
 def _extras(text: str) -> frozenset:
     """What an option's name says that My setup's word list doesn't cover."""
     out = set()
     sizes = {(m.group(1) or _PIXELS[m.group(2)]) + "K" for m in _SIZE.finditer(text)}
     if len(sizes) == 1:
         out.add(("texture", sizes.pop()))
+    text, without = _WITHOUT.sub(" ", text), {m.group(1).lower() for m in _WITHOUT.finditer(text)}
     if re.search(r"(?<![A-Za-z])(?:esl|espfe)(?![A-Za-z])", text, re.I):
         out.add(("esl", "yes"))
     if re.search(r"(?<![A-Za-z])(?:bsa|packed)(?![A-Za-z])", text, re.I):
         out.add(("archive", "packed"))
-    elif re.search(r"(?<![A-Za-z])loose(?![A-Za-z])", text, re.I):
+    elif re.search(r"(?<![A-Za-z])loose(?![A-Za-z])", text, re.I) or without & {"bsa", "packed"}:
         out.add(("archive", "loose"))
     return frozenset(out)
 

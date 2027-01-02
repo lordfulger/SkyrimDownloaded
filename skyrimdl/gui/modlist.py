@@ -11,33 +11,12 @@ def running_now(app) -> bool:
     return bool(getattr(app, "_run_stage", ""))
 
 
-def read_list_text(path: Path) -> tuple[str, bool]:
-    """(a list file's text, whether it is UTF-8). Notepad and older programs also save as UTF-16
-    or in Windows' own code page."""
-    raw = path.read_bytes()
-    try:
-        text, utf8 = raw.decode("utf-8-sig"), True
-    except UnicodeDecodeError:
-        utf8 = False
-        if raw[:2] in (b"\xff\xfe", b"\xfe\xff"):
-            text = raw.decode("utf-16", errors="replace")
-        else:
-            import locale
-            for encoding in (locale.getpreferredencoding(False), "cp1252", "latin-1"):
-                try:
-                    text = raw.decode(encoding)
-                    break
-                except (UnicodeDecodeError, LookupError):
-                    continue
-    return text.replace("\r\n", "\n").replace("\r", "\n"), utf8
-
-
 class ListMixin:
     # -- the picks are kept beside the list's file -----------------------------------------
 
     def _picks(self) -> dict:
         return {p.entry.key: (tuple(p.selected), p.picked_by) for p in self.plans
-                if p.selected and not p.needs_choice and not p.error and not p.skipped}
+                if (p.selected or p.picked_by == "hand") and not p.needs_choice and not p.error and not p.skipped}
 
     def _keep_choices(self, everything: bool = False) -> None:
         """Save the picks beside the list they were made for, when that list is a file and they
@@ -63,7 +42,7 @@ class ListMixin:
 
     def _read_list(self, path: Path) -> None:
         try:
-            text, _ = read_list_text(path)
+            text = read_list(path)
         except OSError as err:
             messagebox.showerror("SkyrimDownloaded", f"Can't read {path}:\n{err}", parent=self._parent())
             return
@@ -112,7 +91,7 @@ class ListMixin:
         if not self.list_path or not self.list_path.is_file():
             return False
         try:
-            on_disk, _ = read_list_text(self.list_path)
+            on_disk = read_list(self.list_path)
         except OSError:
             return False
         return on_disk.rstrip() == self.list_text.get("1.0", "end-1c").rstrip()
@@ -121,8 +100,9 @@ class ListMixin:
     def _odd_file(path: Path) -> bool:
         """Not UTF-8: it was read by a good guess, so the app doesn't write over it by itself."""
         try:
-            return not read_list_text(path)[1]
-        except OSError:
+            path.read_text(encoding="utf-8")
+            return False
+        except (OSError, UnicodeDecodeError):
             return True
 
     def import_collection(self) -> None:
@@ -278,7 +258,7 @@ class ListMixin:
             # (when these mods are another list's, what was picked for this list goes first)
             mine = [p for p in self.plans if self._plans_here or p.entry.key not in remembered]
             remembered.update({p.entry.key: list(p.selected) for p in mine
-                               if p.chosen_by_user and not p.needs_choice and not p.error})
+                               if p.chosen_by_user and not p.needs_choice})
             hand |= {p.entry.key for p in mine if p.picked_by == "hand"}
             hand -= {p.entry.key for p in mine if p.picked_by == "kept"}
         client = self.client
@@ -292,10 +272,12 @@ class ListMixin:
         made, saved = client.requests_made, client.requests_saved
         self._lookup_key, self._lookup_fresh = self._target_key(target), self.fresh_var.get()
         began = time.time()
+        previous = self.plans if self._plans_here else None     # for a mod that can't be looked up now
 
         def work():
             try:
                 plans = resolve(client, entries, remembered=remembered, target=target, hand=hand,
+                                previous=previous,
                                 on_progress=lambda d, t, p: self.events.put(("lookup-progress", (d, t))))
             finally:
                 client.refresh = False

@@ -22,7 +22,7 @@ from .. import __version__
 from ..config import Settings, choices_path, load_choices, save_choices
 from ..engine import (QUEUED, DONE, missing_requirements, FAILED, SENT, SKIPPED, STOPPED, WORKING, Job, ModPlan, Runner,
                      jobs_for, resolve, summary)
-from ..links import parse_list
+from ..links import parse_list, read_list
 from .. import finder
 from .. import theme as theme_mod
 from ..managers import ManagerError, make_target

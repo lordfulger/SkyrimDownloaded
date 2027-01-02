@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import codecs
 import copy
+import locale
 import os
 import re
 from dataclasses import dataclass, field
@@ -234,7 +235,8 @@ def read_list(path: Path) -> str:
         text = raw.decode("utf-8-sig", "replace")
         odd = text.count("\ufffd")
         if odd and odd >= sum(c > "\x7f" for c in text) - odd:     # (one odd byte doesn't make it ANSI)
-            text = raw.decode("cp1252", "replace")
+            own = codecs.lookup(locale.getpreferredencoding(False)).name
+            text = raw.decode("cp1252" if own in ("utf-8", "ascii") else own, "replace")
     return text.replace("\r\n", "\n").replace("\r", "\n")
 
 

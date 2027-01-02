@@ -13,6 +13,8 @@ if HAVE_TK:
     import tkinter as tk
     from tkinter import filedialog, messagebox
 
+from skyrimdl.nexus import NexusError
+
 LINK = "https://www.nexusmods.com/skyrimspecialedition/mods/%d"
 
 
@@ -96,6 +98,28 @@ class ListTests(unittest.TestCase):
         with mock.patch.object(messagebox, "askyesno", return_value=True):
             app.start_over()
         self.assertEqual(self.saved(a)[key]["files"], [2001])
+
+    def test_a_lookup_that_fails_keeps_the_mod_and_your_pick(self):
+        app, root = self.looked_up(2000, 266)
+        self.hand(app, 2000, 2002)
+        title = self.plan(app, 2000).title
+        good = app.client.mod
+        app.client.mod = mock.Mock(side_effect=NexusError("Can't reach Nexus Mods"))
+        self.lookup(app, root)
+        plan = self.plan(app, 2000)
+        self.assertIn("reach", plan.error)
+        self.assertEqual((plan.title, plan.selected), (title, [2002]))
+        app.client.mod = good
+        self.lookup(app, root)
+        plan = self.plan(app, 2000)
+        self.assertEqual((plan.error, plan.selected, plan.picked_by), (None, [2002], "hand"))
+
+    def test_a_mod_you_left_out_is_saved_as_left_out(self):
+        a = self.file("a.txt", 2000, 266)
+        app, root = self.looked_up(path=a)
+        key = self.hand(app, 2000).entry.key
+        self.open(app, self.file("b.txt", 12604))
+        self.assertEqual(self.saved(a)[key]["files"], [])
 
     def test_what_still_waits_for_you_isnt_saved_as_chosen(self):
         a = self.file("a.txt", 2000, 266)

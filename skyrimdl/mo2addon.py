@@ -410,6 +410,7 @@ LOOK_AGAIN = 15     # with nothing new in the folder, still work it all out ever
 
 PLAN_FILE = "SkyrimDownloaded-install.json"
 SKIP_FILE = "SkyrimDownloaded-install.skip.json"
+STILL_OFF_FILE = "mo2-still-off.json"
 TITLE = "SkyrimDownloaded"
 TOOL_NAME = "SkyrimDownloaded Installer"
 OPTIONS_LOG = "mo2-options.txt"     # what was ticked in each mod's installer, next to the status file
@@ -718,6 +719,26 @@ def mark_done(downloads, plan_id):
     done = done_plans(downloads) | {plan_id}
     with open(os.path.join(downloads, STATE_FILE), "w", encoding="utf-8") as fh:
         json.dump({"done": sorted(done)}, fh)
+
+
+def still_off(plan, names=None):
+    """The mods installed but not switched on yet: kept in a file next to the status, for when
+    MO2 is closed in between. ``names``: write these down instead."""
+    if not plan.get("status"):
+        return []
+    path = os.path.join(os.path.dirname(plan["status"]), STILL_OFF_FILE)
+    try:
+        if names is None:
+            with open(path, encoding="utf-8") as fh:
+                return [str(name) for name in json.load(fh)]
+        if names:
+            with open(path, "w", encoding="utf-8") as fh:
+                json.dump(names, fh)
+        elif os.path.exists(path):
+            os.remove(path)
+    except Exception:
+        pass
+    return []
 
 
 def separator_name(title):
@@ -1147,14 +1168,15 @@ def is_on(mod_list, name):
 
 def run(organizer, downloads, steps, ask_continue=lambda message: True, set_order=True, finish=True,
         on_install=lambda entry: None, hide=False, replace=True, plan=None, listed=None,
-        new_plugins=lambda names: None, layout=None):
+        new_plugins=lambda names: None, layout=None, after_install=lambda name: None, all_on=lambda: None):
     """Install the steps, then order and enable the mods. Returns a summary dict.
     ``finish=False`` is one round of installing while the rest downloads: only the mods
     just installed are switched on, and MO2 isn't asked to refresh.
     ``replace``: a newer version takes the older one's place in MO2, under the name and in
     the place that one has; ``plan`` is then everything being installed and ``listed`` the
     whole list, when that is more. ``new_plugins`` is told the
-    plugins such an update brought along (MO2 leaves those off)."""
+    plugins such an update brought along (MO2 leaves those off). ``after_install`` is told each
+    new mod that is to be switched on (None: one that stays as it was), ``all_on`` when they are."""
     installed, skipped, missing, failed, names, replaced, earlier = [], [], [], [], [], [], []
     whole = [entry for entry, _, _ in steps] if plan is None else plan
     here = {id(entry): i for i, entry in enumerate(whole)}
@@ -1215,6 +1237,7 @@ def run(organizer, downloads, steps, ask_continue=lambda message: True, set_orde
             continue
         installed.append(archive)
         step_names.append(mod.name())
+        after_install(None if mod.name() in stay else mod.name())
     names = [n for n in dict.fromkeys(step_names) if n]
     new = set()
     for (e, archive, already), name in zip(steps, step_names):
@@ -1233,6 +1256,7 @@ def run(organizer, downloads, steps, ask_continue=lambda message: True, set_orde
                 mod_list.setActive(name, True)
             except Exception:
                 pass
+        all_on()
 
     after_refresh(organizer, switch_on)
     if hide:        # all at once: MO2 re-reads its whole downloads list when a .meta changes
@@ -1310,6 +1334,15 @@ class SkyrimDownloadedInstaller(mobase.IPluginTool):
         self._unfound_tries = {}
         self._pressed = 0              # how often its "Plugin not found" box was closed for you
         self._reordered = 0            # ...and its "failed to restore load order" box
+        self._resumed = False          # mods MO2 was closed on have been seen to
+        self._misplaced = set()        # the plugins that was about, until the order is saved
+        try:                           # before MO2's window is there: it can show that box while it starts
+            if QTimer is not None:
+                self._ok_timer = QTimer()
+                self._ok_timer.timeout.connect(self._press_ok)
+                self._ok_timer.start(100)
+        except Exception:
+            pass
         try:
             organizer.onUserInterfaceInitialized(lambda window: self._start_watching())
         except Exception:
@@ -1331,14 +1364,12 @@ class SkyrimDownloadedInstaller(mobase.IPluginTool):
         self._timer = QTimer()
         self._timer.timeout.connect(self._poll)
         self._timer.start(4000)
-        self._ok_timer = QTimer()
-        self._ok_timer.timeout.connect(self._press_ok)
-        self._ok_timer.start(300)
 
     def _press_ok(self):
         """Should MO2 still put up its "Plugin not found" box while this add-on is installing
         or switching mods on: press OK, and remember the plugin to switch it on afterwards.
-        Its "failed to restore load order" box: OK, there is nothing to put right (NOT_RESTORED).
+        Its "failed to restore load order" box: OK, whenever it comes up - MO2 shows it while it
+        starts as well, and there is nothing to put right (NOT_RESTORED).
         And its "Mod Exists" box, when a newer version goes over the older one: Replace.
         No other box is touched."""
         if REPLACING["now"] and QApplication is not None:
@@ -1351,7 +1382,7 @@ class SkyrimDownloadedInstaller(mobase.IPluginTool):
                         return
             except Exception:
                 pass
-        if not (PICKING.get("run") or WAITING["pending"] or WAITING["working"]) or QApplication is None:
+        if QApplication is None:
             return
         try:
             box = QApplication.activeModalWidget()
@@ -1360,15 +1391,52 @@ class SkyrimDownloadedInstaller(mobase.IPluginTool):
             text = str(box.text())
             if text.startswith(NOT_RESTORED):
                 self._reordered += 1
+                self._misplaced.add(text[len(NOT_RESTORED):].strip())
                 box.accept()
                 return
-            if not text.startswith(NOT_FOUND):
+            if not (PICKING.get("run") or WAITING["pending"] or WAITING["working"]) or not text.startswith(NOT_FOUND):
                 return
             self._unfound.append(text[len(NOT_FOUND):].strip())
             self._pressed += 1
             box.accept()
         except Exception:
             pass
+
+    def _switch_on_left(self, plan):
+        """Once after MO2 starts: the mods it was closed on before they were switched on. It may
+        show such a mod as on while its plugins are off, so those are switched on by name."""
+        if self._resumed:
+            return
+        self._resumed = True
+        left = still_off(plan)
+
+        def switch_on():
+            mod_list = self._organizer.modList()
+            for name in left:
+                try:
+                    mod = _get_mod(self._organizer, mod_list, name)
+                    if mod is not None:
+                        mod_list.setActive(name, True)
+                        self._unfound.extend(sorted(plugins_of(mod)))
+                except Exception:
+                    pass
+            still_off(plan, [])
+
+        if left:
+            after_refresh(self._organizer, switch_on)
+
+    def _save_order(self):
+        """After a "failed to restore load order" box: have MO2 save the order it came to, by
+        putting that plugin where it is. Until then every install brings the box back."""
+        names, self._misplaced = sorted(self._misplaced), set()
+        for name in names:
+            try:
+                plugins = self._organizer.pluginList()
+                place = plugins.priority(name)
+                if place >= 0:
+                    plugins.setPriority(name, place)
+            except Exception:
+                pass
 
     def _switch_on_unfound(self):
         """The plugins MO2 couldn't find when their mod was switched on: once it knows them,
@@ -1509,6 +1577,13 @@ class SkyrimDownloadedInstaller(mobase.IPluginTool):
                 return
             for _, done in list(pending):
                 done()
+        if not self._resumed and not self._busy:
+            try:
+                self._switch_on_left(read_plan_file(self._organizer.downloadsPath()))
+            except Exception:
+                pass            # no list yet
+            if WAITING["pending"]:
+                return
         if self._unfound and not self._busy:
             self._switch_on_unfound()
         try:
@@ -1567,13 +1642,23 @@ class SkyrimDownloadedInstaller(mobase.IPluginTool):
                           **dict(counts, installed=done[0]))
                 done[0] += 1
 
+            self._switch_on_left(plan)
+            off = []
+
+            def after_install(name):
+                self._save_order()
+                if name:
+                    off.append(name)
+                    still_off(plan, off)
+
             switched = self._skip_quick_install()
             start_picking(self._organizer, plan)
             try:
                 result = run(self._organizer, downloads, steps, ask_continue=self._ask, finish=finish,
                              on_install=on_install, hide=self._hide_installed(),
                              replace=self._replace_older(), plan=plan.get("mods") or [], listed=plan.get("listed"),
-                             new_plugins=self._unfound.extend, layout=plan.get("layout"))
+                             new_plugins=self._unfound.extend, layout=plan.get("layout"),
+                             after_install=after_install, all_on=lambda: still_off(plan, []))
             finally:
                 stop_picking()
                 if switched:            # installs you start yourself in MO2 show it as before
@@ -1901,11 +1986,6 @@ class SkyrimDownloadedOptions(getattr(mobase, "IPluginInstallerSimple", object))
             own = int(nexus_id or 0)
         except (TypeError, ValueError):
             own = 0
-        result = fomod.choose(installer, self._file_state, PICKING["known"], setup, own_id=own,
-                              versions=self._versions())
-        if result.unsure and setup.when_unsure == "ask":
-            raise fomod.Unsure("not sure about " + result.unsure[0])
-
         entries, paths, folders = {}, [], []
 
         def see(parent, entry):
@@ -1918,7 +1998,14 @@ class SkyrimDownloadedOptions(getattr(mobase, "IPluginInstallerSimple", object))
             return mobase.IFileTree.CONTINUE
 
         tree.walk(see, "/")
-        placed, missing = fomod.lay_out(result.files, paths, base, folders)
+        for something in (False, True):     # nothing of it? Then its first choice, rather than that
+            result = fomod.choose(installer, self._file_state, PICKING["known"], setup, own_id=own,
+                                  versions=self._versions(), something=something)
+            if result.unsure and setup.when_unsure == "ask":
+                raise fomod.Unsure("not sure about " + result.unsure[0])
+            placed, missing = fomod.lay_out(result.files, paths, base, folders)
+            if placed or missing:
+                break
         if missing:
             raise fomod.Unsure("the archive doesn't have what its installer names: " + ", ".join(missing[:3]))
         if not placed:

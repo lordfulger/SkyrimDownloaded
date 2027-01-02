@@ -635,10 +635,12 @@ def _join(names: list[str]) -> str:
 
 
 def choose(installer: Installer, file_state, known: Known | None = None, setup: Setup | None = None,
-           own_id=0, versions: dict | None = None) -> Result:
+           own_id=0, versions: dict | None = None, something: bool = False) -> Result:
     """Tick the installer's options. ``file_state(name)`` is MO2's answer for a plugin:
     "Active", "Inactive" or "Missing". ``known``: the mods of the list. ``own_id``: the Nexus
-    id of the mod being installed, whose own name is no reason to tick anything."""
+    id of the mod being installed, whose own name is no reason to tick anything.
+    ``something``: the first time round nothing at all was installed, and the player did pick
+    this file - so the first "one of these, or none" that could go either way isn't left empty."""
     setup = setup or Setup()
     if known is None or not setup.tick_patches:
         known = Known()
@@ -697,7 +699,7 @@ def choose(installer: Installer, file_state, known: Known | None = None, setup: 
                 elif not left:
                     done([], "none of them is for your game version")
                     continue
-                elif one_only and len(left) == 1:
+                elif one_only and len(left) == 1 and (left[0] in mine or group.kind == "SelectExactlyOne"):
                     done(left, "for your game version" if left[0] in mine
                          else "the only one not for another game version")
                     continue
@@ -759,8 +761,16 @@ def choose(installer: Installer, file_state, known: Known | None = None, setup: 
                 decision = decide_one([opt(i) for i in pool], setup)
                 if yes:
                     result.patches += 1
-                if group.kind == "SelectAtMostOne" and not yes and not decision.certain and not default:
-                    done([], "none (as the author set it)")
+                may_be_none = group.kind == "SelectAtMostOne" and not yes and not default
+                if may_be_none and all(evidence.get(i) == "no" for i in pool):
+                    done([], "none (they are for mods you don't have)")
+                elif may_be_none and (not decision.certain or decision.reason == "the only one"):
+                    empty = not any(option.files for chosen in run.chosen for option in chosen)
+                    if something and empty:
+                        done(decision.picked, "the first one - the author ticks none, which would install nothing",
+                             certain=False)
+                    else:
+                        done([], "none (as the author set it)")
                 elif not yes and not decision.certain and len(pool) < len(usable) and len(pool) == 1:
                     done(decision.picked, "the only one not for a mod you don't have")
                 else:

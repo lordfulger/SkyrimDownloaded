@@ -458,6 +458,33 @@ class GameVersionTests(unittest.TestCase):
         self.assertEqual(sources(choose(data, versions=self.AE)), ["core"])
 
 
+class NothingPickedTests(unittest.TestCase):
+    """You picked the file, so an installer that would leave nothing of it gets its first choice."""
+
+    def test_one_of_a_group_that_may_be_left_empty(self):
+        # Left Hand Ring Icon for SkyUI SE, as it really is
+        no_skyui = when(f'<dependencies operator="Or">{file_dep("SkyUI_SE.esp", "Inactive")}'
+                        f'{file_dep("SkyUI_SE.esp", "Missing")}</dependencies>', "NotUsable")
+        data = xml(steps(step("", group("", "SelectAtMostOne", option("Icon", folder("a"), patterns=no_skyui),
+                                        option("Icon and Sort", folder("b"), patterns=no_skyui)))))
+        active = {"state": lambda name: "Active"}
+        self.assertEqual(sources(choose(data, **active)), [])
+        result = choose(data, something=True, **active)
+        self.assertEqual(sources(result), ["a"])
+        self.assertEqual(len(result.unsure), 1)
+        self.assertEqual(sources(choose(data, something=True)), [])             # no SkyUI: none can be used
+
+    def test_not_one_for_a_mod_you_dont_have_or_another_version(self):
+        data = xml(steps(step("", group("Patches", "SelectAtMostOne", option("No USSEP", folder("a")),
+                                        option("1.5.97", folder("b"))))))
+        self.assertEqual(sources(choose(data, something=True, versions={"game": "1.6.1170"})), [])
+
+    def test_only_the_first_such_group_and_only_when_nothing_else_is_installed(self):
+        both = [group(g, "SelectAtMostOne", option(g + "1", folder(g + "1")), option(g + "2", folder(g + "2")))
+                for g in ("x", "y")]
+        self.assertEqual(sources(choose(xml(steps(step("", *both))), something=True)), ["x1"])
+
+
 class ShortNameTests(unittest.TestCase):
     """The short names a mod goes by - not those of the mods its title says it is for."""
 

@@ -912,10 +912,6 @@ class AddonTests(unittest.TestCase):
         self.plugin.QMessageBox = Box
         self.plugin.QApplication = types.SimpleNamespace(activeModalWidget=Box)
         p._press_ok()
-        self.assertEqual(closed, [])                        # not this add-on's doing: yours to read
-        self.plugin.PICKING["run"] = True
-        p._press_ok()
-        self.plugin.stop_picking()
         self.assertEqual((len(closed), p._unfound, p._pressed), (1, [], 0))
         self.assertEqual(p._reordered, 1)
 
@@ -928,8 +924,79 @@ class AddonTests(unittest.TestCase):
         with mock.patch.object(p, "check_auto", side_effect=AssertionError("started a round")):
             self.plugin.after_refresh(org, work)
         self.assertEqual(during, [(2, None)])
-        p._press_ok()
-        self.assertEqual(len(closed), 2)
+
+    def test_the_load_order_box_is_closed_at_any_time(self):
+        # MO2 shows it while it starts too, before its window is there and the add-on has work
+        timers = []
+
+        class Timer:
+            def __init__(self):
+                self.timeout = types.SimpleNamespace(connect=lambda f: setattr(self, "what", f))
+                timers.append(self)
+
+            def start(self, every):
+                self.every = every
+        self.plugin.QTimer = Timer
+        p, org = self.auto()
+        self.assertEqual([t.what for t in timers], [p._press_ok])
+        closed = []
+
+        class Box:
+            def text(self):
+                return "failed to restore load order for B.esp"
+
+            def accept(self):
+                closed.append(1)
+        self.plugin.QMessageBox = Box
+        self.plugin.QApplication = types.SimpleNamespace(activeModalWidget=Box)
+        timers[0].what()
+        self.assertEqual(closed, [1])
+        org.ui_callback(None)
+        self.assertEqual([t.what for t in timers], [p._press_ok, p._poll])
+
+    def test_after_a_load_order_box_the_order_is_saved_so_it_doesnt_come_back(self):
+        p, org = self.auto()
+        places = {"B.esp": 7}
+        saved = []
+        org.pluginList = lambda: types.SimpleNamespace(
+            priority=lambda name: places.get(name, -1), setPriority=lambda name, to: saved.append((name, to)))
+        install, at = org.installMod, []
+
+        def with_box(path, name):
+            at.append(list(saved))
+            if len(at) == 2:
+                p._misplaced |= {"B.esp", "Gone.esp"}
+            return install(path, name)
+        org.installMod = with_box
+        p._poll()
+        self.assertEqual(at, [[], [], [("B.esp", 7)], [("B.esp", 7)]])      # right after that install, once
+
+    def test_mods_whose_switching_on_was_cut_short_are_switched_on_next_time(self):
+        p, org = self.auto()
+        waiting = []
+        org.onNextRefresh = lambda callback, now=True: waiting.append(callback)
+        p._poll()                               # MO2 is closed before these are switched on
+        self.assertEqual(org.list.active, set())
+        self.plugin.WAITING["pending"].clear()
+        names = [n for n in org.list.order if not n.endswith("_separator")]
+        for name in names:                      # (where each mod's files are)
+            folder = self.tmp / "mods" / name
+            folder.mkdir(parents=True)
+            (folder / (name[:6] + ".esp")).write_text("")
+            org.list.mods[name].absolutePath = lambda folder=folder: str(folder)
+        states = {name[:6] + ".esp": self.plugin.mobase.PluginState.INACTIVE for name in names}
+        org.pluginList = lambda: types.SimpleNamespace(state=states.get, setState=states.__setitem__)
+        org.onNextRefresh = lambda callback, now=True: callback()
+        again = self.plugin.createPlugins()[0]  # MO2 started again
+        again.init(org)
+        again._report = lambda result: None
+        again._poll()
+        again._poll()
+        self.assertEqual(org.list.active, set(names))
+        self.assertEqual(set(states.values()), {self.plugin.mobase.PluginState.ACTIVE})
+        states[next(iter(states))] = self.plugin.mobase.PluginState.INACTIVE   # you switch one off
+        again._poll()
+        self.assertIn(self.plugin.mobase.PluginState.INACTIVE, states.values())
 
     def test_the_report_counts_the_load_order_boxes(self):
         p, org = self.auto()

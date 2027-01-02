@@ -324,6 +324,18 @@ class OptionsTests(unittest.TestCase):
         self.assertIn("nothing", picking["notes"][-1]["why"])
         self.assertNotEqual(self.install(data=own, nexus_id=5).laid(), {})
 
+    STATUE = xml(steps(step("S", group("Statue", "SelectAtMostOne", option("HD", folder("Red")),
+                                       option("HD Cape", folder("Blue"))))))
+
+    def test_an_installer_that_would_leave_nothing_gets_its_first_choice(self):
+        picking = self.picking()
+        self.assertEqual(self.install(data=self.STATUE).laid(), {"c.dds": "Red/c.dds"})
+        self.assertEqual(len(picking["notes"][-1]["unsure"]), 1)
+
+    def test_in_assisted_that_first_choice_is_yours(self):
+        self.picking(setup={"when_unsure": "ask"})
+        self.assertEqual(self.install(data=self.STATUE), self.mobase.InstallResult.NOT_ATTEMPTED)
+
     def test_the_game_s_version_is_read_the_way_mo2_s_installer_reads_it(self):
         class Version:
             def canonicalString(self):

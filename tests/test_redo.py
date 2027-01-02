@@ -70,6 +70,38 @@ class RedoTests(unittest.TestCase):
         org = self.go([("Base", 5, 50, "b.7z", None)], [self.mod("Other", 6, 60, "o.7z")])
         self.assertEqual(org.installed, ["b.7z"])
 
+    def test_not_one_you_merged_with_another_file_of_the_list(self):
+        # Its folder holds both: installing one over it would take the other's files away.
+        both = self.mod("My Base", 5, 50, "patch.7z", files=("main.nif", "patch.esp"))
+        meta = both.folder / "meta.ini"
+        meta.write_text(meta.read_text().replace("size=1", "2\\modid=5\n2\\fileid=51\nsize=2"))
+        org = self.go([("Main", 5, 50, "main.7z", None), ("Patch", 5, 51, "patch.7z", None)], [both], active=["My Base"])
+        before = list(org.installed)
+        path, plan = self.plan(Patch=100.0)
+        plan["id"] = "redo"
+        path.write_text(json.dumps(plan))
+        self.tool._poll()
+        self.tool._poll()
+        self.assertEqual(org.installed, before)
+        self.assertTrue((both.folder / "main.nif").exists())
+        self.assertEqual(self.reports[-1]["failed"], ["patch.7z"])
+
+    def test_one_you_cancel_does_not_come_back_by_itself(self):
+        from unittest import mock
+        org = self.go([("Base", 5, 50, "b.7z", None)], [self.mod("My Base", 5, 50, "b.7z")])
+        tried = []
+        org.installMod = lambda path, name: tried.append(name)      # (None: cancelled)
+        for i in range(2):
+            path, plan = self.plan(Base=100.0)
+            plan["id"] = f"redo {i}"
+            path.write_text(json.dumps(plan))
+            for _ in range(3):
+                self.tool._poll()
+        self.assertEqual(set(tried), {"My Base"})
+        self.assertLessEqual(len(tried), 2)                         # once, and once more with you there
+        with mock.patch.object(mo2addon, "status_path", lambda: self.tmp / "s.json"):
+            self.assertEqual(mo2addon.still_to_redo({50: 100.0}), {})
+
     def test_the_app_knows_what_is_done(self):
         from unittest import mock
         self.redo()

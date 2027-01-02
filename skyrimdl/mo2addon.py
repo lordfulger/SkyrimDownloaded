@@ -1369,6 +1369,11 @@ def run(organizer, downloads, steps, ask_continue=lambda message: True, set_orde
         again = by_archive.get(archive.lower()) if entry.get("redo") else None
         if again:           # asked to install it once more: over itself, whatever it is called
             before = [again]
+            if not may_replace(_get_mod(organizer, mod_list, again), entry, listed or whole, downloads):
+                failed.append(archive)      # merged with another file of the list, which would be lost
+                on_redone(entry)
+                step_names.append(None)
+                continue
         update = bool(before)
         if update:          # the one with that name if there are more, else the first
             name = name if name in before else before[0]
@@ -1402,6 +1407,8 @@ def run(organizer, downloads, steps, ask_continue=lambda message: True, set_orde
             continue
         if mod is None:
             failed.append(archive)
+            if entry.get("redo"):
+                on_redone(entry)        # you were there: it isn't tried again behind your back
             step_names.append(None)
             if not ask_continue(f"{entry.get('name')} wasn't installed (cancelled or failed). Carry on with the rest?"):
                 stopped = True
@@ -1510,6 +1517,7 @@ class SkyrimDownloadedInstaller(mobase.IPluginTool):
         self._unfound_tries = {}
         self._pressed = 0              # how often its "Plugin not found" box was closed for you
         self._did = None               # the last request of SkyrimDownloaded's that was done
+        self._calm = None       # the request for a restore point that was there last time
         self._later = {}               # plan id -> {archive: (name, why)}: they need you, so they're last
         self._asking = None            # the plan whose mods that need you have their turn
         self._reordered = 0            # ...and its "failed to restore load order" box
@@ -1672,6 +1680,8 @@ class SkyrimDownloadedInstaller(mobase.IPluginTool):
             return
         if asked.get("id") == self._did:
             return
+        if any(step[0] == "restore" for step in asked.get("do") or ()) and not self._quiet(asked.get("id")):
+            return          # the next time round
         self._did = asked.get("id")
         try:
             os.remove(path)
@@ -1721,6 +1731,19 @@ class SkyrimDownloadedInstaller(mobase.IPluginTool):
                 os.replace(answer + ".new", answer)
             except OSError:
                 pass
+
+    def _quiet(self, asked):
+        """Whether MO2 can be told to read its lists again: it has had the time to write its last
+        change (it waits a moment with that), and isn't going through the mods."""
+        if self._calm != asked:
+            self._calm = asked
+            return False
+        now = []
+        try:
+            self._organizer.onNextRefresh(lambda: now.append(True), True)
+        except Exception:
+            return True
+        return bool(now)
 
     def _restore(self, point):
         """Put a restore point's lists (a .zip of the profile's own files) back, and have MO2

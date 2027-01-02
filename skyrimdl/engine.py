@@ -18,7 +18,7 @@ from .downloader import Cancelled, download, safe_file_name
 from .links import ListEntry
 from .managers import ManagerError, Target, nxm_url
 from .nexus import file_links, files_path, ModInfo, NexusClient, NexusError, Requirement, StoppedError
-from .selection import MAIN, UPDATE, FileOption, choose, human_size, build_key, sort_options
+from .selection import MAIN, UPDATE, FileOption, choose, human_size, build_key, only_part, sort_options
 
 
 @dataclass
@@ -53,9 +53,10 @@ class ModPlan:
                     found.append(old)
                     todo.append(old)
         mine = next((o for o in self.options if o.file_id == file_id and not o.fit.hidden), None)
-        if mine is not None:
+        if mine is not None and mine.category == MAIN and not only_part(mine):
             found += [o.file_id for o in self.options if o.file_id != file_id and o.fit.hidden
-                      and o.category in (MAIN, UPDATE) and build_key(o) == build_key(mine)]
+                      and o.category in (MAIN, UPDATE) and build_key(o) == build_key(mine)
+                      and 0.5 <= (o.approx_bytes or 1) / (mine.approx_bytes or 1) <= 2]
         return sorted({old for old in found if old not in self.selected})
 
     @property

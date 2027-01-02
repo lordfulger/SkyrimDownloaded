@@ -6,7 +6,7 @@ from skyrimdl import updates
 from skyrimdl.engine import ModPlan, rechoose
 from skyrimdl.gameversion import GameTarget, fit
 from skyrimdl.links import parse_line
-from skyrimdl.selection import MAIN, OLD, UPDATE, FileOption, annotate, visible_options
+from skyrimdl.selection import MAIN, OLD, OPTIONAL, UPDATE, FileOption, annotate, visible_options
 
 AE, SE, NEW = GameTarget((1, 6, 1170)), GameTarget((1, 5, 97)), GameTarget((1, 7, 104))
 
@@ -63,6 +63,20 @@ class NameAgainstDescriptionTests(unittest.TestCase):
         said = "CommonLibSSE-NG update with support for Skyrim 1.6.1170 and 1.7.99."
         self.assertNotEqual(status(said, AE, "Contextual Crosshair 1.7.99"), "other")
         self.assertEqual(status(said, SE, "Contextual Crosshair 1.7.99"), "other")
+
+    def test_all_versions_from_or_before_one(self):
+        for name, said, target, other in (
+                ("Foo 1.6.1170", "For all versions from 1.6.1130 onwards", SE, True),
+                ("Foo 1.5.97", "For all versions before 1.6", AE, True),
+                ("Foo 1.7.104", "For all versions after 1.6.1170", AE, True),
+                ("Foo 1.7.104", "Requires Address Library for all versions", AE, True),
+                ("Foo 1.5.97", "Only works on 1.5.97. The NG file supports 1.6.640 and 1.6.1170", AE, True),
+                ("Foo 1.7.104", "For all versions up to 1.6.640", AE, True),
+                ("Foo 1.7.104", "For ALL game versions up to 1.7.104.0", AE, False),
+                ("Foo 1.7.104", "For all versions since 1.5.97", AE, False),
+                ("Foo 1.7.104", "For all versions.", AE, False),
+                ("Foo 1.7.104", "For all versions of the game", AE, False)):
+            self.assertEqual(status(said, target, name) == "other", other, said)
 
     def test_names_that_mean_it(self):
         for name, said in (
@@ -178,6 +192,27 @@ class OldFileTests(unittest.TestCase):
             plan.selected = [1]
             annotate(plan.options, AE)
             self.assertEqual(plan.older_files(1), [2], right)
+
+    def test_part_of_the_mod_does_not_go_over_the_whole(self):
+        full = "The full mod, for Skyrim SE 1.5.97"
+        for name, said, size in (("Foo DLL AE 1.6.1170", "", 100), ("Foo AE 1.6.1170", "Just the dll.", 100),
+                                 ("Foo AE 1.6.1170", "Requires the main file", 100), ("Foo AE 1.6.1170", "", 30)):
+            plan = self.plan([file(1, "Foo SE 1.5.97", full, MAIN), file(2, name, said, MAIN)])
+            plan.options[1].size_bytes = size
+            plan.selected = [2]
+            annotate(plan.options, AE)
+            self.assertEqual(plan.older_files(2), [], (name, said))
+        optional = self.plan([file(1, "Foo 1.5.97", full, MAIN), file(2, "Foo 1.6.1170", "", OPTIONAL)])
+        optional.selected = [2]
+        annotate(optional.options, AE)
+        self.assertEqual(optional.older_files(2), [])
+
+    def test_an_addition_whose_main_file_is_for_another_version_is_asked_about(self):
+        from skyrimdl.setup import Setup
+        plan = self.plan([file(1, "Foo SE 1.5.97", "The full mod", MAIN),
+                          file(2, "Foo AE 1.6.1170", "Just the DLL, needs the main file", MAIN)])
+        rechoose(plan, None, GameTarget((1, 6, 1170), setup=Setup()))
+        self.assertIn("main file", plan.check)
 
     def test_an_update_that_needs_the_main_file(self):
         from skyrimdl.setup import Setup

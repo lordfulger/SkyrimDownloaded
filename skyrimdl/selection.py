@@ -148,7 +148,12 @@ def sort_options(files: list[FileOption]) -> list[FileOption]:
 _ON_TOP = re.compile(
     r"\b(?:still\s+)?(?:needs?|requires?)\s+the\s+(?:main|original)\s+(?:file|mod)\b(?!\s+of\b)|"
     r"\b(?:install|put)\s+(?:it\s+|this\s+)?(?:over|after|on top of)\s+the\s+(?:main|original)\b|"
-    r"\b(?:only|just)\s+(?:an?\s+)?update\s+for\b", re.I)
+    r"\b(?:only|just)\s+(?:an?\s+)?update\s+for\b|\b(?:only|just)\s+(?:contains?\s+)?the\s+(?:\.?dll|(?:skse\s+)?plugin)\b", re.I)
+
+
+def only_part(f: FileOption) -> bool:
+    """Whether a file says it is an addition to the main file, not the whole mod."""
+    return bool(_ON_TOP.search(f.description))
 
 
 def annotate(files: list[FileOption], target: GameTarget | None) -> None:
@@ -162,7 +167,7 @@ def annotate(files: list[FileOption], target: GameTarget | None) -> None:
             f.category, f.was_old = OLD, False
         f.fit = fit(f.name, f.file_name, f.description, target)
     main = [f for f in files if f.category == MAIN]
-    on_top = [f for f in main if _ON_TOP.search(f.description)]
+    on_top = [f for f in main if only_part(f)]
     if len(on_top) < len(main):
         for f in on_top:
             f.category = UPDATE
@@ -226,7 +231,7 @@ def variant_key(opt: FileOption) -> str:
 
 _BUILD_WORDS = re.compile(
     r"\bv?\d+(?: \d+)*[a-z]?\b|\b(?:and|or|later|newer|up|above|earlier|older|for|on|only|skyrim|special|anniversary|edition|version|"
-    r"ae|se|sse|sae|ng|skse|dll|beta|main|file)\b")
+    r"ae|se|sse|sae|ng|beta|main|file)\b")
 
 
 def build_key(opt: FileOption) -> str:

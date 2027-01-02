@@ -279,20 +279,37 @@ def fit(name: str, file_name: str, description: str, target: GameTarget | None) 
 
 #: "This is for ALL game versions up to 1.7.104.0" (Address Library 1.7.104).
 _EVERY = re.compile(r"\b(?:for|on|with|supports?|supporting)\s+(?:all|every|any)\s+(?:(?:game|skyrim|runtime)\s+){0,2}"
-                    r"versions?\b(?!\s+of\s+th)", re.I)
+                    r"versions?\b(?!\s+of\s+th(?!e\s+(?:game|skyrim)))", re.I)
 #: "with support for Skyrim 1.6.1170 and 1.7.99": the versions it goes on to list.
 _SUPPORTS = re.compile(
     r"\b(?:support(?:s|ed|ing)?(?:\s+for)?|compatible\s+with|works?\s+(?:on|with|for))\s+"
     r"((?:skyrim|special edition|anniversary edition|S?SE|AE|runtimes?|game|versions?|both|and|or|[\s,/&v:]|"
     r"1[._][4567][._]\d{2,4}(?:[._]\d+)?(?!\d))+)", re.I)
+#: "for all versions..." from / before / up to one.
+_BOUND = re.compile(
+    r"^\W*(?:(from|since|starting (?:with|from)|(?P<past>after|above|newer than|later than))|(before|below|prior to|older than|earlier than|under)|"
+    r"(?P<upto>up to|until|till?|through|to))\s+(?:and including\s+)?(?:skyrim\s+)?(?:(?:SE|AE)\s+)?v?1[._](?P<minor>\d)(?:[._](?P<build>\d{1,4}))?", re.I)
+#: What is for all versions, or supports yours, is something else: what it needs, or another file.
+_ANOTHER = re.compile(r"(?:\baddress library|\bskse(?:64)?|\b(?:the|other|another)\s+(?:\w+\s+){0,2}(?:file|one|build|edition|version))\W+"
+                      r"(?:also\s+)?$", re.I)
 _DENIED = re.compile(r"(?:\b(?:no|not|without|dropped|drops|removed|longer)|n't)\W+(?:\w+\W+)?$", re.I)
 
 
 def _covers(text: str, target: GameTarget) -> bool:
     """A description that says outright your version is fine too, whatever version the name has."""
-    allowed = lambda m: not _DENIED.search(text[max(0, m.start() - 24):m.start()])  # noqa: E731
-    if any(allowed(m) for m in _EVERY.finditer(text or "")):
-        return True
+    allowed = lambda m: not (_DENIED.search(text[max(0, m.start() - 24):m.start()])  # noqa: E731
+                             or _ANOTHER.search(text[max(0, m.start() - 60):m.start()]))
+    for m in _EVERY.finditer(text or ""):
+        if not allowed(m):
+            continue
+        bound = _BOUND.search(text[m.end():m.end() + 60])
+        if bound is None:
+            return True
+        edge = (1, int(bound["minor"])) + ((int(bound["build"]),) if bound["build"] else ())
+        mine = tuple(target.version)[:len(edge)]
+        if mine > edge or (mine == edge and not bound["past"]) if bound.group(1) else \
+                mine < edge or (mine == edge and bool(bound["upto"])):
+            return True
     return any(family(v) == target.family and v <= target.version
                for m in _SUPPORTS.finditer(text or "") if allowed(m)
                for v in read_hints(m.group(1), from_description=True).exact)

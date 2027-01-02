@@ -56,6 +56,25 @@ class PointTests(unittest.TestCase):
             self.save(f"auto {n}", keep=3)
         self.assertEqual([p.why for p in restore.points(self.folder)], ["auto 4", "auto 3", "auto 2", "mine"])
 
+    def test_the_one_you_go_back_to_is_never_the_one_dropped(self):
+        for n in range(3):
+            self.write(mods=MODS + f"+Mod {n}\r\n")
+            self.save(f"auto {n}", keep=3)
+        oldest = restore.points(self.folder)[-1]
+        self.write(mods=MODS + "+Now\r\n")
+        self.save("Before going back", keep=3, spare=oldest)
+        self.assertIn(oldest, restore.points(self.folder))
+        restore.put_back(oldest, self.profile)
+
+    def test_a_name_that_had_to_be_shorter_still(self):
+        long = "Some Mod With A Name - Of Ninety Three Characters In All, More Or Less, For A Deep Folder"
+        self.write(mods=f"+Top\r\n+{long}\r\n")
+        point = self.save()
+        short = mo2addon.shorten(long, 60)
+        self.write(mods=f"+{short}\r\n+Top\r\n+Some Mod With Another Name\r\n")
+        change = restore.changes(point, self.profile)
+        self.assertEqual((change.gone, change.since), ([], ["Some Mod With Another Name"]))
+
     def test_an_empty_or_missing_profile_is_not_saved(self):
         (self.profile / "modlist.txt").unlink()
         self.assertIsNone(self.save())
@@ -132,12 +151,27 @@ class AddonTests(unittest.TestCase):
         self.org.profileName = lambda: "Mine"
         self.org.refreshed, self.org.later = [], []
         self.org.refresh = lambda save=True: self.org.refreshed.append((save, (profile / "modlist.txt").read_bytes()))
-        self.org.onNextRefresh = lambda do, now=True: self.org.later.append((do, now))
+        self.busy = False
+
+        def on_next_refresh(do, now=True):
+            if now and not self.busy:
+                do()
+            elif not now:
+                self.org.later.append((do, now))
+        self.org.onNextRefresh = on_next_refresh
         return point, profile
 
     def test_mo2_reads_it_back(self):
         point, profile = self.point()
         asked = self.ask(("restore", "Mine", str(point.path)))
+        # Not at once: MO2 may be about to write a change of a moment ago over it. And not
+        # while it goes through the mods: it would read the plugins of the mods that were on.
+        self.p._poll()
+        self.busy = True
+        self.p._poll()
+        self.assertEqual((self.org.refreshed, mo2addon.addon_did(asked)), ([], None))
+        self.assertTrue((self.downloads / mo2addon.TODO_FILE).exists())         # (it can be taken back)
+        self.busy = False
         self.p._poll()
         self.assertEqual(self.org.refreshed, [(False, MODS.encode())])      # without saving its own first
         self.assertEqual(mo2addon.addon_did(asked), {"done": 1, "failed": []})
@@ -153,6 +187,7 @@ class AddonTests(unittest.TestCase):
         point, profile = self.point()
         self.org.profileName = lambda: "Other"
         asked = self.ask(("restore", "Mine", str(point.path)))
+        self.p._poll()
         self.p._poll()
         self.assertEqual(self.org.refreshed, [])
         self.assertEqual((profile / "modlist.txt").read_bytes(), b"now")

@@ -326,6 +326,9 @@ class UnsureDialog(tk.Toplevel):
 
     def install(self) -> None:
         changed = self.changed()
+        if self.app.busy_with_list("installing these again"):
+            self.say("Wait until the downloads are done (or press Stop) before installing these again.")
+            return
         if not changed or not messagebox.askokcancel(
                 TITLE, f"MO2 installs {len(changed):,} mod{'' if len(changed) == 1 else 's'} again from the download, over "
                 "itself, with the options you chose. A mod keeps its name, its place and whether it is on. Its files are "

@@ -68,7 +68,7 @@ class RestoreMixin:
                 return
             if open_now and not self._mo2_addon_ready(target):
                 return
-            restore.save(folder, profile, "Before going back")
+            restore.save(folder, profile, "Before going back", spare=point)
             if not open_now:
                 restore.put_back(point, profile)
                 window.show(where)

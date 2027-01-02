@@ -1,6 +1,7 @@
 """The installer options that were left as the author has them: what they are, and your answers."""
 
 import tempfile
+import time
 import unittest
 import zipfile
 from pathlib import Path
@@ -36,10 +37,10 @@ class AnswersTests(unittest.TestCase):
         answers.put(7, "Look > Hair", ["Long"], ["Short", "Long"])
         answers.put(8, "x", [], ["A"])
         again = review.Answers(self.path)
-        self.assertEqual(again.of(7), {"Look > Hair": {"picked": ["Long"], "of": ["Short", "Long"]}})
+        self.assertEqual([again.of(7)["Look > Hair"][k] for k in ("picked", "of")], [["Long"], ["Short", "Long"]])
         again.forget(7, "Look > Hair")
         again.forget(7, "never asked")
-        self.assertEqual(review.Answers(self.path).all(), {"8": {"x": {"picked": [], "of": ["A"]}}})
+        self.assertEqual(review.Answers(self.path).all(), {"8": answers.all()["8"]})
 
     def test_a_broken_file_is_no_answers(self):
         for text in ("{", "[1]", '{"7": 3, "8": {"x": 1}}'):
@@ -102,6 +103,36 @@ class ScanTests(unittest.TestCase):
         answers["7"]["Look > Hair"]["picked"] = ["Short"]
         item, = self.scan(answers).items
         self.assertFalse(item.differs)
+
+    def same_names(self, answer, at):
+        """Two options that install files of the same names: which one is there can't be seen."""
+        data = xml(steps(step("S", group("Color", "SelectExactlyOne", option("Red", folder("S")), option("Blue", folder("Core2"))),
+                              group("Notes", "SelectAny", option("Just a flag", flags='<flag name="a">1</flag>')))))
+        plan, opt = self.add(9, 90, "Colors", ["hair.nif"])
+        with zipfile.ZipFile(self.downloads / opt.file_name, "w") as z:
+            for name, text in (("fomod/ModuleConfig.xml", data), ("S/hair.nif", "r"), ("Core2/hair.nif", "b")):
+                z.writestr(name, text)
+        of = {"Color": ["Red", "Blue"], "Notes": ["Just a flag"]}
+        item, = self.scan({"9": {f"S > {k}": {"picked": v, "of": of[k], "at": at} for k, v in answer.items()}}).items
+        return item
+
+    def test_another_color_is_to_be_installed(self):
+        self.assertTrue(self.same_names({"Color": ["Blue"]}, time.time() + 60).differs)
+
+    def test_another_color_installed_since(self):
+        self.assertFalse(self.same_names({"Color": ["Blue"]}, time.time() - 600).differs)
+
+    def test_the_color_it_had_anyway(self):
+        self.assertFalse(self.same_names({"Color": ["Red"]}, time.time() + 60).differs)
+
+    def test_an_option_without_files_is_nothing_to_install(self):
+        self.assertFalse(self.same_names({"Color": ["Red"], "Notes": ["Just a flag"]}, time.time() + 60).differs)
+
+    def test_files_that_another_option_brings_too(self):
+        # Long brings hair.nif as Short does
+        self.styled(["a.esp", "hair.nif", "long.nif"])
+        answers = {"7": {"Look > Hair": {"picked": ["Long"], "of": ["Short", "Long"], "at": time.time() + 60}}}
+        self.assertFalse(self.scan(answers).items[0].differs)
 
     def test_a_picture_out_of_the_archive(self):
         self.styled()

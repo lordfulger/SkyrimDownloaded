@@ -483,6 +483,11 @@ class Result:
 
 
 YOURS = "your own choice"
+#: A notice to tick before the installer goes on: "I'VE READ AND UNDERSTAND".
+_NOTICE = re.compile(
+    r"^\W*(?:yes\W+)?i(?:\s+have|['\u2019]?ve)?\s+(?:(?:read|understand|understood|agree|accept|acknowledge)\b\W*(?:and\s+|&\s*)?)+"
+    r"(?:(?:to|with|the|this|these|that|above|all|of|it|terms|conditions|description|instructions|notice|warning|readme|mod|page|"
+    r"everything|requirements)\b\W*)*$", re.I)
 
 
 def _your_answer(answer, names: list, kind: str, usable: list) -> set | None:
@@ -728,6 +733,11 @@ def choose(installer: Installer, file_state, known: Known | None = None, setup: 
             yours = _your_answer((answers or {}).get(where), [o.name for o in options], group.kind, usable)
             if yours is not None:
                 done(yours | set(required), YOURS)
+                continue
+
+            notice = [i for i in usable if _NOTICE.search(options[i].name)]
+            if len(notice) == 1 and group.kind in ("SelectAny", "SelectAtMostOne"):
+                done(({i for i in default if not one_only}) | set(notice), "a notice to agree with before it goes on")
                 continue
 
             # An option named for a game version goes by your game, whatever else it names.

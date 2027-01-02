@@ -149,6 +149,28 @@ class AnswerTests(unittest.TestCase):
         self.assertEqual((a.about, a.image), ("Long\nhair", "fomod\\a.png"))
 
 
+class ReadAndUnderstoodTests(unittest.TestCase):
+    """A notice to tick before the installer shows its real choices (JK's Windhelm Outskirts Patch Collection)."""
+
+    def notice(self, name, kind="SelectAny", *more):
+        return xml(steps(
+            step("Notice", group("Warning notice", kind, option(name, flags='<flag name="ok">On</flag>'), *more)),
+            step("Patches", group("Patches", "SelectAny", option("Lux", folder("lux")), option("Embers XD", folder("e"))),
+                 visible='<flagDependency flag="ok" value="On"/>')))
+
+    def test_it_is_ticked_and_the_patches_follow(self):
+        for name in ("I'VE READ AND UNDERSTAND", "I have read and understood", "I\u2019ve read this", "I understand",
+                     "I agree", "I accept the terms", "Yes, I have read the description"):
+            self.assertIn(("Patches", "Lux"), picked(choose(self.notice(name))), name)
+
+    def test_also_when_it_is_one_or_none(self):
+        self.assertIn(("Patches", "Lux"), picked(choose(self.notice("I have read this", "SelectAtMostOne", option("No")))))
+
+    def test_not_what_only_sounds_like_it(self):
+        for name in ("I want red hair", "Readme", "Understand the Dragon Language", "I read the description and want no patches"):
+            self.assertEqual(sources(choose(self.notice(name))), [], name)
+
+
 class AuthorDefaultTests(unittest.TestCase):
     """With nothing known and no answers: what MO2's window would have ticked."""
 

@@ -1,7 +1,7 @@
 """The Unsure choices window: what was left as the author has it, and choosing it yourself.
 Needs tkinter and a display."""
 
-import io
+import base64
 import json
 import unittest
 from unittest import mock
@@ -50,12 +50,17 @@ class UnsureTests(unittest.TestCase):
         window.boxes[1].invoke()
         root.update()
         self.assertIn("Very long", window.about.get("1.0", "end"))
-        self.assertEqual(review.Answers().of(plan.entry.mod_id),
-                         {"Look > Hair": {"picked": ["Long"], "of": ["Short", "Long"]}})
+        answer = review.Answers().of(plan.entry.mod_id)["Look > Hair"]
+        self.assertEqual((answer["picked"], answer["of"]), (["Long"], ["Short", "Long"]))
         self.assertEqual(window.tree.item(row)["values"][1:], ["Long", "your choice - not installed like this yet"])
         self.assertEqual(window.head.cget("text"), "All of them are your own choice now.")
         # and have it installed like that
         made = []
+        app.busy_with_list = lambda what: True      # (not in the middle of downloads: that plan would be lost)
+        with mock.patch.object(messagebox, "askokcancel", return_value=True):
+            window.install_btn.invoke()
+        del app.busy_with_list
+        self.assertEqual(made, [])
         app._install_some = lambda again, others=(): made.append(set(again)) or True
         with mock.patch.object(messagebox, "askokcancel", return_value=True):
             window.install_btn.invoke()
@@ -79,13 +84,11 @@ class UnsureTests(unittest.TestCase):
         app, root, window, plan, opt = self.open()
         review.Answers().put(plan.entry.mod_id, "x", ["A"], ["A"])
         told = app._installer_options(app._target())([])
-        self.assertEqual(told["answers"][str(plan.entry.mod_id)], {"x": {"picked": ["A"], "of": ["A"]}})
+        self.assertEqual(told["answers"][str(plan.entry.mod_id)], review.Answers().of(plan.entry.mod_id))
 
     def test_the_author_s_picture(self):
-        from PIL import Image
-        data = io.BytesIO()
-        Image.new("RGB", (40, 30), "red").save(data, "PNG")
-        with mock.patch.object(review.Item, "picture", lambda item, choice: data.getvalue() if choice.image else None):
+        data = base64.b64decode("R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7")
+        with mock.patch.object(review.Item, "picture", lambda item, choice: data if choice.image else None):
             app, root, window, plan, opt = self.open()
             window.tree.selection_set(next(iter(window.rows)))
             root.update()

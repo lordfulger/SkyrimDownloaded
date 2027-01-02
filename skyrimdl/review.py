@@ -7,19 +7,20 @@ from __future__ import annotations
 import json
 import logging
 import os
+import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass, field
 from pathlib import Path
 
 from . import connections, fomod, installers
-from .mo2import import SEPARATOR, current_profile, profiles_dir, read_modlist
+from .mo2import import SEPARATOR, current_profile, deep, profiles_dir, read_modlist
 
 log = logging.getLogger(__name__)
 ANSWERS_FILE = "installer-answers.json"
 
 
 class Answers:
-    """{mod id on Nexus: {"step > group": {"picked": [names], "of": [every name there was]}}}"""
+    """{mod id on Nexus: {"step > group": {"picked": [names], "of": [every name there was], "at": when}}}"""
 
     def __init__(self, path: Path | None = None):
         if path is None:
@@ -44,7 +45,7 @@ class Answers:
         return dict(self._all.get(str(mod_id)) or {})
 
     def put(self, mod_id: int, where: str, picked: list, of: list) -> None:
-        self._all.setdefault(str(mod_id), {})[where] = {"picked": list(picked), "of": list(of)}
+        self._all.setdefault(str(mod_id), {})[where] = {"picked": list(picked), "of": list(of), "at": time.time()}
         self._save()
 
     def forget(self, mod_id: int, where: str) -> None:
@@ -90,6 +91,7 @@ class Item:
     path: Path
     found: installers.Found
     files: set = field(default_factory=set)     # what is in the mod's folder
+    folder: Path | None = None
     questions: list = field(default_factory=list)
     differs: bool = False   # your answers aren't what is installed
 
@@ -147,6 +149,33 @@ def _installed_now(pick, found, files: set, one: bool) -> list | None:
     return at
 
 
+def _differs(pick, item: Item, answer: dict, before: list | None) -> bool:
+    """Whether what you chose is not what is installed. ``before``: the places it would have
+    ticked without your answer."""
+    found, files = item.found, item.files
+    brings = {}
+    for i, option in enumerate(pick.options):
+        try:
+            brings[i] = set(fomod.lay_out(option.files, found.paths, found.base)[0])
+        except fomod.Unsure:
+            brings[i] = set()
+    chosen = set().union(*(brings[i] for i in pick.at)) if pick.at else set()
+    if not chosen <= files:
+        return True
+    if any(names and names <= files and not names <= chosen for i, names in brings.items() if i not in pick.at):
+        return True
+    # Files of the same names from another option can't be told apart: then it goes by whether the
+    # mod was installed since you chose.
+    others = [names for i, names in brings.items() if i not in pick.at and chosen and names >= chosen]
+    if not others or before is None or before == pick.at or item.folder is None:
+        return False
+    try:
+        installed = os.stat(deep(item.folder / sorted(chosen)[0])).st_ctime
+    except OSError:
+        return False
+    return installed < float(answer.get("at") or 0)
+
+
 def _look(item: Item, answers: dict, known, setup, state, versions: dict) -> None:
     item.questions, item.differs = [], False
     installer = fomod.parse(item.found.data)
@@ -157,13 +186,17 @@ def _look(item: Item, answers: dict, known, setup, state, versions: dict) -> Non
         placed, missing = fomod.lay_out(result.files, item.found.paths, item.found.base)
         if placed or missing:
             break
+    mine = answers.get(str(own)) or {}
+    before = {}
+    if mine and item.installed:
+        before = {p.where: p.at for p in fomod.choose(installer, state, known, setup, own_id=own, versions=versions).picks}
     for pick in result.picks:
         answered = pick.reason == fomod.YOURS
         if not answered and pick.certain and not any(u.startswith(pick.where + ": ") for u in result.unsure):
             continue
         one = pick.kind in ("SelectExactlyOne", "SelectAtMostOne")
         now = _installed_now(pick, item.found, item.files, one) if item.installed else None
-        if answered and now is not None and now != pick.at:
+        if answered and item.installed and _differs(pick, item, mine.get(pick.where) or {}, before.get(pick.where)):
             item.differs = True
         item.questions.append(Question(
             pick.where, one, pick.kind in ("SelectAtMostOne", "SelectAny"),
@@ -197,7 +230,8 @@ def scan(instance: Path, mods_dir: Path, downloads: Path, jobs, *, known=(), set
         if found is None:
             return True
         item = Item(job.plan, job.option.file_id, name or job.option.name, name is not None, path, found,
-                    connections._files(mods_dir / name) if name is not None else set())
+                    connections._files(mods_dir / name) if name is not None else set(),
+                    mods_dir / name if name is not None else None)
         try:
             report.again(item, answers or {})
         except fomod.Unsure:

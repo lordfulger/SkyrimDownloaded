@@ -71,9 +71,21 @@ def _contents(point: Point) -> dict:
 def _as_named_now(files: dict, now: dict) -> dict:
     """The point's files, with the names of today: Ready to play? gives a mod a shorter name when
     MO2 can't read its files, and it is the same mod."""
-    from .mo2addon import shorten
+    from .mo2addon import NAME_MOST, shorten
     had, have = _mods(files), _mods(now)
-    new = {old: shorten(old) for old in had if old not in have and shorten(old) in have and shorten(old) not in had}
+    starts: dict = {}
+    for name in have:
+        if name not in had:
+            starts.setdefault(name[:6].lower(), []).append(name)
+    new = {}
+    for old in had:
+        if old in have or len(old) < 12:
+            continue
+        for name in starts.get(old[:6].lower(), ()):    # (how short it had to be depends on the folder)
+            if len(name) < len(old) and name not in new.values() and \
+                    any(shorten(old, most) == name for most in range(len(name), NAME_MOST + 1)):
+                new[old] = name
+                break
     if not new:
         return files
     lines = files["modlist.txt"].decode("utf-8", errors="surrogateescape").splitlines(keepends=True)
@@ -115,9 +127,11 @@ def points(folder: Path) -> list[Point]:
     return sorted(out, key=lambda p: (p.when, p.path.name), reverse=True)
 
 
-def save(folder: Path, profile_dir: Path, why: str, own: bool = False, keep: int = KEEP) -> Point | None:
+def save(folder: Path, profile_dir: Path, why: str, own: bool = False, keep: int = KEEP,
+         spare: Point | None = None) -> Point | None:
     """Save the profile as it is. When nothing changed since the last point, that one will do
-    (unless you ask for one yourself). None: there is no profile to save."""
+    (unless you ask for one yourself). ``spare``: one that stays, however old. None: there is
+    no profile to save."""
     files = _read(profile_dir)
     mods = _mods(files)
     if not mods:
@@ -139,7 +153,8 @@ def save(folder: Path, profile_dir: Path, why: str, own: bool = False, keep: int
         path = folder / f"{int(now * 1000)}-{n}.zip"
     _write(path, files, about)
     for old in [p for p in points(folder) if not p.own][keep:]:
-        delete(old)
+        if spare is None or old.path != spare.path:
+            delete(old)
     return Point(path, now, why, about["profile"], about["mods"], about["plugins"], own)
 
 

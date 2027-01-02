@@ -141,14 +141,15 @@ def requiring(client, game: str, mod_id: int, cache=None) -> list[tuple[int, int
     nodes = list(page.get("nodes") or [])
     offset = PAGE
     while offset < total:
-        got = (fetch(offset) or {}).get("nodes") or []
+        page = fetch(offset)
+        got = (page or {}).get("nodes") or []
         if not got:
             break
         nodes += got
         offset += PAGE
     out = [(int(n.get("gameId") or 0), int(n.get("modId") or 0), str(n.get("modName") or ""))
            for n in nodes if n.get("modId")]
-    if cache is not None:
+    if cache is not None and page is not None:      # (half an answer would be all there is for a week)
         cache.put(key, [list(x) for x in out])
     return out
 
@@ -192,7 +193,7 @@ def suggest(client, plans, cache=None, adult: bool = False, hidden=frozenset(), 
     game = mods[0].entry.game
     listed = {p.entry.mod_id: p.title for p in mods if p.entry.game == game}
     hits: dict[tuple[int, int], set] = {}
-    done = 0
+    done, own = 0, GAME_IDS.get(game, 0)
 
     def one(plan):
         if cancel is not None and cancel.is_set():
@@ -205,8 +206,9 @@ def suggest(client, plans, cache=None, adult: bool = False, hidden=frozenset(), 
             if on_progress:
                 on_progress(done, len(listed))
             for gid, mid, _name in got or []:
-                if mid not in listed and mid not in hidden:
-                    hits.setdefault((gid or GAME_IDS.get(game, 0), mid), set()).add(plan.entry.mod_id)
+                # A mod for another game (Enderal) can need one of yours: its number is another mod here.
+                if mid not in listed and mid not in hidden and gid in (0, own):
+                    hits.setdefault((own, mid), set()).add(plan.entry.mod_id)
     if cancel is not None and cancel.is_set():
         return []
     several = [k for k, v in hits.items() if len(v) >= 2]

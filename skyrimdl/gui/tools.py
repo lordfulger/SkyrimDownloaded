@@ -139,13 +139,13 @@ class ToolsMixin:
 
     def read_crash_log(self) -> None:
         """Pick a crash log (the newest is offered first) and show which mods it names."""
-        from .. import crashlog
+        from .. import crashlog, mo2import
         extra = []  # .NET Script Framework writes its logs into the game's Data folder (MO2: overwrite)
         try:
             inst = make_target("mo2", self.settings.game,
                                **{k: v.get().strip() for k, v in self.path_vars.items()}).instance_dir
             if inst:
-                extra.append(inst / "overwrite" / "NetScriptFramework" / "Crash")
+                extra.append(mo2import.overwrite_dir(inst) / "NetScriptFramework" / "Crash")
         except ManagerError:
             pass
         newest = crashlog.newest_logs(1, extra)
@@ -171,7 +171,7 @@ class ToolsMixin:
         except ManagerError:
             mods_dir = None
         if mods_dir and mods_dir.is_dir():
-            mo2_files = crashlog.index_mo2(mods_dir)
+            mo2_files = crashlog.index_mo2(mods_dir, target.instance_dir)
             mo2_ids = crashlog.mo2_mod_ids(mods_dir, [mo2_files[n.name.lower()] for n in crash.named
                                                       if n.name.lower() in mo2_files])
         crashlog.match(crash, self.plans, mo2_files, mo2_ids,

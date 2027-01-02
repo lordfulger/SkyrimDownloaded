@@ -18,7 +18,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from . import __version__
-from .selection import (TEXTURE_SIZES, _ESL, CURRENT, prefer_texture, prefer_variants, texture_sizes)
+from .selection import (TEXTURE_SIZES, _NO_ESL, CURRENT, says_light, prefer_texture, prefer_variants, texture_sizes)
 from .text import bbcode_to_text, nexus_mod_ids
 
 #: Skyrim can load about 254 regular plugins (ESL-flagged ones don't count).
@@ -30,11 +30,16 @@ INSTALL_FACTOR = 1.5
 OLD_AFTER_YEARS = 4
 
 _PLUGIN = re.compile(r"\.(esp|esm|esl)$", re.I)
+#: Said of the mod itself. "Part of my series", "all textures are included in the BSA", "an abandoned
+#: house" and "use the left hand instead" aren't; "use <link> instead" is.
 _REPLACED = re.compile(
     r"\b(?:no longer (?:supported|maintained|updated|needed|necessary|required)|obsolete|deprecated|"
-    r"discontinued|abandoned|(?:has been |was |is now )?(?:merged|integrated|included|incorporated) "
-    r"(?:into|in|with)|superseded by|replaced by|(?:now )?part of|use .{1,60}? instead|"
-    r"moved to|new (?:version|page) (?:is )?(?:here|at))\b", re.I)
+    r"discontinued|(?:mod|page|project) (?:is|was|has been) (?:now )?abandoned|"
+    r"(?:(?:has been|was|is now|now) (?:merged|integrated|included|incorporated) (?:into|in|with)|merged into)"
+    r"(?! (?:this|one|a single|the (?:main|bsa|fomod|installer|download))\b)|"
+    r"superseded by|replaced by|now part of|use [^\n]{0,80}?/mods/\d+[^\n]{0,20}? instead|"
+    r"moved to (?=[^\n]{0,80}?/mods/\d)|(?:mod|page|project) (?:has |was |has been )?moved to|"
+    r"new (?:version|page) (?:is )?(?:here|at))\b", re.I)
 
 
 # -- plugins in an archive (Nexus shows each archive's file list) ----------------------
@@ -248,6 +253,7 @@ def count_plugins(plans, fetch=fetch_preview, on_progress=None, cancel=None) -> 
     result = PluginCount()
     seen: set = set()
     counted: set = set()
+    maybe: set = set()
     picked = []
     for p in plans:
         if p.error or p.skipped:
@@ -266,10 +272,17 @@ def count_plugins(plans, fetch=fetch_preview, on_progress=None, cancel=None) -> 
             result.unknown_files += 1
             continue
         plugins = preview_plugins(tree)
-        flagged = bool(_ESL.search(f"{opt.name} {opt.file_name} {opt.description}"))
-        # The same plugin in two files (main file + hotfix, or one patch in two mods) loads once.
-        plugins = [p for p in plugins if p.name.lower() not in counted]
-        counted.update(p.name.lower() for p in plugins if not p.optional)
+        name = f"{opt.name} {opt.file_name}"
+        flagged = says_light(name) or says_light(opt.description or "") and not _NO_ESL.search(name)
+        # The same plugin in two files (main file + hotfix, or one patch in two mods) loads once,
+        # and so does one in two folders of a file.
+        once = []
+        for p in plugins:
+            low, seen_in = p.name.lower(), maybe if p.optional else counted
+            if low not in counted and low not in seen_in:
+                seen_in.add(low)
+                once.append(p)
+        plugins = once
         for p in plugins:
             p.light = p.light or (flagged and p.name.lower().endswith(".esp"))
             if p.optional:
@@ -307,20 +320,22 @@ def free_space(folder: Path) -> int | None:
     return None
 
 
-def space_needed(plans, downloads: Path | None, mods: Path | None, already=lambda opt: False) -> list[Space]:
-    """Room for the downloads, and for the installed mods (same drive: both together)."""
-    archives = sum(o.approx_bytes or 0 for p in plans if not p.error and not p.skipped
-                   for o in p.selected_options() if not already(o))
+def space_needed(plans, downloads: Path | None, mods: Path | None, already=lambda opt: False,
+                 installed=lambda opt: False) -> list[Space]:
+    """Room for the downloads that aren't there ``already``, and for the mods that aren't
+    ``installed`` yet, downloaded or not (same drive: both together)."""
+    files = [o for p in plans if not p.error and not p.skipped for o in p.selected_options()]
+    archives = sum(o.approx_bytes or 0 for o in files if not already(o))
     out = []
     if downloads:
         out.append(Space(Path(downloads), archives, free_space(downloads)))
     if mods:
-        installed = int(archives * INSTALL_FACTOR)
+        unpacked = int(sum(o.approx_bytes or 0 for o in files if not installed(o)) * INSTALL_FACTOR)
         same_drive = downloads and _drive(downloads) == _drive(mods)
         if same_drive:
-            out[0].need += installed
+            out[0].need += unpacked
         else:
-            out.append(Space(Path(mods), installed, free_space(mods)))
+            out.append(Space(Path(mods), unpacked, free_space(mods)))
     return out
 
 

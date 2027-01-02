@@ -12,6 +12,9 @@ import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from .mo2import import current_profile, deep, overwrite_dir, profiles_dir, read_modlist
+from .plugincount import the_game_s
+
 # "0x7FFA1C2B3A10 po3_PapyrusExtender.dll+00B3A10", "(void* -> Some Mod.dll+0012)", "(SomeMod.dll+12)"
 _DLL = re.compile(r"(?:0x[0-9A-F]+\s+|->\s*|\(\s*|^\s*)([A-Za-z0-9_][A-Za-z0-9_\-. ]{0,80}?\.dll)\s*\+",
                   re.I | re.M)
@@ -31,8 +34,6 @@ NOT_MODS = {
     "msvcp140.dll", "vcruntime140.dll", "vcruntime140_1.dll", "combase.dll", "ole32.dll",
     "binkw64.dll", "steam_api64.dll", "x3daudio1_7.dll", "xaudio2_7.dll", "dinput8.dll", "bink2w64.dll",
 }
-GAME_PLUGINS = {"skyrim.esm", "update.esm", "dawnguard.esm", "hearthfires.esm", "dragonborn.esm",
-                "_resourcepack.esl"}
 
 
 @dataclass
@@ -80,7 +81,7 @@ def parse(text: str) -> Crash:
 
     def add(name, kind, pos, in_stack=False):
         key = name.lower().strip()
-        if key in NOT_MODS or key in GAME_PLUGINS or re.match(r"^cc\w+\.esl$", key) or key.startswith("skse64_"):
+        if key in NOT_MODS or the_game_s(key) or key.startswith("skse64_"):
             return
         if key in found:
             found[key].count += 1
@@ -94,29 +95,38 @@ def parse(text: str) -> Crash:
         add(os.path.basename(m.group(1)), "dll", m.start() + 100000)
     for m in _PLUGIN.finditer(rest):
         add(m.group(1), "plugin", m.start() + 100000)
-    crash.named = sorted(found.values(), key=lambda n: (not n.in_stack, -n.count, n.first))
+    crash.named = sorted(found.values(), key=lambda n: (0, n.first) if n.in_stack else (1, -n.count, n.first))
     return crash
 
 
 # -- which mod a plugin or DLL comes from ------------------------------------------------------
 
-def index_mo2(mods_dir: Path) -> dict[str, str]:
-    """{file name (lower case): MO2 mod folder} for plugins and SKSE DLLs of installed mods."""
-    out: dict[str, str] = {}
+def _names(folder: Path) -> list:
     try:
-        folders = [d for d in Path(mods_dir).iterdir() if d.is_dir()]
+        return os.listdir(deep(folder))
     except OSError:
-        return out
-    for d in folders:
-        for where in (d, d / "SKSE" / "Plugins", d / "skse" / "plugins"):
-            try:
-                names = os.listdir(where)
-            except OSError:
-                continue
-            for n in names:
-                low = n.lower()
-                if low.endswith((".esp", ".esm", ".esl", ".dll")):
-                    out.setdefault(low, d.name)
+        return []
+
+
+def index_mo2(mods_dir: Path, instance: Path | None = None) -> dict[str, str]:
+    """{file name (lower case): MO2 mod folder} for plugins and SKSE DLLs of installed mods. Of
+    several copies, the one the game has: with ``instance``, by the order of MO2's current
+    profile. The mods that are off come last (they may have been on when it crashed)."""
+    out: dict[str, str] = {}
+    folders = [(name, Path(mods_dir) / name) for name in _names(Path(mods_dir))]
+    if instance:
+        listed = read_modlist(profiles_dir(instance) / current_profile(instance))
+        rank = {name.lower(): (not on, -i) for i, (name, on) in enumerate(listed)}
+        folders.sort(key=lambda f: rank.get(f[0].lower(), (True, 1)))
+        folders.insert(0, ("Overwrite", overwrite_dir(instance)))
+    for name, folder in folders:
+        inside = _names(folder)
+        for skse in [n for n in inside if n.lower() == "skse"]:
+            for plugins in [n for n in _names(folder / skse) if n.lower() == "plugins"]:
+                inside = inside + _names(folder / skse / plugins)
+        for n in inside:
+            if n.lower().endswith((".esp", ".esm", ".esl", ".dll")):
+                out.setdefault(n.lower(), name)
     return out
 
 

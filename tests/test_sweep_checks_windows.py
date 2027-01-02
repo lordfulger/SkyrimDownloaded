@@ -1,11 +1,15 @@
 """The windows of Ready to play? and Light plugins. Needs tkinter and a display."""
 
 import json
+import tempfile
 import unittest
+from pathlib import Path
+from types import SimpleNamespace as N
 from unittest import mock
 
-from skyrimdl import lightplugins, mo2addon
+from skyrimdl import lightplugins, listcheck, mo2addon
 from tests import test_light_window as light, test_ready_window as ready
+from tests.test_listcheck import opt, plan
 from tests.test_run_all import HAVE_TK
 from tests.test_setupcheck import plugin
 
@@ -52,6 +56,22 @@ class LightTests(unittest.TestCase):
         with mock.patch.object(lightplugins, "check", lambda *a, **k: asked.append(k.get("game")) or real(*a, **k)):
             self.open()
         self.assertEqual(asked, [(1, 6, 1170)])
+
+
+@unittest.skipUnless(HAVE_TK, "needs tkinter and a display")
+class SpaceTests(unittest.TestCase):
+    def test_what_is_downloaded_still_has_to_be_installed(self):
+        from skyrimdl.gui.app import App
+        files, tmp = [opt(1, "Here", size=100), opt(2, "Done", size=1000), opt(3, "New", size=10000),
+                      opt(4, "Noted by its archive only", size=5000)], Path(tempfile.mkdtemp())
+        target = N(name="Mod Organizer 2", downloads_dir=lambda: tmp, mods_dir=lambda: tmp / "mods",
+                   existing=lambda o: o.file_id in (1, 2, 4),
+                   archive_of=lambda fid: tmp / f"{fid}.7z" if fid in (1, 2, 4) else None,
+                   installed=lambda: {"files": {(1, 2): "1"}, "archives": {"4.7z"}})
+        window = N(install_var=N(get=lambda: True), _installed_in_mo2=lambda t: App._installed_in_mo2(None, t))
+        whole = plan(1, "A", files, [1, 2, 3, 4])
+        space, = App._space_for(window, target, [N(plan=whole, option=o) for o in files])
+        self.assertEqual(space.need, 10000 + int(10100 * listcheck.INSTALL_FACTOR))
 
 
 if __name__ == "__main__":

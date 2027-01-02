@@ -150,14 +150,15 @@ class DownloadMixin:
 
     def _space_for(self, target, jobs, install: bool | None = None) -> list:
         """Disk space for these downloads (and for installing them, with MO2)."""
-        from .. import listcheck
+        from .. import listcheck, oldfiles
         try:
             downloads = target.downloads_dir()
         except ManagerError:
             downloads = None
         install = self.install_var.get() if install is None else install
         mods = target.mods_dir() if hasattr(target, "mods_dir") and install else None
-        picked = {id(j.option) for j in jobs}
+        have = self._installed_in_mo2(target) if mods else {}
+        done = {id(j.option) for j in jobs if have and oldfiles.is_installed(target, j.plan, j.option.file_id, have)}
 
         class _Plan:  # just the files of these jobs
             def __init__(self, opts):
@@ -166,7 +167,7 @@ class DownloadMixin:
             def selected_options(self):
                 return self._opts
         return listcheck.space_needed([_Plan([j.option for j in jobs])], downloads, mods,
-                                      already=lambda o: id(o) not in picked or bool(target.existing(o)))
+                                      already=lambda o: bool(target.existing(o)), installed=lambda o: id(o) in done)
 
     def _map_job_rows(self) -> None:
         self._job_rows.clear()

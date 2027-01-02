@@ -14,12 +14,14 @@ from __future__ import annotations
 import logging
 import os
 import re
+import threading
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass, field
 from pathlib import Path
 
 from . import compat, fomod, installers
-from .mo2import import SEPARATOR, current_profile, deep, profiles_dir, read_modlist
+from .gameversion import mo2_game_path
+from .mo2import import SEPARATOR, current_profile, deep, overwrite_dir, profiles_dir, read_modlist
 from .plugincount import profile_plugins
 
 #: {kind: (heading, what it means)}, in the order shown.
@@ -126,12 +128,34 @@ def _files(folder: Path) -> set:
     return out
 
 
+def in_the_game(instance: Path, mods_dir: Path, modlist) -> list:
+    """The folders that MO2 shows the game as one Data folder."""
+    game = mo2_game_path(instance)
+    return ([Path(game) / "Data"] if game else []) + [mods_dir / name for name, on in modlist if on] \
+        + [overwrite_dir(instance)]
+
+
 class _State:
     """What an installer asks about: is this file there, and is that plugin on?"""
 
     def __init__(self, profile: Path, folders):
         self.plugins = {name.lower(): on for name, on in profile_plugins(profile)}
-        self.folders, self.asked = list(folders), {}
+        self._inside: dict = {(): None}         # a folder in Data -> {what is in it: [its places on disk]}
+        self._top, self._lock = [str(folder) for folder in folders], threading.Lock()
+
+    def _look_in(self, where: tuple) -> dict:
+        """What is in this folder, in small letters. Each is read once: installers ask about the
+        same few folders, and with thousands of mods asking every mod about every file is slow."""
+        if self._inside.get(where) is None:
+            out = self._inside[where] = {}
+            for folder in self._look_in(where[:-1]).get(where[-1], ()) if where else self._top:
+                try:
+                    names = os.listdir(deep(folder))
+                except OSError:             # a file, or gone
+                    continue
+                for name in names:
+                    out.setdefault(name.lower(), []).append(os.path.join(folder, name))
+        return self._inside[where]
 
     def __call__(self, name: str) -> str:
         where = [p for p in re.split(r"[\\/]+", name) if p]
@@ -140,10 +164,9 @@ class _State:
         if where[-1].lower().endswith((".esp", ".esm", ".esl")):
             on = self.plugins.get(where[-1].lower())
             return "Missing" if on is None else "Active" if on else "Inactive"
-        key = "/".join(where).lower()
-        if key not in self.asked:
-            self.asked[key] = any((folder / key).exists() for folder in self.folders)
-        return "Active" if self.asked[key] else "Missing"
+        *folders, name = (part.lower() for part in where)
+        with self._lock:
+            return "Active" if name in self._look_in(tuple(folders)) else "Missing"
 
 
 def placed(installed: dict, downloads: Path, jobs, find=None) -> tuple[list, list]:
@@ -199,7 +222,7 @@ def scan(instance: Path, mods_dir: Path, downloads: Path, jobs, *, known=(), set
 
     if setup is None or setup.tick_patches:
         known = fomod.Known(known)
-        state = _State(profile, [mods_dir / name for name, on in modlist if on])
+        state = _State(profile, in_the_game(instance, mods_dir, modlist))
         versions = {"game": ".".join(map(str, game))} if game else {}
 
         def look(job, path, name):
@@ -207,7 +230,11 @@ def scan(instance: Path, mods_dir: Path, downloads: Path, jobs, *, known=(), set
                 return None
             if path is None:
                 return False
-            found = reader(path, cache=cache)
+            try:
+                found = reader(path, cache=cache)
+            except installers.Unreadable as err:
+                logging.getLogger("skyrimdl").info("can't be read: %s", err)
+                return False
             if found is None:
                 return []
             return installers.missed(found, _files(mods_dir / name), known, setup, state,

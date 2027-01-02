@@ -164,6 +164,9 @@ def fetch_preview(url: str, cache=None, timeout: float = 20.0) -> dict | None:
 
 # -- what is in an archive that is already downloaded ---------------------------------------
 
+ARCHIVES = (".zip", ".7z", ".rar")
+
+
 def _find_tar() -> str:
     """Windows' own tar (bsdtar: it reads .7z, .zip and .rar). Not whichever "tar" comes
     first - Git's, say, reads none of them."""
@@ -214,7 +217,7 @@ def list_archive(path, run=None, tar: str | None = None, timeout: float = 60.0) 
     path = Path(path)
     kind = path.suffix.lower()
     try:
-        if kind not in (".zip", ".7z", ".rar") or not path.is_file():
+        if kind not in ARCHIVES or not path.is_file():
             return None
         if kind == ".zip":
             try:

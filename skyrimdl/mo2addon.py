@@ -215,7 +215,7 @@ def known_mods(jobs, cache=None, fetch=None, on_progress=None, cancel=None, budg
     stopped, the rest are blind."""
     import time
     from concurrent.futures import ThreadPoolExecutor, as_completed
-    from . import listcheck
+    from . import installers, listcheck
     from .downloader import safe_file_name
     fetch = fetch or listcheck.fetch_preview
     lister = lister or listcheck.list_archive
@@ -276,6 +276,7 @@ def known_mods(jobs, cache=None, fetch=None, on_progress=None, cancel=None, budg
             paths = lister(path)
             if paths is not None:
                 keep(key, telling(paths))
+                installers.keep_list(path, paths, cache)        # its installer is looked at next
                 return telling(paths)
         if url:
             tree = listcheck.as_tree(fetch(url, None))

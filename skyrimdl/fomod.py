@@ -866,24 +866,33 @@ def _parts(path: str) -> list[str]:
     return parts
 
 
+class Listing:
+    """The files of an archive, ready to look up: made once for an archive that is asked about often."""
+
+    def __init__(self, paths, folders=()):
+        self.index: dict[str, str] = {}
+        self.under: dict[str, list[str]] = {}
+        for path in paths:
+            parts = _parts(path)
+            if not parts:
+                continue
+            self.index["/".join(parts).lower()] = "/".join(parts)
+            for depth in range(1, len(parts)):
+                self.under.setdefault("/".join(parts[:depth]).lower(), []).append("/".join(parts))
+        for path in folders:
+            parts = _parts(path)
+            for depth in range(1, len(parts) + 1):
+                self.under.setdefault("/".join(parts[:depth]).lower(), [])
+
+
 def lay_out(files: list, listing, base: str = "", folders=()) -> tuple[dict, list]:
     """Where the archive's files end up: ({destination, lower case: (destination, path in
     the archive)}, [sources the archive doesn't have]). ``listing``: every file path in the
-    archive; ``base``: the folder that holds ``fomod`` when everything sits in one folder;
+    archive, or a Listing of them; ``base``: the folder that holds ``fomod`` when everything sits in one folder;
     ``folders``: the archive's folders, for the empty ones."""
-    index: dict[str, str] = {}
-    under: dict[str, list[str]] = {}
-    for path in listing:
-        parts = _parts(path)
-        if not parts:
-            continue
-        index["/".join(parts).lower()] = "/".join(parts)
-        for depth in range(1, len(parts)):
-            under.setdefault("/".join(parts[:depth]).lower(), []).append("/".join(parts))
-    for path in folders:
-        parts = _parts(path)
-        for depth in range(1, len(parts) + 1):
-            under.setdefault("/".join(parts[:depth]).lower(), [])
+    if not isinstance(listing, Listing):
+        listing = Listing(listing, folders)
+    index, under = listing.index, listing.under
     placed: dict[str, tuple] = {}
     missing: list[str] = []
     for item in files:

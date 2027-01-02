@@ -155,7 +155,7 @@ class Item:
 class Report:
     items: list = field(default_factory=list)
     read: int = 0           # mods looked at
-    unread: int = 0         # their download isn't there any more
+    unread: int = 0         # their download isn't there any more, or can't be read
     stopped: bool = False
     look: object = None
 
@@ -173,8 +173,7 @@ def _picture_path(found: installers.Found, image: str) -> str:
     """The author's path to a picture, as the archive has it."""
     if not image:
         return ""
-    want = (found.base + image.replace("\\", "/").lstrip("/")).lower()
-    return next((p for p in found.paths if p.lower() == want), "")
+    return found.by_name.get((found.base + image.replace("\\", "/").lstrip("/")).lower(), "")
 
 
 class _Files:
@@ -189,7 +188,7 @@ class _Files:
         key = tuple(id(f) for f in files)
         if key not in self._laid:
             try:
-                self._laid[key] = set(fomod.lay_out(files, self.item.found.paths, self.item.found.base)[0])
+                self._laid[key] = set(fomod.lay_out(files, self.item.found.listing, self.item.found.base)[0])
             except fomod.Unsure:
                 self._laid[key] = set()
         return self._laid[key]
@@ -257,7 +256,7 @@ def _look(item: Item, answers: dict, known, setup, state, versions: dict) -> Non
         for something in (False, True):         # (as the add-on does it)
             result = fomod.choose(installer, state, known, setup, own_id=own, versions=versions, something=something,
                                   answers=answers)
-            placed, missing = fomod.lay_out(result.files, item.found.paths, item.found.base)
+            placed, missing = fomod.lay_out(result.files, item.found.listing, item.found.base)
             if placed or missing:
                 break
         return result, placed
@@ -294,7 +293,7 @@ def scan(instance: Path, mods_dir: Path, downloads: Path, jobs, *, known=(), set
     here, waiting = connections.placed(installed, downloads, jobs, find)
     what = [(job, path, name) for job, path, name in here] + [(job, path, None) for job, path in waiting]
     known = fomod.Known(known)
-    state = connections._State(profile, [mods_dir / name for name, on in modlist if on])
+    state = connections._State(profile, connections.in_the_game(Path(instance), mods_dir, modlist))
     versions = {"game": ".".join(map(str, game))} if game else {}
     report = Report(look=lambda item, now: _look(item, now, known, setup, state, versions))
 
@@ -303,7 +302,11 @@ def scan(instance: Path, mods_dir: Path, downloads: Path, jobs, *, known=(), set
             return None
         if path is None:
             return False if name is not None else None      # (not downloaded yet: nothing to ask)
-        found = reader(path, cache=cache)
+        try:
+            found = reader(path, cache=cache)
+        except installers.Unreadable as err:
+            log.info("can't be read: %s", err)
+            return False
         if found is None:
             return True
         item = Item(job.plan, job.option.file_id, name or job.option.name, name is not None, path, found,

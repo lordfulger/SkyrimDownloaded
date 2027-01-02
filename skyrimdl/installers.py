@@ -8,7 +8,9 @@ import re
 import subprocess
 import sys
 import zipfile
+import zlib
 from dataclasses import dataclass
+from functools import cached_property
 from pathlib import Path
 
 from . import fomod, listcheck
@@ -17,11 +19,24 @@ _CONFIG = "fomod/moduleconfig.xml"
 KEEP = 366 * 86400
 
 
+class Unreadable(Exception):
+    """An archive that is damaged, or of a kind that can't be read here."""
+
+
 @dataclass
 class Found:
     data: bytes         # ModuleConfig.xml
     base: str           # the folder in the archive that holds "fomod", with its "/", or ""
     paths: list         # every file in the archive
+
+    @cached_property
+    def listing(self) -> fomod.Listing:
+        return fomod.Listing(self.paths)
+
+    @cached_property
+    def by_name(self) -> dict:
+        """{a path in small letters: as the archive has it}"""
+        return {path.lower(): path for path in self.paths}
 
 
 @dataclass
@@ -58,30 +73,63 @@ def unpack(path: Path, member: str, run=None, tar: str | None = None, timeout: f
     return done.stdout or None
 
 
+def _keys(path: Path) -> tuple[str, str]:
+    """What is kept of an archive: its installer ("": it has none), and its list of files."""
+    of = f"{path.name}|{path.stat().st_size}"
+    return f"preview:installer:{of}", f"preview:paths:{of}"
+
+
+def _configs(paths: list) -> list:
+    return [p for p in paths if p.lower() == _CONFIG or p.lower().endswith("/" + _CONFIG)]
+
+
+def keep_list(path: Path, paths: list, cache) -> list:
+    """Keep what the archive's list says for ``read``, which then needn't list it again. The
+    list itself only when there is an installer in it."""
+    paths = [p.replace("\\", "/") for p in paths]
+    if cache is not None:
+        installer, listing = _keys(path)
+        if _configs(paths):
+            packed = zlib.compress("\n".join(paths).encode("utf-8", "surrogatepass"))
+            cache.put(listing, base64.b64encode(packed).decode("ascii"))
+        else:
+            cache.put(installer, "")
+    return paths
+
+
+def _kept_list(key: str, cache) -> list | None:
+    kept = cache.get(key, max_age=KEEP) if cache is not None else None
+    try:
+        return zlib.decompress(base64.b64decode(kept)).decode("utf-8", "surrogatepass").split("\n") if kept else None
+    except (ValueError, TypeError, zlib.error):
+        return None
+
+
 def read(path: Path, cache=None, lister=None, unpacker=None) -> Found | None:
-    """The installer in this archive; None when it has none or can't be read. ``cache`` keeps
-    which archives have none, and the installer of the others (they don't change)."""
+    """The installer in this archive; None when it has none (or isn't there). ``Unreadable`` when
+    there is no telling. ``cache`` keeps which archives have none, and the installer and the list
+    of files of the others (they don't change)."""
     path = Path(path)
     try:
-        key = f"preview:installer:{path.name}|{path.stat().st_size}"
+        key, listing = _keys(path)
     except OSError:
         return None
     kept = cache.get(key, max_age=KEEP) if cache is not None else None
-    if kept == "":
+    if kept == "" or path.suffix.lower() not in listcheck.ARCHIVES:
         return None
-    paths = (lister or listcheck.list_archive)(path)
+    paths = _kept_list(listing, cache)
     if paths is None:
-        return None
-    paths = [p.replace("\\", "/") for p in paths]
-    configs = [p for p in paths if p.lower() == _CONFIG or p.lower().endswith("/" + _CONFIG)]
+        paths = (lister or listcheck.list_archive)(path)
+        if paths is None:
+            raise Unreadable(path.name)
+        paths = keep_list(path, paths, cache)
+    configs = _configs(paths)
     if not configs:
-        if cache is not None:
-            cache.put(key, "")
         return None
     config = min(configs, key=lambda p: p.count("/"))
     data = base64.b64decode(kept) if isinstance(kept, str) else (unpacker or unpack)(path, config)
     if not data:
-        return None
+        raise Unreadable(path.name)
     if cache is not None and not isinstance(kept, str):
         cache.put(key, base64.b64encode(data).decode("ascii"))
     return Found(data, config[:-len(_CONFIG)], paths)
@@ -104,7 +152,7 @@ def missed(found: Found, installed: set, known, setup, file_state, own_id=0, ver
     for pick in result.picks:
         for option, who in pick.goes_with:
             try:
-                placed, _ = fomod.lay_out(option.files, found.paths, found.base)
+                placed, _ = fomod.lay_out(option.files, found.listing, found.base)
             except fomod.Unsure:
                 continue
             gone = [where for low, (where, _) in placed.items() if low not in here and not (

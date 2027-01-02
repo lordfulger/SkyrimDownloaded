@@ -13,6 +13,7 @@ an SKSE plugin loads: a file built for 1.6.1130 works on 1.6.1170, one for
     AE-early  1.6.317-1.6.353  (first AE releases)
     AE-640    1.6.629-1.6.659  (Nov 2022 - Dec 2023, incl. GOG 1.6.659)
     AE-1130   1.6.1130 and up  (Creations update and later)
+    1.7       1.7.99 and up    (a new Address Library: what is built for it stays off on 1.6)
     VR        1.4.x            (Skyrim VR)
 """
 
@@ -28,7 +29,8 @@ Version = tuple[int, int, int]
 
 PRESETS: list[tuple[str, str]] = [
     ("Any version (don't filter)", ""),
-    ("1.6.1170 - Anniversary Edition, latest (Creations update and later)", "1.6.1170"),
+    ("1.7.104 - latest", "1.7.104"),
+    ("1.6.1170 - Anniversary Edition (Creations update)", "1.6.1170"),
     ("1.6.640 - Anniversary Edition, 2022-2023", "1.6.640"),
     ("1.5.97 - Special Edition, before AE", "1.5.97"),
     ("1.4.15 - Skyrim VR", "1.4.15"),
@@ -37,7 +39,7 @@ STORES = ("Steam", "GOG", "Game Pass")
 
 FAMILY_LABEL = {
     "SE": "SE 1.5.97", "AE-early": "early AE (1.6.353 and before)", "AE-640": "AE 1.6.640",
-    "AE-1130": "AE 1.6.1130+", "VR": "Skyrim VR",
+    "AE-1130": "AE 1.6.1130+", "1.7": "1.7.99+", "VR": "Skyrim VR",
 }
 
 
@@ -116,6 +118,8 @@ def is_game_build(v) -> bool:
         return build in SE_BUILDS
     if minor == 6:
         return build >= 317     # the first Anniversary Edition build
+    if minor == 7:
+        return build >= 99      # 1.7.99 came after 1.6.1170
     if minor == 4:
         return build == 15      # Skyrim VR
     return False
@@ -127,7 +131,7 @@ _SEP = r"[._]"
 # Game builds have 2-4 digit build numbers (1.5.97, 1.6.640, 1.6.1170, VR 1.4.15),
 # which keeps a mod's own "v1.6.2" from being read as a game version.
 _FULL_VERSION = re.compile(
-    r"(?<![\d.])1" + _SEP + r"(?:(5)" + _SEP + r"(\d{2})|(6)" + _SEP + r"(\d{3,4})|(4)" + _SEP + r"(\d{2}))"
+    r"(?<![\d.])1" + _SEP + r"(?:(5)" + _SEP + r"(\d{2})|(6)" + _SEP + r"(\d{3,4})|(4)" + _SEP + r"(\d{2})|(7)" + _SEP + r"(\d{2,3}))"
     r"(?:" + _SEP + r"\d+)?(?![\d])")
 _AE_BUILD = re.compile(r"\b(?:AE|anniversary(?: edition)?)\W{0,3}(\d{3,4})\b", re.I)
 _LATER = re.compile(r"^\s*(?:\+|and (?:up|later|newer|above|higher)|or (?:later|newer|above|higher)|\(?and newer)", re.I)
@@ -185,7 +189,7 @@ def read_hints(text: str, *, from_description: bool = False) -> Hints:
         h.neutral = True
     found = []
     for m in _FULL_VERSION.finditer(text):
-        minor, build = next((m.group(i), m.group(i + 1)) for i in (1, 3, 5) if m.group(i))
+        minor, build = next((m.group(i), m.group(i + 1)) for i in (1, 3, 5, 7) if m.group(i))
         v = (1, int(minor), int(build))
         if not is_game_build(v):
             continue  # "Mod v1.5.12" is the mod's own version, not a game version
@@ -221,7 +225,7 @@ def read_hints(text: str, *, from_description: bool = False) -> Hints:
         if _SE_ONLY.search(text):
             h.families.add("SE")
         elif _AE.search(text) and not from_description:
-            h.families.update({"AE-early", "AE-640", "AE-1130"})
+            h.families.update({"AE-early", "AE-640", "AE-1130", "1.7"})
     return h
 
 
@@ -242,6 +246,10 @@ def fit(name: str, file_name: str, description: str, target: GameTarget | None) 
     # Nexus file names swap spaces/dots for underscores and add -modid-version.
     base = re.sub(r"-\d+-[\d-]+[a-z]*\.\w+$", "", file_name or "", flags=re.I)
     h = read_hints(f"{name} {base}")
+    if description and not (h.exact or h.ranges or h.neutral):
+        said = _plainly_said(description[:600], target)
+        if said is not None and not (said.status == "ok" and _compare(h, target).status == "other"):
+            return said
     from_description = False
     if h.empty and description:
         h = read_hints(description[:300], from_description=True)
@@ -253,17 +261,78 @@ def fit(name: str, file_name: str, description: str, target: GameTarget | None) 
         # A description saying "works on 1.6.1170" isn't proof it won't work on yours -
         # but one saying it's *for* / *requires* a newer version than yours is.
         newer = [x for x in specific_versions(description[:600]) if x > target.version]
-        if newer and not any(family(x) == target.family and x <= target.version
+        if newer and not _OLDER_TOO.search(description[:600]) and not any(family(x) == target.family and x <= target.version
                              for x in specific_versions(description[:600])):
             return Fit("other", f"description says it's for {version_text(max(newer))} (newer than yours)")
         return Fit("unknown", f"description mentions {h.describe()}")
     return result
 
 
+#: "Not works for anniversary edition", "doesn't work with AE".
+_NOT_ON = re.compile(
+    r"(?:\bnot|n't)\s+(?:work(?:s|ing)?\s+|compatible\s+|supported\s+|usable\s+)?(?:for|with|on)\s+(?:the\s+)?(?:skyrim\s+)?"
+    r"(?:(AE\b|anniversary)|(SE\b|special edition))", re.I)
+#: "Compatible only with SkyrimSE.exe 1.6.640".
+_ONLY_WITH = re.compile(
+    r"\bonly\s+(?:compatible\s+|works?\s+)?(?:with|for|on)\s+(?:skyrim\w*(?:\.exe)?\s+)?(?:(?:SE|AE|SSE)\s+)?"
+    r"v?1[._]([4567])[._](\d{2,4})(?![\d.]*\s*(?:\+|-|~|and|or|to|/|,))", re.I)
+#: What an SKSE plugin says it is built for: "SKSE 2.2.6 / SSE (SAE) 1.6.1170", "Supported game
+#: version: v1.6.640", "Support for Runtime 1.5.97". Not "added support for...", "tested on...".
+_BUILT_FOR = re.compile(
+    r"(?:^\s*(?:support(?:ed|s)?\s+(?:for\s+)?)?|[\n/:(]\s*|(?<!support )\bfor\s+|\bsupported\s+|\brequires?\s+)"
+    r"(?:SSE|SAE|runtime|(?:game|skyrim) version|skyrim\s+(?:SSE|SE|AE))\s*:?\s*(?:\((?:SAE|SSE|SE|AE)\)\s*)?"
+    r"v?1[._]([4567])[._](\d{2,4})(?:[._]\d+)?(?!\d)(.{0,14})", re.I | re.S)
+_SKSE_TALK = re.compile(r"\bskse|\bruntime\b|\bgame version\b|\.exe\b|\.dll\b", re.I)
+
+
+def _plainly_said(text: str, target: GameTarget) -> Fit | None:
+    """What a description states outright about the game version, or None when it only mentions
+    some. Whole groups only (1.5, 1.6, 1.7): within 1.6 a build often works on the next one."""
+    minor = target.version[1]
+    if minor < 5:
+        return None
+    for m in _NOT_ON.finditer(text):
+        if (m.group(1) and minor >= 6) or (m.group(2) and minor == 5):
+            return Fit("other", "description says it doesn't work on your version")
+    only = [(1, int(m.group(1)), int(m.group(2))) for m in _ONLY_WITH.finditer(text)]
+    only = [v for v in only if is_game_build(v)]
+    if only:
+        fits = any(family(v) == target.family and v <= target.version for v in only)
+        return Fit("ok", "for your version") if fits else \
+            Fit("other", "only for " + ", ".join(version_text(v) for v in only))
+    if not _SKSE_TALK.search(text) or _OLDER_TOO.search(text) or _NEUTRAL.search(text):
+        return None
+    built = []
+    for m in _BUILT_FOR.finditer(text):
+        v = (1, int(m.group(1)), int(m.group(2)))
+        if is_game_build(v):
+            if _LATER.match(m.group(3)):
+                return None
+            built.append(v)
+    if not built:
+        return None
+    if re.search(r"\bGOG\b", text) and target.store != "GOG":
+        return None
+    mentioned = read_hints(text, from_description=True)
+    every = mentioned.exact + [v for pair in mentioned.ranges for v in pair]
+    if any(family(v) == target.family and v <= target.version for v in built):
+        return Fit("ok", "for your version")
+    if all(v[1] != minor for v in every):
+        newest = max(built)
+        return Fit("other", f"built for {version_text(newest)}" + (" (newer than yours)" if newest > target.version else ""))
+    return None
+
+
 _SPECIFIC = re.compile(
-    r"\b(?:for|requires?|required|needs?|only(?: for| on)?|built for|made for|compiled for|"
+    r"\b(?<!support )(?:for|requires?|required|needs?|only(?: for| on)?|built for|made for|compiled for|"
     r"supports? only|minimum(?: version)?(?: is)?|at least)\s*:?\s+(?:skyrim\s+)?(?:(?:SE|AE|SSE)\s+)?"
-    r"(?:v(?:ersion)?\.?\s*)?1[._]([456])[._](\d{2,4})", re.I)
+    r"(?:v(?:ersion)?\.?\s*)?1[._]([4567])[._](\d{2,4})", re.I)
+
+
+#: A description that goes on to say the versions before it work as well.
+_OLDER_TOO = re.compile(
+    r"\b(?:previous|older|earlier|prior|other|all)\s+(?:game |skyrim |runtime )?versions?\b[^.\n]{0,40}"
+    r"\b(?:compatible|supported|works?|working|fine|ok)\b", re.I)
 
 
 def specific_versions(text: str) -> list[Version]:

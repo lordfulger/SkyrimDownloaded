@@ -89,6 +89,47 @@ def status_text(status, plan: dict, now: float | None = None) -> str:
     return progress
 
 
+#: What the add-on is asked to do besides installing (next to the plan), and its answer (next to its status).
+TODO_FILE = "SkyrimDownloaded-do.json"
+DID_FILE = "mo2-did.json"
+
+
+def ask_addon(downloads: Path, do) -> str:
+    """Ask the add-on in the open MO2 to do these: [(what, name)] with what "plugin_on",
+    "plugin_off" or "mod_on". Returns what to ask addon_did about."""
+    import time
+    asked = f"{time.time():.3f}"
+    path = status_path().with_name(DID_FILE)
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+    except OSError:
+        pass
+    _write_whole(Path(downloads) / TODO_FILE, json.dumps(
+        {"id": asked, "at": time.time(), "answer": str(path), "do": [list(step) for step in do]}, indent=1))
+    return asked
+
+
+def addon_did(asked: str):
+    """{"done": how many, "failed": [names]} once the add-on has done what it was asked; None before."""
+    try:
+        answer = json.loads(status_path().with_name(DID_FILE).read_text(encoding="utf-8"))
+        if answer.get("id") == asked:
+            return {"done": int(answer.get("done") or 0), "failed": list(answer.get("failed") or [])}
+    except (OSError, ValueError, AttributeError):
+        pass
+    return None
+
+
+def forget_request(downloads: Path, asked: str) -> None:
+    """Take a request back that the add-on hasn't got to."""
+    path = Path(downloads) / TODO_FILE
+    try:
+        if json.loads(path.read_text(encoding="utf-8")).get("id") == asked:
+            path.unlink()
+    except (OSError, ValueError, AttributeError):
+        pass
+
+
 _HEADS: dict = {}   # plan file -> ((size, changed), the plan without its mods)
 
 
@@ -414,6 +455,8 @@ LOOK_AGAIN = 15     # with nothing new in the folder, still work it all out ever
 PLAN_FILE = "SkyrimDownloaded-install.json"
 SKIP_FILE = "SkyrimDownloaded-install.skip.json"
 STILL_OFF_FILE = "mo2-still-off.json"
+TODO_FILE = "SkyrimDownloaded-do.json"
+ASKED_LATELY = 3600     # seconds: a request older than this was for an MO2 that wasn't open
 TITLE = "SkyrimDownloaded"
 TOOL_NAME = "SkyrimDownloaded Installer"
 OPTIONS_LOG = "mo2-options.txt"     # what was ticked in each mod's installer, next to the status file
@@ -1382,6 +1425,7 @@ class SkyrimDownloadedInstaller(mobase.IPluginTool):
         self._unfound = []             # plugins MO2 said it couldn't find: switched on afterwards
         self._unfound_tries = {}
         self._pressed = 0              # how often its "Plugin not found" box was closed for you
+        self._did = None               # the last request of SkyrimDownloaded's that was done
         self._later = {}               # plan id -> {archive: (name, why)}: they need you, so they're last
         self._asking = None            # the plan whose mods that need you have their turn
         self._reordered = 0            # ...and its "failed to restore load order" box
@@ -1504,17 +1548,83 @@ class SkyrimDownloadedInstaller(mobase.IPluginTool):
         switch them on, as it would have. One it still doesn't know is tried again later
         (for a few minutes)."""
         names, self._unfound = list(dict.fromkeys(self._unfound)), []
+        switched = []
         for name in names:
             try:
                 plugins = self._organizer.pluginList()
                 state = int(plugins.state(name))
                 if state == int(mobase.PluginState.INACTIVE):
                     plugins.setState(name, mobase.PluginState.ACTIVE)
+                    switched.append(name)
                 elif state == int(mobase.PluginState.MISSING):
                     self._unfound_tries[name] = self._unfound_tries.get(name, 0) + 1
                     if self._unfound_tries[name] < 60:
                         self._unfound.append(name)
             except Exception:
+                pass
+        self._save_plugins(switched)
+
+    def _save_plugins(self, switched):
+        """Have MO2 write down which plugins are on. Switching one from an add-on doesn't do that,
+        and the next refresh then puts it back; moving one does, also to the place it has."""
+        for name in switched:
+            try:
+                plugins = self._organizer.pluginList()
+                place = plugins.priority(name)
+                if place >= 0 and plugins.setPriority(name, place):
+                    return
+            except Exception:
+                pass
+
+    def _do_asked(self):
+        """What SkyrimDownloaded asks for besides installing (its ask_addon)."""
+        path = os.path.join(self._organizer.downloadsPath(), TODO_FILE)
+        if not os.path.isfile(path):
+            return
+        try:
+            with open(path, encoding="utf-8") as fh:
+                asked = json.load(fh)
+        except Exception:
+            return
+        if asked.get("id") == self._did:
+            return
+        self._did = asked.get("id")
+        try:
+            os.remove(path)
+        except OSError:
+            pass
+        if time.time() - float(asked.get("at") or 0) > ASKED_LATELY:
+            return
+        done, failed, switched = 0, [], []
+        mod_list, plugins = self._organizer.modList(), self._organizer.pluginList()
+        mods = set(mod_list.allMods())
+        for what, name in asked.get("do") or ():
+            try:
+                state = int(plugins.state(name)) if what.startswith("plugin") else None
+                if what == "mod_on" and name in mods:
+                    mod_list.setActive(name, True)
+                elif what == "plugin_on":
+                    if state == int(mobase.PluginState.MISSING):
+                        self._unfound.append(name)      # its mod was off: MO2 is about to find it
+                    else:
+                        plugins.setState(name, mobase.PluginState.ACTIVE)
+                        switched.append(name)
+                elif what == "plugin_off" and state != int(mobase.PluginState.MISSING):
+                    plugins.setState(name, mobase.PluginState.INACTIVE)
+                    switched.append(name)
+                else:
+                    raise LookupError(name)
+                done += 1
+            except Exception:
+                failed.append(name)
+        self._save_plugins(switched)
+        answer = asked.get("answer")
+        if answer:
+            try:
+                with open(answer + ".new", "w", encoding="utf-8") as fh:
+                    json.dump({"id": asked.get("id"), "done": done, "failed": failed}, fh)
+                os.replace(answer + ".new", answer)
+            except OSError:
                 pass
 
     def _while_downloading(self):
@@ -1660,6 +1770,11 @@ class SkyrimDownloadedInstaller(mobase.IPluginTool):
                 return
         if self._unfound and not self._busy:
             self._switch_on_unfound()
+        if not self._busy:
+            try:
+                self._do_asked()
+            except Exception:
+                pass
         try:
             action = self.check_auto()
             if action is None:

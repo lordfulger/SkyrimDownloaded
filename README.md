@@ -196,7 +196,8 @@ Many mods offer separate files for different versions of the game. SSE Engine Fi
   | SE | 1.5.97 and other 1.5 versions |
   | early AE | 1.6.353 and before |
   | AE 640 | 1.6.640, including GOG 1.6.659 |
-  | AE 1130+ | 1.6.1130, 1.6.1170 and later |
+  | AE 1130+ | 1.6.1130, 1.6.1170 and later 1.6 versions |
+  | 1.7 | 1.7.99 and 1.7.104 |
   | VR | 1.4.15 |
 
   Patches inside a group generally work with each other's files, so a plugin made for 1.6.1130 still counts as yours on 1.6.1170. A file made for a **newer** build than yours is left out, even within your group. For example, on 1.6.1130 a file "for 1.6.1179" is hidden.
@@ -205,7 +206,12 @@ Many mods offer separate files for different versions of the game. SSE Engine Fi
   - the words *AE*, *pre-AE* and *VR*
   - store names (*GOG*, *Game Pass*)
 
-  Files marked *SE/AE* or *all versions* are kept for everyone. A version only mentioned in a file's **description** is shown as a note and doesn't hide the file. The exception is a description that says plainly the file is *for*, *requires* or *needs* a version newer than yours, e.g. "Requires 1.6.1170"; that file is hidden.
+  Files marked *SE/AE* or *all versions* are kept for everyone. A version only mentioned in a file's **description** is shown as a note and doesn't hide the file. The exceptions are descriptions that say it plainly; those files are hidden:
+  - it is *for*, *requires* or *needs* a version newer than yours: "Requires 1.6.1170"
+  - it doesn't work on yours: "Not works for anniversary edition"
+  - it is for one version only: "Compatible only with SkyrimSE.exe 1.6.640"
+  - what an SKSE plugin is built for: "SKSE 2.3.1 / SSE (SAE) 1.7.104", "Supported game version: v1.7.104"
+- **The build for your version among the old files:** when an author has moved on to a newer Skyrim, the file for yours is often under *Old files* on Nexus. If none of the main files fits and one of those says it is for your version, it is used in the main file's place (shown as *Old file for your version*), and installed over a wrong build you already have.
 - **Store:** GOG and Game Pass builds have their own files, so set **from** to where your game came from.
 - **Seeing what was left out:** tick **Show files for other game versions**. Each file says what it's for, e.g. "for SE 1.5.97 (not your version)". If every file of a mod looks like it's for another version, nothing is hidden and you're asked to choose (in **Automatic** the mod is left out and listed in the report instead).
 - **Changing the version later:** files are picked again right away. Mods where you'd already picked a file for the old version are highlighted for you to check.
@@ -375,6 +381,22 @@ Command line: `python -m skyrimdl collection <link> -o my-list.txt`
 | The file moved to *Old versions* or was removed | It suggests the current file from the same section of the Files tab, if there is one. Otherwise it lists the file so you can check the mod's page. |
 
 Tick the ones you want, then **Start downloads** to get them. One made for another game version than yours isn't ticked, and says so. The command line has `python -m skyrimdl updates my-mods.txt`, and `--apply` switches your saved choices.
+
+## Ready to play?
+
+The **Ready to play?** button (next to *Install mods*) looks through your MO2 profile for what stops the game from starting or quietly breaks a mod. It only reads; 3,000 mods take a few seconds.
+
+| What it finds | Fix |
+| --- | --- |
+| **A plugin that needs another one that isn't there.** The game closes before the main menu. | *Switch this plugin off*. When the mod it needs is in your list and not installed yet, it says so and leaves it on |
+| **A plugin that is off while its mod is on, or while another plugin needs it** | *Switch it on* (and its mod, if that is off) |
+| **An SKSE plugin built for another game version**, judged by SKSE's own rules | *Pick another file* opens *Choose options* for that mod; or open its mod page |
+| **SKSE or the Address Library missing** for your game version | Opens its page on Nexus |
+| **More than 254 regular plugins** | Yours to choose: light (ESL) plugins don't count |
+
+**Fix selected** and **Fix all** ask the add-on in MO2, so MO2 has to be open and not in the middle of installing; then the check runs again. Nothing is removed: every plugin and mod can be switched back in MO2. If MO2 doesn't answer within a minute, the request is taken back and nothing changes later on.
+
+Run it when your list is installed, before sorting with LOOT.
 
 ## Sorting the load order (LOOT)
 

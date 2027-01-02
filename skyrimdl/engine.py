@@ -18,7 +18,7 @@ from .downloader import Cancelled, download, safe_file_name
 from .links import ListEntry
 from .managers import ManagerError, Target, nxm_url
 from .nexus import file_links, files_path, ModInfo, NexusClient, NexusError, Requirement, StoppedError
-from .selection import FileOption, choose, human_size, sort_options
+from .selection import MAIN, UPDATE, FileOption, choose, human_size, sort_options, variant_key
 
 
 @dataclass
@@ -41,7 +41,9 @@ class ModPlan:
     newer_than: dict | None = None
 
     def older_files(self, file_id: int) -> list[int]:
-        """The older versions of this file, oldest links included. Not the ones also picked."""
+        """The files this one is installed over: its older versions, oldest links included, and for
+        an old file that is the build for your game version, the builds for other versions.
+        Not the ones also picked."""
         links = self.newer_than or {}
         found, todo = [], [file_id]
         while todo:
@@ -50,7 +52,11 @@ class ModPlan:
                 if newer == new and old != file_id and old not in found:
                     found.append(old)
                     todo.append(old)
-        return sorted(old for old in found if old not in self.selected)
+        mine = next((o for o in self.options if o.file_id == file_id and o.was_old), None)
+        if mine is not None:
+            found += [o.file_id for o in self.options if o.file_id != file_id and o.fit.hidden
+                      and o.category in (MAIN, UPDATE) and variant_key(o) == variant_key(mine)]
+        return sorted({old for old in found if old not in self.selected})
 
     @property
     def chosen_by_user(self) -> bool:

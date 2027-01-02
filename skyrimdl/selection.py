@@ -43,6 +43,7 @@ class FileOption:
     description: str = ""
     fit: Fit = field(default_factory=lambda: Fit("unknown"))   # for your game version?
     raw: dict = field(default_factory=dict, repr=False)
+    was_old: bool = False       # an old file, used because it's the build for your game version
 
     @classmethod
     def from_api(cls, data: dict) -> "FileOption":
@@ -72,7 +73,7 @@ class FileOption:
 
     @property
     def category_label(self) -> str:
-        return CATEGORY_LABEL.get(self.category, "Other")
+        return "Old file for your version" if self.was_old else CATEGORY_LABEL.get(self.category, "Other")
 
     @property
     def approx_bytes(self) -> int | None:
@@ -144,9 +145,22 @@ def sort_options(files: list[FileOption]) -> list[FileOption]:
 
 
 def annotate(files: list[FileOption], target: GameTarget | None) -> None:
-    """Work out which files are for your game version."""
+    """Work out which files are for your game version.
+
+    An SKSE mod's author often moves on to the newest game version, and the build for yours is
+    then among the old files. When no current main file fits and such a build says it is for your
+    version, it takes the main file's place (``was_old``)."""
     for f in files:
+        if f.was_old:
+            f.category, f.was_old = OLD, False
         f.fit = fit(f.name, f.file_name, f.description, target)
+    mains = [f for f in files if f.category in (MAIN, UPDATE)]
+    if mains and all(f.fit.hidden for f in mains):
+        names = {variant_key(f) for f in mains}
+        fitting = [f for f in files if f.category == OLD and f.fit.status == "ok" and variant_key(f) in names]
+        if fitting:
+            best = max(fitting, key=lambda f: f.uploaded)
+            best.category, best.was_old = MAIN, True
 
 
 def for_other_versions(files: list[FileOption]) -> list[FileOption]:

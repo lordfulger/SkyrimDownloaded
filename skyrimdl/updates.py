@@ -167,7 +167,8 @@ def apply(updates: list[Update]) -> int:
 
 def mend(plans, target: GameTarget | None = None) -> list:
     """Put right the picks that an update moved to an old or archived file (1.23 followed links
-    that are the wrong way round on Nexus). Returns the mods whose pick changed."""
+    that are the wrong way round on Nexus), or that are built for another game version while the
+    build for yours is known by now. Returns the mods whose pick changed."""
     from .engine import has_list_rule, rechoose
     out = []
     for p in plans:
@@ -175,6 +176,12 @@ def mend(plans, target: GameTarget | None = None) -> list:
             continue
         by_id = {o.file_id: o for o in p.options}
         lost = lambda: [f for f in p.selected if f in by_id and by_id[f].category not in CURRENT]  # noqa: E731
+        if any(by_id[f].fit.hidden for f in p.selected if f in by_id) and any(o.was_old for o in p.options):
+            before = list(p.selected)
+            rechoose(p, None, target)
+            if p.selected != before:
+                out.append(p)
+            continue
         bad = lost()
         if not bad or p.reason != MOVED:
             continue

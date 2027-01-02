@@ -5,6 +5,7 @@ from unittest import mock
 
 from skyrimdl.gameversion import (GameTarget, family, find_games, fit, mo2_game_path,
                                   parse_version, read_hints, store_of)
+from skyrimdl import gameversion
 from skyrimdl.links import parse_line
 from skyrimdl.nexus import NexusClient
 from skyrimdl.engine import resolve, rechoose
@@ -52,6 +53,26 @@ class HintTests(unittest.TestCase):
         self.assertEqual(status("AE version", SE), "other")
         self.assertEqual(status("SE/AE", SE), "ok")
         self.assertEqual(status("SE AE version", AE), "ok")
+
+    def test_skyrim_1_7(self):
+        # Skyrim went from 1.6.1170 to 1.7.99 and 1.7.104: a DLL for one doesn't load on the other
+        now, before = GameTarget((1, 7, 104)), GameTarget((1, 6, 1170))
+        for name in ("JContainers SE for 1.7.104", "Silent Voice 1.7.99+", "Mod AE 1.7.104"):
+            self.assertEqual(fit(name, "", "", before).status, "other", name)
+            self.assertEqual(fit(name, "", "", now).status, "ok", name)
+        self.assertIn("1.7", fit("JContainers 1.7.104", "", "", before).note)
+        self.assertEqual(fit("Mod for 1.6.1170", "", "", now).status, "other")
+        self.assertEqual(fit("Mod 1.6.1170 and 1.7.104", "", "", before).status, "ok")
+        self.assertEqual(fit("Mod 1.6.1170 and 1.7.104", "", "", now).status, "ok")
+        self.assertEqual(fit("Textures AE", "", "", now).status, "ok")
+        self.assertEqual(fit("Main File", "", "Requires 1.7.104.", before).status, "other")
+        # one more version it supports isn't the only one
+        for text in ("Update with added support for Skyrim 1.7.99, previous versions are still compatible",
+                     "Adds support for 1.7.104", "For 1.7.104. Older versions work as well."):
+            self.assertEqual(fit("Main File", "", text, before).status, "unknown", text)
+        # a mod's own version is not a game version
+        self.assertEqual(fit("Mod v1.7.12", "", "", before).status, "unknown")
+        self.assertIn("1.7.104", [value for _, value in gameversion.PRESETS])
 
     def test_vr_and_stores(self):
         self.assertEqual(status("Tweaks VR", AE), "other")

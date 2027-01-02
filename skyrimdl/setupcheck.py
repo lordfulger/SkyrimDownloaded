@@ -398,7 +398,8 @@ def check(instance: Path, mods_dir: Path, game=None, known=(), on_progress=None)
     if report.regular > REGULAR_LIMIT:
         report.problems.append(Problem(
             "limit", f"{report.regular} regular plugins", "", f"the game loads {REGULAR_LIMIT} at most (light ones, "
-            "ESL-flagged, don't count): switch some off, or get the ESL version of a mod"))
+            "ESL-flagged, don't count): see which ones can be made light, get the ESL version of a mod, or switch some off",
+            fix="Light plugins\u2026"))
 
     # SKSE plugins
     if game and game[1] >= 5:

@@ -101,8 +101,8 @@ DID_FILE = "mo2-did.json"
 
 def ask_addon(downloads: Path, do) -> str:
     """Ask the add-on in the open MO2 to do these: [(what, name)] with what "plugin_on",
-    "plugin_off", "mod_on", "mod_above" (the other mod), "mod_rename" (the new name) or "restore"
-    (a profile; the restore point's file). Returns what to ask addon_did about."""
+    "plugin_off", "mod_on", "mod_above" (the other mod), "mod_rename" (the new name), "restore"
+    (a profile; the restore point's file) or "refresh" (MO2's F5). Returns what to ask addon_did about."""
     import time
     asked = f"{time.time():.3f}"
     path = status_path().with_name(DID_FILE)
@@ -1692,7 +1692,7 @@ class SkyrimDownloadedInstaller(mobase.IPluginTool):
             return
         if asked.get("id") == self._did:
             return
-        if any(step[0] == "restore" for step in asked.get("do") or ()) and not self._quiet(asked.get("id")):
+        if any(step[0] in ("restore", "refresh") for step in asked.get("do") or ()) and not self._quiet(asked.get("id")):
             return          # the next time round
         self._did = asked.get("id")
         try:
@@ -1716,6 +1716,8 @@ class SkyrimDownloadedInstaller(mobase.IPluginTool):
                         mod_list.setPriority(name, place)       # the later one wins
                 elif what == "restore" and name == self._organizer.profileName():
                     self._restore(step[2])
+                elif what == "refresh":
+                    self._organizer.refresh(True)
                 elif what == "mod_rename" and name in mods and step[2] not in mods:
                     mod_list.renameMod(mod_list.getMod(name), step[2])
                     mods.discard(name)

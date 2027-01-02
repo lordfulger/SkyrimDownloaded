@@ -393,11 +393,25 @@ Tick the ones you want, then **Start downloads** to get them. One made for anoth
 | **An SKSE plugin built for another game version**, judged by SKSE's own rules | *Pick another file* opens *Choose options* for that mod; or open its mod page. When another of your mods has a copy that would load, *Let that one win* |
 | **A plugin whose path is over 259 characters**, which MO2 can't read | *Shorten the mod's name* in MO2 |
 | **SKSE or the Address Library missing** for your game version | Opens its page on Nexus |
-| **More than 254 regular plugins** | Yours to choose: light (ESL) plugins don't count |
+| **More than 254 regular plugins** | *Light plugins…* opens the window below |
 
 **Fix selected** and **Fix all** ask the add-on in MO2, so MO2 has to be open and not in the middle of installing; then the check runs again. Nothing is removed: every change can be taken back in MO2. If MO2 doesn't answer within a minute, the request is taken back and nothing changes later on.
 
 Run it when your list is installed, before sorting with LOOT.
+
+## Light plugins
+
+The game loads at most 254 regular plugins; light (ESL-flagged) ones don't count. **Check my mods ▾ → Light plugins** looks at every regular plugin that is on in MO2 and sorts them:
+
+| Group | What you can do |
+| --- | --- |
+| **Can be light** | **Make N light** marks them all. Their own records already have numbers a light plugin can have, so one mark in the file's header is all that changes |
+| **Can be light, with a risk** | A master with new places in it that another mod changes: a bug in the game can undo those changes. Only when you select it |
+| **Made light here** | **Back to regular** undoes it |
+| **Only with xEdit** | Its records have to be renumbered first (*Compact FormIDs for ESL* in xEdit), and patches for it then have to match. The app doesn't do that |
+| **Too much in it**, **Can't be light** | The reason is in the list. When the mod's page has a light version that fits your game, it says so and comes first: **Pick another file…** |
+
+Do it before you start a new game: in a save made with a plugin as regular, what it added is lost when it becomes light. An update of a mod brings its own plugin again, so look again after updating. The game's own plugins are never touched, and the rules are the ones xEdit uses.
 
 ## Missed connections
 

@@ -210,12 +210,18 @@ def _rank(f: FileOption) -> int:
 # -- variants of the same file: ESL or not, packed (BSA) or loose -----------------------
 
 _ESL = re.compile(r"\b(?:esl(?:[- ]?(?:flagged|ified|version|plugin))?|espfe|light ?plugin)\b", re.I)
+_NO_ESL = re.compile(r"\b(?:non|not|no|without)[-_ ]{0,3}(?:an? )?(?:esl|espfe|light)", re.I)
 _PACKED = re.compile(r"\b(?:bsa|ba2|packed|archived?)\b", re.I)
 _LOOSE = re.compile(r"\bloose(?: ?files?)?\b", re.I)
 _ALTERNATIVE = re.compile(r"alternative (?:to|version of)|instead of the main|(?:don'?t|do not) use both|"
                           r"use (?:only )?one of (?:them|these)|replaces? the main", re.I)
 _VARIANT_WORDS = re.compile(r"\b(?:esl(?:[- ]?(?:flagged|ified|version|plugin))?|espfe|light|plugins?|bsa|ba2|"
                             r"packed|archived?|loose|files?|version|edition|ver)\b", re.I)
+
+
+def says_light(text: str) -> bool:
+    """Whether a file's name says that its plugin is light."""
+    return bool(_ESL.search(text)) and not _NO_ESL.search(text)
 
 
 _KEYS: dict[str, str] = {}       # worked out once per name: a big list asks for the same ones over and over

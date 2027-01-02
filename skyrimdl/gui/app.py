@@ -17,11 +17,12 @@ from .ready import ReadyMixin
 from .connect import ConnectMixin
 from .restore import RestoreMixin
 from .unsure import UnsureMixin
+from .light import LightMixin
 
 
 class App(UpdatingMixin, AccountMixin, ManagerMixin, PersistMixin, ListMixin, PlanMixin, ToolsMixin, DownloadMixin,
           DiscoverMixin, RunMixin, ReadyMixin, ConnectMixin, RestoreMixin,
-          UnsureMixin):
+          UnsureMixin, LightMixin):
     def __init__(self, root: tk.Tk, settings: Settings):
         self.root = root
         self.settings = settings
@@ -427,6 +428,7 @@ class App(UpdatingMixin, AccountMixin, ManagerMixin, PersistMixin, ListMixin, Pl
         self.check_menu.add_command(label="Ready to play?", command=self.check_setup)
         self.check_menu.add_command(label="Missed connections", command=self.scan_connections)
         self.check_menu.add_command(label="Unsure choices", command=self.review_unsure)
+        self.check_menu.add_command(label="Light plugins", command=self.light_plugins)
         self.check_menu.add_separator()
         self.check_menu.add_command(label="Restore points\u2026", command=self.restore_points)
         check_btn.configure(menu=self.check_menu)
@@ -931,7 +933,7 @@ class App(UpdatingMixin, AccountMixin, ManagerMixin, PersistMixin, ListMixin, Pl
                 "clipboard-login": self._clipboard_login_done, "login-ok": self._login_ok,
                 "listcheck": self._listcheck_done, "setup-checked": self._setup_checked,
                 "connections": self._connections_done,
-                "unsure": self._unsure_done,
+                "unsure": self._unsure_done, "light": self._light_done,
                 "unsure-picture": self._unsure_picture,
                 "discover-browse": self._browse_done, "discover-suggest": self._suggest_done,
                 "discover-goes": self._goes_done, "mod-updates": self._daily_done,

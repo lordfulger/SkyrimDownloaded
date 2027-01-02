@@ -222,7 +222,7 @@ class ReadyDialog(tk.Toplevel):
             self.say(p.what + (": " if p.kind in ("skse", "limit", "version", "path") else " ")
                      + ("is off: " if p.kind == "off" else "") + p.why + ".")
         able = lambda yes: "normal" if yes and not self._waiting else "disabled"  # noqa: E731
-        self.fix_btn.configure(state=able(any(p.do for p in picked)))
+        self.fix_btn.configure(state=able(any(p.do or p.kind == "limit" for p in picked)))
         self.file_btn.configure(state=able(one and self.app.plan_of_mod(one.mod_id)))
         self.page_btn.configure(state=able(one and (one.url or one.mod_id)))
 
@@ -230,7 +230,9 @@ class ReadyDialog(tk.Toplevel):
         p = self.rows.get(self.tree.identify_row(event.y))
         if p is None or self._waiting:
             return
-        if p.do:
+        if p.kind == "limit":
+            self.app.light_plugins()
+        elif p.do:
             self.app.fix_setup([p])
         elif p.kind == "version" and self.app.plan_of_mod(p.mod_id):
             self.pick_file()
@@ -238,7 +240,11 @@ class ReadyDialog(tk.Toplevel):
             self.open_page()
 
     def fix_selected(self) -> None:
-        self.app.fix_setup(self.selected())
+        picked = self.selected()
+        if [p.kind for p in picked] == ["limit"]:
+            self.app.light_plugins()        # its own window
+        else:
+            self.app.fix_setup(picked)
 
     def fix_all(self) -> None:
         self.app.fix_setup(self.report.problems)

@@ -183,6 +183,15 @@ class AddonTests(unittest.TestCase):
         self.assertEqual((profile / "plugins.txt").read_bytes(), PLUGINS.encode())
         self.assertEqual((profile / "loadorder.txt").read_bytes(), ORDER.encode())
 
+    def test_mo2_reads_its_plugins_again_when_asked(self):
+        self.point()
+        asked = self.ask(("refresh", ""))
+        self.p._poll()
+        self.assertEqual(self.org.refreshed, [])        # (as with a restore point: when it has nothing to do)
+        self.p._poll()
+        self.assertEqual([save for save, _ in self.org.refreshed], [True])
+        self.assertEqual(mo2addon.addon_did(asked), {"done": 1, "failed": []})
+
     def test_not_when_mo2_has_another_profile_open(self):
         point, profile = self.point()
         self.org.profileName = lambda: "Other"
